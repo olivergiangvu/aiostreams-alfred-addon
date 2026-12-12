@@ -100,6 +100,7 @@ typealias UI = [String: Any]
                               "browseOffset": String(offset), "browsePageSize": String(pageSize)],
                 "update": ["relayout": true, "ids": [
                     "hero": ["hidden": true], "details": ["enabled": true], "desktop": ["enabled": true], "sources": ["enabled": true], "heading": ["text": title], "status": ["text": "\(rows.count)\(total) items\(watchedSummary)\(notice) · Return to open"],
+                    "resultsZone": ["hidden": grid], "postersZone": ["hidden": !grid],
                     "results": grid ? ["hidden": true] : data.merging(["hidden": false, "focus": !rows.isEmpty]) { _, n in n },
                     "posters": grid ? data.merging(["hidden": false, "focus": !rows.isEmpty]) { _, n in n } : ["hidden": true],
                     "previousPage": ["enabled": offset > 0], "nextPage": ["enabled": more]
@@ -116,7 +117,8 @@ typealias UI = [String: Any]
         let images = await PreviewArtwork(client: client, account: account).paths(for: [item])
         let image: UI = images[item.Id].map { ["image": ["type": "file", "src": $0], "hidden": false] } ?? ["hidden": true]
         var ids: UI = [
-            "hero": ["hidden": false], "results": ["hidden": true], "posters": ["hidden": true],
+            "hero": ["hidden": false], "resultsZone": ["hidden": true], "postersZone": ["hidden": true],
+            "results": ["hidden": true], "posters": ["hidden": true],
             "details": ["enabled": false], "desktop": ["enabled": false], "sources": ["enabled": false],
             "heading": ["text": series ? "Series details" : "Title details"],
             "heroTitle": ["text": item.Name],
@@ -305,6 +307,7 @@ typealias UI = [String: Any]
                 return ["variables": ["activeView": "source"],
                         "update": ["relayout": true, "ids": [
                             "hero": ["hidden": true], "details": ["enabled": false], "desktop": ["enabled": false], "sources": ["enabled": false], "heading": ["text": "Select source"], "status": ["text": "\(rows.count - 1) explicit versions · Return to play · IDs may expire"],
+                            "postersZone": ["hidden": true], "resultsZone": ["hidden": false],
                             "posters": ["hidden": true], "results": ["hidden": false, "focus": true, "data": ["type": "basic", "src": rows]],
                             "previousPage": ["enabled": false], "nextPage": ["enabled": false]
                         ]]]

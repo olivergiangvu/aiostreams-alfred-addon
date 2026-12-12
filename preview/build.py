@@ -46,8 +46,7 @@ def ui():
         "type": "textfield", "id": "search", "focus": True,
         "placeholder": "Search titles, or enter a catalog filter",
         "font": {"size": 15}, "events": [event("actioned", action("search", "{value:search.text}"))],
-        "constraints": {"size": {"height": 36}},
-        "shortcuts": [shortcut("↓", action("focus-content", "{var:activeView}"))]
+        "constraints": {"size": {"height": 36}}
     }
     toolbar = inline("horizontal", [
         button("find", "Search", action("search", "{value:search.text}")),
@@ -63,8 +62,9 @@ def ui():
         region(label("rowSubtitle", size=12, secondary=True), "centre")
     ], id="resultRow", padding=8, cornerradius=7)
     results = dataview("results", row, 58, events=[event("actioned", action("open", *selected))],
-                       constraints={"size": {"height": 405}}, accessibility={"label": "Media results"},
-                       shortcuts=keys("results", action("open", *selected)))
+                       constraints={"size": {"height": 405}}, accessibility={"label": "Media results"})
+    results_zone = view("stack", [results], id="resultsZone",
+                        shortcuts=keys("results", action("open", *selected)))
     poster = view("border", [
         region(view("stack", [
             {"type": "imageview", "id": "posterImage", "resize": "fit", "cornerradius": 7,
@@ -75,8 +75,9 @@ def ui():
     ], id="posterRow", padding=5, cornerradius=8)
     posters = dataview("posters", poster, 205, cols=6, spacing=5, hidden=True,
                        events=[event("actioned", action("open", *poster_selected))],
-                       constraints={"size": {"height": 415}}, accessibility={"label": "Media poster grid"},
-                       shortcuts=keys("posters", action("open", *poster_selected), grid=True))
+                       constraints={"size": {"height": 415}}, accessibility={"label": "Media poster grid"})
+    posters_zone = view("stack", [posters], id="postersZone", hidden=True,
+                        shortcuts=keys("posters", action("open", *poster_selected), grid=True))
     hero_selected = tuple("{value:heroRows.selected." + field + "}" for field in ("itemID", "kind", "resume"))
     hero_image = {"type": "imageview", "id": "heroImage", "resize": "fit", "cornerradius": 7,
                   "constraints": {"position": "centre", "size": {"width": 110, "height": 165}}}
@@ -112,8 +113,8 @@ def ui():
     ], id="heroRow", padding=5, cornerradius=6)
     hero_activate = action("hero-row", "{var:heroID}", *hero_selected)
     hero_rows = dataview("heroRows", hero_row, 60, events=[event("actioned", hero_activate)],
-                         shortcuts=keys("heroRows", hero_activate),
                          accessibility={"label": "Seasons, episodes and metadata"})
+    hero_rows_zone = view("stack", [hero_rows], shortcuts=keys("heroRows", hero_activate))
     hero_pages = inline("horizontal", [
         button("heroPrevious", "‹ Episodes", action("hero-episode-page", "{var:heroID}", "{var:heroSeasonID}", "{var:heroOffset}", "previous"), hidden=True),
         button("heroNext", "Episodes ›", action("hero-episode-page", "{var:heroID}", "{var:heroSeasonID}", "{var:heroOffset}", "next"), hidden=True)
@@ -122,11 +123,11 @@ def ui():
         region(hero_header, "top", {"height": 185}, bottom=5),
         region(view("border", [
             region(label("heroSection", "Seasons", size=14, weight="semibold"), "top", {"height": 24}),
-            region(hero_rows, "centre")
+            region(hero_rows_zone, "centre")
         ]), "centre"),
         region(hero_pages, "bottom", {"height": 28})
     ], id="hero", hidden=True)
-    content = view("stack", [results, posters, hero_panel], constraints={"size": {"height": 415}})
+    content = view("stack", [results_zone, posters_zone, hero_panel], constraints={"size": {"height": 415}})
     pager = inline("horizontal", [
         button("back", "‹ Back", action("back", "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}")),
         button("previousPage", "‹ Previous", page("previous"), enabled=False),
@@ -135,7 +136,9 @@ def ui():
         label("buildVersion", VERSION, size=10, secondary=True)
     ], spacing=8)
     root = inline("vertical", [
-        search, toolbar, label("heading", NAME, size=21, weight="semibold"),
+        view("stack", [search], constraints={"size": {"height": 36}},
+             shortcuts=[shortcut("↓", action("focus-content", "{var:activeView}"))]),
+        toolbar, label("heading", NAME, size=21, weight="semibold"),
         content, pager
     ], spacing=10, padding=18, id="root",
         events=[event("preload", action("init", "{var:query}")),
