@@ -1,74 +1,24 @@
-![Popped showing a movie poster next to its source list](Previews/movie-sources.webp) <!-- GitHub preview -->
+# AIOStreams Add-on for Alfred 6
 
-# Popped for Alfred 6
+Independent development project for a native Alfred companion to AIOStreams Desktop. Not an official AIOStreams release. The project owner has confirmed permission to reuse and rebrand the original source. Original source: [Popped by Emilio Ayala](https://github.com/ayala/popped); original commit history and attribution are retained.
 
-Popped is a **keyboard-first movie and TV browser for Alfred 6**. Browse posters, pick an episode, and open a stream in your preferred player. Popped supports [Stremio-compatible add-ons](https://stremio.zendesk.com/hc/en-us/articles/115003378251-What-is-Stremio) and [native Nuvio plugins](https://nuvio.wiki/integrations/plugins).
+**Status: foundation prototype; not an installable alpha.** The inherited workflow is still the original baseline. Do not distribute a package from this branch until the backend and branding migration is complete.
 
-## Install and configure
+## Target
 
-1. Download [**Popped.alfredworkflow**](https://github.com/ayala/popped/releases/latest/download/Popped.alfredworkflow) and open it to install Popped in Alfred. It requires Alfred 6 with Powerpack on macOS 13 or later and runs on Apple silicon and Intel Macs.
-2. Type **popped** in Alfred and press **Return** to start browsing. To set up playback, open **Alfred → Workflows → Popped → Configure Workflow** and enter the manifest URL for your configured add-on in **Stremio Add-on Manifest**. The same link works if you got it from Nuvio’s Add-ons section. Use an add-on that provides direct HTTP(S) links to titles you have access to.
-3. The default player is IINA and the alternate is VLC. Configure either with its app name or an absolute path to its `.app`.
-4. To unlock more browse lists, including Now Playing, Popular, and Top Rated, enter a key or read access token in the optional **TMDB API Key** field. TMDB can also supply movie ratings, trailers, and artwork. Alfred saves configured values in its workflow preferences, so keep those settings private. [TMDB API settings](https://www.themoviedb.org/settings/api)
-5. **Start In** in Alfred’s workflow configuration selects Movies or Series at launch. Movies is the default. A `movie:` or `series:` search prefix overrides it for that launch.
-6. To use the kernel icon in the search field, set **Search field icon** to **Kernel**.
+- Alfred 6 native poster browser, dynamic AIOStreams Jellyfin catalogs, search, episode selection and server-backed watched/resume state.
+- AIOStreams Desktop native item/source handoff, not raw stream URLs.
+- No Stremio manifest, Nuvio, direct TMDB/Cinemeta, local watched authority or direct Trakt client in the finished product.
 
-Popped 1.0 has a new workflow identifier. If you’re switching from an earlier build, copy your configuration to the new workflow and disable the earlier one so Alfred only shows one Popped result. Watch history stays with the earlier workflow’s data folder.
+## First technical validation
 
-### Optional native Nuvio plugins
+Run `bash foundation/probe.sh` on macOS with Swift command line tools. Use the same server and profile as Desktop. The password is read from stdin, not stored. The probe prints item IDs and native links, but never tokens. It does not launch playback automatically or write watch state. Treat the configured server address as sensitive if it embeds a mount credential.
 
-If you use native plugins, enter the plugin repository URL in **Nuvio Repository**. **Nuvio Provider IDs** lets you pick providers, and **Nuvio Provider Hosts** is for any additional HTTPS hosts they need. The All-in-One Torrentio plugin can use the **Real-Debrid API Key** field.
+Run foundation tests:
 
-You can configure an add-on and a native plugin together. Their playable links appear in the same Sources list with provider labels.
+```sh
+swiftc foundation/JellyfinClient.swift Tests/FoundationTests.swift -o /tmp/aio-foundation-tests
+/tmp/aio-foundation-tests
+```
 
-## Use
-
-- In Alfred, type **popped** and press **Return**. Search within Movies, Series, or Recently Watched using the category picker. Clear the search to browse the current category. You can also launch a search with **popped Charade**.
-- Hover over a poster or move to it with the arrow keys to read its title and year beside the browse heading.
-- Select a poster and press **Return** or click it. Movie sources appear alongside the artwork. In a series, open an episode to see its sources.
-- Select a source to reveal its Play and Download buttons. Downloads go to the Downloads folder. The row shows progress and the Download button becomes Cancel while it runs.
-- Recently Watched tracks the last 30 titles handed off to a player and remembers the most recently opened episode per series. Right-click a poster or press **Command–Delete** while it’s focused to remove it. Use **Manage History** to clear the list or reset episode marks. Right-click an episode to toggle its watched mark or mark the whole season watched.
-
-![Popped browsing Popular Movies in the poster grid](Previews/popular-movies.webp) <!-- GitHub preview -->
-
-### Keyboard controls
-
-#### Browse
-
-<kbd>⌘ L</kbd> Focus search from anywhere<br>
-<kbd>⌘ F</kbd> Focus search from the poster grid<br>
-<kbd>⌘ ↑</kbd> <kbd>⌘ ↓</kbd> Switch between Movies, Series, and Recently Watched<br>
-<kbd>⌘ K</kbd> Open the Movies or Series list picker when a TMDB key is configured<br>
-<kbd>⌘ ←</kbd> <kbd>⌘ →</kbd> Go to the previous or next page<br>
-<kbd>⌘ Del</kbd> Remove the focused title from history in Recently Watched
-
-The Movies list picker offers Trending Movies, Now Playing, Popular, Top Rated, and Upcoming. The Series picker offers Trending Series, Airing Today, On the Air, Popular, and Top Rated. Series lists exclude titles tagged News, Talk, or Game Show.
-
-#### Details
-
-<kbd>⌘ T</kbd> Open the YouTube trailer in Movie Details<br>
-<kbd>⌘ ↑</kbd> <kbd>⌘ ↓</kbd> Change seasons in Series Details<br>
-<kbd>⌘ M</kbd> Toggle the current episode’s watched mark
-
-#### Sources
-
-<kbd>⌥ Return</kbd> Copy the source URL<br>
-<kbd>⌘ Return</kbd> Open in the alternate player<br>
-<kbd>⌘ R</kbd> Reload sources<br>
-<kbd>⌘ ⇧ ↓</kbd> Download the selected source.
-
-#### Window
-
-<kbd>⌘ +</kbd> Zoom in<br>
-<kbd>⌘ −</kbd> Zoom out<br>
-<kbd>⌘ 0</kbd> Restore the default window size
-
-## Artwork and playback
-
-Popped uses Cinemeta for its default browse lists, title search, and episode details. When configured, TMDB supplies additional browse lists and looks up poster artwork using the title’s IMDb ID and media type. Popped uses Cinemeta’s poster when TMDB is unavailable or has no usable match, and caches portrait artwork locally. Artwork credentials are used only for the matching API request and are excluded from results, cached images, and the package.
-
-Movie details use a 2:3 TMDB poster tagged with no language and load the title logo separately. The lower poster gradually blurs and darkens behind the metadata while detected faces stay sharp and fades into a translucent tint sampled from the artwork. When TMDB has no eligible portrait, the title and metadata remain visible over Alfred’s glass. Movie detail artwork requires a TMDB API key or read token. The selected movie source row uses a color sampled from the poster. TMDB and IMDb scores appear beneath the runtime when available. When Cinemeta supplies a TMDB ID in search or full title metadata, Popped fetches the TMDB score and artwork in one request and checks that the result matches the IMDb title. Sources load independently of the artwork.
-
-Series previews use Cinemeta’s episode still when available. If it cannot be loaded, Popped can use the matching TMDB still with your configured read token. Episodes without an available image show a placeholder.
-
-This product uses the TMDB API but is not endorsed or certified by [TMDB](https://developer.themoviedb.org/docs/faq)
+See [architecture and acceptance gates](docs/ARCHITECTURE.md). Original documentation is retained in `docs/UPSTREAM-README.md`.

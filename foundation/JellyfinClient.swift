@@ -1,0 +1,134 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+struct JellyfinUser: Decodable { let Id: String; let Name: String? }
+struct JellyfinLogin: Decodable { let User: JellyfinUser; let AccessToken: String }
+struct JellyfinUserData: Decodable {
+    let Played: Bool?
+    let PlaybackPositionTicks: Int64?
+    let PlayedPercentage: Double?
+    let UnplayedItemCount: Int?
+    var resumeMilliseconds: Int64 { max(0, (PlaybackPositionTicks ?? 0) / 10_000) }
+}
+struct JellyfinItem: Decodable {
+    let Id: String
+    let Name: String
+    let `Type`: String?
+    let ProductionYear: Int?
+    let SeriesId: String?
+    let ParentIndexNumber: Int?
+    let IndexNumber: Int?
+    let ProviderIds: [String: String]?
+    let UserData: JellyfinUserData?
+}
+struct JellyfinPage: Decodable { let Items: [JellyfinItem]; let TotalRecordCount: Int? }
+
+enum AIOClientError: Error, CustomStringConvertible {
+    case invalidServer, invalidID, invalidResponse, http(Int), unauthenticated
+    var description: String {
+        switch self {
+        case .invalidServer: return "Invalid HTTP(S) server URL (no query, fragment or user info)."
+        case .invalidID: return "Expected a 32-character Jellyfin ID."
+        case .invalidResponse: return "Invalid response from Jellyfin."
+        case .http(let status): return "Jellyfin HTTP \(status)."
+        case .unauthenticated: return "Jellyfin authentication required."
+        }
+    }
+}
+
+struct JellyfinClient {
+    let base: URL
+    let deviceID: String
+    private let session: URLSession
+    private(set) var login: JellyfinLogin?
+
+    init(server: String, deviceID: String, session: URLSession? = nil) throws {
+        guard let c = URLComponents(string: server), let scheme = c.scheme?.lowercased(),
+              ["http", "https"].contains(scheme), c.host != nil,
+              c.user == nil, c.password == nil, c.query == nil, c.fragment == nil,
+              let url = c.url else { throw AIOClientError.invalidServer }
+        self.base = url
+        self.deviceID = deviceID
+        if let session { self.session = session } else {
+            let cfg = URLSessionConfiguration.ephemeral
+            cfg.timeoutIntervalForRequest = 20
+            cfg.timeoutIntervalForResource = 45
+            self.session = URLSession(configuration: cfg)
+        }
+    }
+
+    func endpoint(_ path: String, query: [URLQueryItem] = []) throws -> URL {
+        let url = path.split(separator: "/").reduce(base) { $0.appendingPathComponent(String($1)) }
+        guard var c = URLComponents(url: url, resolvingAgainstBaseURL: false) else { throw AIOClientError.invalidServer }
+        if !query.isEmpty { c.queryItems = query; c.percentEncodedQuery = c.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B") }
+        guard let result = c.url else { throw AIOClientError.invalidServer }
+        return result
+    }
+
+    private func request<T: Decodable>(_ path: String, query: [URLQueryItem] = [], body: Data? = nil, authenticated: Bool = true) async throws -> T {
+        var req = URLRequest(url: try endpoint(path, query: query))
+        req.httpMethod = body == nil ? "GET" : "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        let safeID = deviceID.filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
+        req.setValue("MediaBrowser Client=\"AIOStreams Add-on\", Device=\"Alfred\", DeviceId=\"\(safeID)\", Version=\"0.1.0\"", forHTTPHeaderField: "Authorization")
+        if authenticated {
+            guard let login else { throw AIOClientError.unauthenticated }
+            req.setValue(login.AccessToken, forHTTPHeaderField: "X-Emby-Token")
+        }
+        if let body { req.httpBody = body; req.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+        let (data, response) = try await session.data(for: req)
+        guard let http = response as? HTTPURLResponse else { throw AIOClientError.invalidResponse }
+        guard (200..<300).contains(http.statusCode) else { throw AIOClientError.http(http.statusCode) }
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    mutating func authenticate(username: String, password: String) async throws {
+        login = nil
+        let body = try JSONEncoder().encode(["Username": username, "Pw": password])
+        login = try await request("Users/AuthenticateByName", body: body, authenticated: false)
+    }
+
+    func search(_ term: String, start: Int = 0, limit: Int = 30) async throws -> JellyfinPage {
+        guard let login else { throw AIOClientError.unauthenticated }
+        return try await request("Items", query: [
+            .init(name: "UserId", value: login.User.Id), .init(name: "SearchTerm", value: term),
+            .init(name: "IncludeItemTypes", value: "Movie,Series"), .init(name: "Recursive", value: "true"),
+            .init(name: "EnableUserData", value: "true"), .init(name: "Fields", value: "ProviderIds"),
+            .init(name: "StartIndex", value: String(max(0, start))), .init(name: "Limit", value: String(min(100, max(1, limit))))
+        ])
+    }
+
+    func episodes(seriesID: String, start: Int = 0, limit: Int = 100) async throws -> JellyfinPage {
+        guard let login else { throw AIOClientError.unauthenticated }
+        let id = try AIOStreamsLink.normalizedID(seriesID)
+        return try await request("Shows/\(id)/Episodes", query: [
+            .init(name: "UserId", value: login.User.Id), .init(name: "EnableUserData", value: "true"),
+            .init(name: "Fields", value: "ProviderIds"), .init(name: "StartIndex", value: String(max(0, start))),
+            .init(name: "Limit", value: String(min(100, max(1, limit))))
+        ])
+    }
+}
+
+// The desktop app must be signed into the same server and profile.
+// Do not pass a credential-bearing server URL into Launch Services.
+enum AIOStreamsLink {
+    static func normalizedID(_ id: String) throws -> String {
+        let plain = id.replacingOccurrences(of: "-", with: "").lowercased()
+        guard plain.range(of: "^[0-9a-f]{32}$", options: .regularExpression) != nil else { throw AIOClientError.invalidID }
+        return plain
+    }
+    static func item(_ id: String) throws -> URL {
+        URL(string: "aiostreams://item/\(try normalizedID(id))")!
+    }
+    static func play(_ id: String, sourceID: String? = nil, startMS: Int64 = 0) throws -> URL {
+        var c = URLComponents(); c.scheme = "aiostreams"; c.host = "play"; c.path = "/\(try normalizedID(id))"
+        var q: [URLQueryItem] = []
+        if let sourceID { q.append(.init(name: "version", value: try normalizedID(sourceID))) }
+        if startMS > 0 { q.append(.init(name: "start", value: String(startMS))) }
+        if !q.isEmpty { c.queryItems = q }
+        guard let url = c.url else { throw AIOClientError.invalidID }
+        return url
+    }
+}
