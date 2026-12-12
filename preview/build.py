@@ -15,7 +15,7 @@ from poster_ui import view, inline, label, button, dataview, event, shortcut, re
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on Preview"
-VERSION = "0.1.0-preview.3.3"
+VERSION = "0.1.0-preview.3.4"
 
 def action(*args):
     return {"type": "script", "src": "run", "args": ["ui", *args], "async": False}
@@ -35,9 +35,13 @@ def ui():
             size["width"] = width
         return {**component, "constraints": {"size": size}}
     def icon_button(identifier, title, symbol, command, **props):
-        return button(identifier, title, command,
-                      image={"type": "symbol", "src": symbol, "size": {"width": 13}},
-                      accessibility={"label": title}, tooltip=title, **props)
+        # Alfred overlays button image and text. Use one or the other.
+        if identifier in ("details", "desktop", "sources"):
+            return button(identifier, "", command,
+                          image={"type": "symbol", "src": symbol, "size": {"width": 16}},
+                          constraints={"size": {"width": 36, "height": 28}},
+                          accessibility={"label": title}, tooltip=title, **props)
+        return button(identifier, title, command, accessibility={"label": title}, tooltip=title, **props)
     def rating_slot(index):
         key = f"rating{index}"
         return inline("horizontal", [
@@ -45,6 +49,8 @@ def ui():
              "constraints": {"size": {"width": 25, "height": 15}}},
             label(key + "Value", size=12, weight="medium")
         ], id=key, hidden=True, spacing=3)
+    def back_action():
+        return action("navigate-back", "{var:activeView}", "{var:heroID}", "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}")
     def selection(target):
         return tuple("{value:" + target + ".selected." + field + "}" for field in ("itemID", "kind", "resume", "version"))
     selected = selection("results")
@@ -61,8 +67,7 @@ def ui():
     }
     toolbar = inline("horizontal", [
         icon_button("find", "Search", "magnifyingglass", action("search", "{value:search.text}")),
-        icon_button("resume", "Continue", "play.circle", action("resume")),
-        icon_button("next", "Next Up", "forward.end", action("next")),
+        icon_button("resume", "Continue Watching", "play.circle", action("resume")),
         icon_button("catalogs", "Catalogs", "square.grid.2x2", action("catalogs", "{value:search.text}")),
         icon_button("details", "Details", "info.circle", dispatch("hero")),
         icon_button("desktop", "Desktop", "display", dispatch("details")),
@@ -104,9 +109,9 @@ def ui():
     hero_text = inline("vertical", [
         sized(label("heroTitle", size=22, weight="bold"), 28),
         sized(label("heroFacts", size=12, secondary=True), 17),
-        sized(inline("horizontal", [*[rating_slot(i) for i in range(5)],
+        sized(view("border", [region(inline("horizontal", [*[rating_slot(i) for i in range(5)],
                                      label("ratingOverflow", size=11, secondary=True, hidden=True)],
-                     id="heroScores", spacing=8), 19),
+                     id="heroScores", spacing=8), "left")]), 19),
         sized(label("heroGenres", size=12, secondary=True), 17),
         sized(label("heroOverview", size=12, linebreak="wordwrap"), 48),
     ], spacing=2)
@@ -129,21 +134,69 @@ def ui():
     hero_rows = dataview("heroRows", hero_row, 60, events=[event("actioned", hero_activate)],
                          accessibility={"label": "Seasons, episodes and metadata"})
     hero_rows_zone = view("stack", [hero_rows], shortcuts=keys("heroRows", hero_activate))
+    season_cell = view("border", [
+        region(view("stack", [
+            {"type": "imageview", "id": "seasonPlaceholder", "resize": "centre",
+             "image": {"type": "symbol", "src": "tv", "size": {"width": 34}}},
+            {"type": "imageview", "id": "seasonImage", "resize": "fit", "cornerradius": 6,
+             "constraints": {"position": "centre", "size": {"width": 76, "height": 114}}}
+        ]), "top", {"height": 114}),
+        region(inline("vertical", [
+            label("seasonName", size=12, weight="semibold", textalign="centre"),
+            label("seasonProgress", size=10, secondary=True, textalign="centre")
+        ], spacing=2), "centre")
+    ], id="seasonCell", padding=4, cornerradius=7)
+    season_activate = action("hero-season", "{var:heroID}", "{value:seasonGrid.selected.itemID}")
+    season_grid = dataview("seasonGrid", season_cell, 155, cols=6, spacing=5, hidden=True,
+                          events=[event("actioned", season_activate)], accessibility={"label": "Seasons"})
+    season_grid["cell"]["selected"]["seasonCell.background"] = {"light": "#7655CC30", "dark": "#8C6CE550"}
+    season_zone = view("stack", [season_grid], shortcuts=keys("seasonGrid", season_activate, grid=True))
+    hero_content = view("stack", [hero_rows_zone, season_zone])
     hero_pages = inline("horizontal", [
         button("heroPrevious", "‹ Episodes", action("hero-episode-page", "{var:heroID}", "{var:heroSeasonID}", "{var:heroOffset}", "previous"), hidden=True),
         button("heroNext", "Episodes ›", action("hero-episode-page", "{var:heroID}", "{var:heroSeasonID}", "{var:heroOffset}", "next"), hidden=True)
-    ], spacing=6)
+    ], spacing=6, id="heroPages", hidden=True)
     hero_panel = view("border", [
         region(hero_header, "top", {"height": 185}, bottom=5),
         region(view("border", [
             region(label("heroSection", "Seasons", size=14, weight="semibold"), "top", {"height": 24}),
-            region(hero_rows_zone, "centre")
+            region(hero_content, "centre")
         ]), "centre"),
         region(hero_pages, "bottom", {"height": 28})
     ], id="hero", hidden=True)
-    content = view("stack", [results_zone, posters_zone, hero_panel], constraints={"size": {"height": 415}})
+    def cast_card(i):
+        key = f"cast{i}"
+        portrait = view("stack", [
+            {"type": "imageview", "id": key + "Placeholder", "resize": "centre",
+             "image": {"type": "symbol", "src": "person.crop.rectangle", "size": {"width": 34}}},
+            {"type": "imageview", "id": key + "Photo", "resize": "fit", "cornerradius": 6,
+             "constraints": {"position": "centre", "size": {"width": 70, "height": 96}}}
+        ], constraints={"size": {"height": 96}})
+        return inline("vertical", [portrait,
+            sized(label(key + "Name", size=12, weight="semibold", textalign="centre"), 18),
+            sized(label(key + "Role", size=11, secondary=True, textalign="centre"), 17)
+        ], spacing=2, id=key, hidden=True)
+    cast_section = view("border", [
+        region(label("castHeading", "Cast", size=15, weight="semibold"), "top", {"height": 24}),
+        region(view("grid", [cast_card(i) for i in range(5)], cols=5, rows=1, spacing=8), "centre")
+    ], id="castSection")
+    info_row = view("border", [
+        region(label("infoLabel", size=12, weight="medium", secondary=True), "left", {"width": 96}, right=8),
+        region(label("infoValue", size=12, linebreak="wordwrap"), "centre")
+    ], id="infoRow", padding=5, cornerradius=5)
+    info_rows = dataview("infoRows", info_row, 55, accessibility={"label": "Additional title information"})
+    info_zone = view("stack", [info_rows], shortcuts=[
+        shortcut("↑", move("infoRows", "up")), shortcut("↓", move("infoRows", "down"))])
+    info_panel = view("border", [
+        region(cast_section, "top", {"height": 166}, bottom=8),
+        region(view("border", [
+            region(label("extraHeading", "Additional details", size=15, weight="semibold"), "top", {"height": 24}),
+            region(info_zone, "centre")
+        ]), "centre")
+    ], id="infoPanel", hidden=True)
+    content = view("stack", [results_zone, posters_zone, hero_panel, info_panel], constraints={"size": {"height": 415}})
     pager = inline("horizontal", [
-        button("back", "‹ Back", action("back", "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}")),
+        button("back", "‹ Back", back_action()),
         button("previousPage", "‹ Previous", page("previous"), enabled=False),
         button("nextPage", "Next ›", page("next"), enabled=False),
         label("status", "Connecting…", size=11, secondary=True),
@@ -159,7 +212,7 @@ def ui():
                 event("launched", action("search", "{var:query}"))],
         shortcuts=[shortcut("⌘L", focus("search")),
                    shortcut("⌘↓", action("focus-content", "{var:activeView}")),
-                   shortcut("⌘←", action("back", "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}"))])
+                   shortcut("⌘←", back_action())])
     return {"bundleid": BUNDLE, "variablesconfig": {"query": {"src": "args[0]", "default": ""},
             "activeView": {"default": "list"}, "browseMode": {"default": "resume"},
             "browseKey": {"default": ""}, "browseOffset": {"default": "0"}, "browsePageSize": {"default": "0"},

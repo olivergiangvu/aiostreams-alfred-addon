@@ -3,8 +3,65 @@ import Foundation
 /// Captions deliberately live outside the supplied artwork. AIOMetadata may
 /// already have drawn ratings and other badges into the poster image.
 enum PreviewPresentation {
+    // Same merge policy as Desktop mergeRows: resume wins duplicate item
+    // or series identity; sort by latest watch/air date, stable on ties.
+    static func mergedContinue(resume: [JellyfinItem], next: [JellyfinItem], now: Date = Date()) -> [JellyfinItem] {
+        func date(_ value: String?) -> TimeInterval {
+            guard let value else { return 0 }
+            let f = ISO8601DateFormatter()
+            f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            if let d = f.date(from: value) { return d.timeIntervalSince1970 }
+            f.formatOptions = [.withInternetDateTime]
+            if let d = f.date(from: value) { return d.timeIntervalSince1970 }
+            if value.count == 10, let d = f.date(from: value + "T00:00:00Z") { return d.timeIntervalSince1970 }
+            return 0
+        }
+        func rank(_ item: JellyfinItem) -> TimeInterval {
+            let watched = date(item.aiostreams?.showWatchedAt ?? item.UserData?.LastPlayedDate)
+            return watched == 0 ? 0 : max(watched, min(date(item.PremiereDate), now.timeIntervalSince1970))
+        }
+        var seen = Set<String>()
+        return (resume + next).filter { item in
+            let keys = [item.Id, item.SeriesId].compactMap { $0 }.filter { !$0.isEmpty }.map { $0.replacingOccurrences(of: "-", with: "").lowercased() }
+            guard !keys.isEmpty, keys.allSatisfy({ !seen.contains($0) }) else { return false }
+            seen.formUnion(keys)
+            return true
+        }.enumerated().map { ($0.offset, $0.element, rank($0.element)) }
+         .sorted { $0.2 == $1.2 ? $0.0 < $1.0 : $0.2 > $1.2 }.map { $0.1 }
+    }
+
+    static func cast(_ item: JellyfinItem) -> [JellyfinPerson] {
+        var seen = Set<String>()
+        return Array((item.People ?? []).filter { person in
+            guard ["actor", "gueststar"].contains(person.Type?.lowercased() ?? ""),
+                  let name = person.Name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+            return seen.insert(person.Id ?? name.lowercased()).inserted
+        }.prefix(5))
+    }
+
+    static func extraInfo(_ item: JellyfinItem) -> [(String, String)] {
+        // Hero already presents ratings, genres and title facts. Only the
+        // full synopsis and additional metadata belong on the Info screen.
+        let excluded = Set(["Ratings", "Genres"])
+        var rows = detailRows(item).filter { !excluded.contains($0.0) }
+        // Do not repeat individual actors; the five-credit rail owns cast.
+        let personTypes = Set((item.People ?? []).map { $0.Type ?? "Cast & Crew" })
+        rows.removeAll { personTypes.contains($0.0) }
+        let directors = (item.People ?? []).filter { $0.Type == "Director" }.compactMap(\.Name)
+        if !directors.isEmpty { rows.append(("Director", Array(directors.prefix(5)).joined(separator: ", "))) }
+        // Ratings beyond the five visible in the hero remain accessible.
+        let overflow = ratingBadges(item).dropFirst(5).map(\.fullText)
+        if !overflow.isEmpty { rows.append(("Additional ratings", overflow.joined(separator: " · "))) }
+        return rows
+    }
+
     static func isWatched(_ item: JellyfinItem) -> Bool {
-        ["Movie", "Series", "Episode"].contains(item.Type ?? "") && item.UserData?.Played == true
+        if item.Type == "Season" {
+            if item.UserData?.Played == true { return true }
+            if let count = item.ChildCount, count > 0, item.UserData?.UnplayedItemCount == 0 { return true }
+            return false
+        }
+        return ["Movie", "Series", "Episode"].contains(item.Type ?? "") && item.UserData?.Played == true
     }
 
     static func resumeMS(_ item: JellyfinItem) -> Int64 {

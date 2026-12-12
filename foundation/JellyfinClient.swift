@@ -9,14 +9,15 @@ struct JellyfinUserData: Decodable {
     let Played: Bool?
     let PlaybackPositionTicks: Int64?
     let PlayedPercentage: Double?
+    let LastPlayedDate: String?
     let UnplayedItemCount: Int?
     var resumeMilliseconds: Int64 { max(0, (PlaybackPositionTicks ?? 0) / 10_000) }
 }
 struct JellyfinNamed: Decodable { let Name: String? }
-struct JellyfinPerson: Decodable { let Name: String?; let Role: String?; let `Type`: String? }
+struct JellyfinPerson: Decodable { let Name: String?; let Role: String?; let `Type`: String?; let Id: String?; let PrimaryImageTag: String? }
 struct JellyfinExternalURL: Decodable { let Name: String?; let Url: String? }
 struct JellyfinScore: Decodable { let source: String?; let value: Double?; let scale: Double? }
-struct AIOItemMetadata: Decodable { let ratings: [JellyfinScore]? }
+struct AIOItemMetadata: Decodable { let ratings: [JellyfinScore]?; let showWatchedAt: String? }
 struct JellyfinItem: Decodable {
     let Id: String
     let Name: String

@@ -59,7 +59,7 @@ typealias UI = [String: Any]
 
     static func render(_ page: JellyfinPage, title: String, account: PreviewAccount,
                        client: JellyfinClient, grid: Bool = false, mode: String = "", key: String = "",
-                       offset: Int = 0, pageSize: Int = 0) async -> UI {
+                       offset: Int = 0, pageSize: Int = 0, nextIDs: Set<String> = []) async -> UI {
         let diagnostics = page.Items.filter(diagnostic).count
         let media = page.Items.filter { !diagnostic($0) }
         let artwork = grid ? await PreviewArtwork(client: client, account: account).paths(for: media) : [:]
@@ -84,7 +84,7 @@ typealias UI = [String: Any]
             var row: UI = ["uid": id, "itemID": id, "kind": kind, "resume": String(resume), "version": "",
                            "rowTitle.text": heading, "rowSubtitle.text": subtitle,
                            "posterTitle.text": type == "Episode" ? (item.SeriesName ?? name) : name,
-                           "posterSubtitle.text": PreviewPresentation.compactPosterSubtitle(item, hasArtwork: artwork[item.Id] != nil),
+                           "posterSubtitle.text": PreviewPresentation.compactPosterSubtitle(item, hasArtwork: artwork[item.Id] != nil) + (nextIDs.contains(item.Id) && resume == 0 && !PreviewPresentation.isWatched(item) ? " · Next" : ""),
                            "posterImage.hidden": artwork[item.Id] == nil]
             if let path = artwork[item.Id] { row["posterImage.image"] = ["type": "file", "src": path] }
             else { row["posterImage.image"] = NSNull() }
@@ -99,7 +99,7 @@ typealias UI = [String: Any]
         return ["variables": ["activeView": grid ? "grid" : "list", "browseMode": mode, "browseKey": key,
                               "browseOffset": String(offset), "browsePageSize": String(pageSize)],
                 "update": ["relayout": true, "ids": [
-                    "hero": ["hidden": true], "details": ["hidden": false, "enabled": true], "desktop": ["hidden": false, "enabled": true], "sources": ["hidden": false, "enabled": true], "heading": ["text": title], "status": ["text": "\(rows.count)\(total) \(watchedSummary)\(notice) · ↵ Open"],
+                    "hero": ["hidden": true], "infoPanel": ["hidden": true], "details": ["hidden": false, "enabled": true], "desktop": ["hidden": false, "enabled": true], "sources": ["hidden": false, "enabled": true], "heading": ["text": title], "status": ["text": "\(rows.count)\(total) \(watchedSummary)\(notice) · ↵ Open"],
                     "resultsZone": ["hidden": grid], "postersZone": ["hidden": !grid],
                     "results": grid ? ["hidden": true] : data.merging(["hidden": false, "focus": !rows.isEmpty]) { _, n in n },
                     "posters": grid ? data.merging(["hidden": false, "focus": !rows.isEmpty]) { _, n in n } : ["hidden": true],
@@ -117,7 +117,7 @@ typealias UI = [String: Any]
         let images = await PreviewArtwork(client: client, account: account).paths(for: [item])
         let image: UI = images[item.Id].map { ["image": ["type": "file", "src": $0], "hidden": false] } ?? ["hidden": true]
         var ids: UI = [
-            "hero": ["hidden": false], "resultsZone": ["hidden": true], "postersZone": ["hidden": true],
+            "hero": ["hidden": false], "infoPanel": ["hidden": true], "resultsZone": ["hidden": true], "postersZone": ["hidden": true],
             "results": ["hidden": true], "posters": ["hidden": true],
             "details": ["hidden": true, "enabled": false], "desktop": ["hidden": true, "enabled": false], "sources": ["hidden": true, "enabled": false],
             "heading": ["text": series ? "Series details" : "Title details"],
@@ -128,7 +128,9 @@ typealias UI = [String: Any]
             "heroMore": ["hidden": false],
             "heroOverview": ["text": item.Overview.flatMap { $0.isEmpty ? nil : $0 } ?? "No synopsis available."],
             "heroImage": image, "heroPlay": ["hidden": !playable], "heroSources": ["hidden": !playable],
-            "heroRows": ["hidden": !series, "data": ["type": "basic", "src": []]],
+            "heroRows": ["hidden": true, "data": ["type": "basic", "src": []]],
+            "seasonGrid": ["hidden": true, "data": ["type": "basic", "src": []]],
+            "heroPages": ["hidden": true],
             "heroSection": ["hidden": !series, "text": "Seasons"],
             "heroSeasonBack": ["hidden": true], "heroEpisodeSources": ["hidden": true],
             "heroPrevious": ["hidden": true], "heroNext": ["hidden": true],
@@ -158,15 +160,21 @@ typealias UI = [String: Any]
                              "heroSeasonID": "", "heroOffset": "0"]
         if series {
             let page = try? await client.seasons(seriesID: id)
-            let seasons: [UI] = (page?.Items ?? []).compactMap { season in
-                guard let sid = try? AIOStreamsLink.normalizedID(season.Id), season.Type == "Season" else { return nil }
-                return ["uid": sid, "itemID": sid, "kind": "Season", "resume": "0",
-                        "heroRowTitle.text": season.Name, "heroRowSubtitle.text": PreviewPresentation.seasonFacts(season),
-                        "heroRowImage.hidden": true]
+            let seasonItems = (page?.Items ?? []).filter { $0.Type == "Season" }
+            let seasonArt = await PreviewArtwork(client: client, account: account).paths(for: seasonItems)
+            let seasons: [UI] = seasonItems.compactMap { season in
+                guard let sid = try? AIOStreamsLink.normalizedID(season.Id) else { return nil }
+                var row: UI = ["uid": sid, "itemID": sid, "kind": "Season",
+                               "seasonName.text": season.Name, "seasonProgress.text": PreviewPresentation.seasonFacts(season),
+                               "seasonImage.hidden": seasonArt[season.Id] == nil,
+                               "seasonPlaceholder.hidden": seasonArt[season.Id] != nil]
+                if let path = seasonArt[season.Id] { row["seasonImage.image"] = ["type": "file", "src": path] }
+                return row
             }
             if !seasons.isEmpty {
-                ids["heroRows"] = ["hidden": false, "focus": true, "data": ["type": "basic", "src": seasons]]
-                ids["status"] = ["text": "\(seasons.count) seasons · Return to browse episodes"]
+                variables["activeView"] = "season"
+                ids["seasonGrid"] = ["hidden": false, "focus": true, "data": ["type": "basic", "src": seasons]]
+                ids["status"] = ["text": "\(seasons.count) \(seasons.count == 1 ? "season" : "seasons") · ↵ Episodes"]
             } else {
                 // Some providers do not expose explicit seasons. Preserve the working
                 // all-episodes route instead of making those series inaccessible.
@@ -198,6 +206,7 @@ typealias UI = [String: Any]
         let range = rows.isEmpty ? "No episodes" : "\(offset + 1)–\(offset + page.Items.count) / \(page.TotalRecordCount.map(String.init) ?? "?")"
         return ["variables": ["activeView": "hero", "heroSeasonID": seasonID, "heroOffset": String(offset)],
                 "update": ["relayout": true, "ids": [
+                    "seasonGrid": ["hidden": true], "heroPages": ["hidden": offset > 0 ? false : !more],
                     "heroSection": ["hidden": false, "text": "Episodes · \(watched)/\(items.count) watched (page)"],
                     "heroRows": ["hidden": false, "focus": !rows.isEmpty, "data": ["type": "basic", "src": rows]],
                     "heroSeasonBack": ["hidden": seasonID.isEmpty], "heroEpisodeSources": ["hidden": rows.isEmpty],
@@ -205,6 +214,18 @@ typealias UI = [String: Any]
                     "heroNext": ["hidden": false, "enabled": more],
                     "status": ["text": "\(range) · ↵ Play · Sources"]
                 ]]]
+    }
+
+    static func continuePage(offset: Int, account: PreviewAccount, client: JellyfinClient) async throws -> UI {
+        async let resume = client.resume(limit: 24)
+        async let next = client.nextUp(limit: 24)
+        let (r, n) = try await (resume, next)
+        let merged = PreviewPresentation.mergedContinue(resume: r.Items, next: n.Items)
+        let start = min(max(0, offset), max(0, (max(0, merged.count - 1) / 12) * 12))
+        let page = Array(merged.dropFirst(start).prefix(12))
+        return await render(JellyfinPage(Items: page, TotalRecordCount: merged.count), title: "Continue Watching",
+                            account: account, client: client, grid: true, mode: "resume", offset: start, pageSize: 12,
+                            nextIDs: Set(n.Items.map(\.Id)).subtracting(Set(r.Items.map(\.Id))))
     }
 
     static func handle(_ args: [String]) async throws -> UI {
@@ -228,7 +249,7 @@ typealias UI = [String: Any]
             guard a.count == 4, let old = Int(a[2]), let size = Int(a[3]), size > 0, old >= 0, old < 100_000 else { return [:] }
             let direction = a[0]
             let modeAndKey = a[1].split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
-            guard modeAndKey.count == 2, ["search", "catalog"].contains(String(modeAndKey[0])) else { return [:] }
+            guard modeAndKey.count == 2, ["search", "catalog", "resume"].contains(String(modeAndKey[0])) else { return [:] }
             command = String(modeAndKey[0])
             a = [String(modeAndKey[1])]
             offset = max(0, old + (direction == "next" ? size : -size))
@@ -243,10 +264,9 @@ typealias UI = [String: Any]
         switch command {
         case "search":
             let term = (a.first ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if term.isEmpty { return await render(try await client.resume(), title: "Continue Watching", account: account, client: client, grid: true, mode: "resume") }
+            if term.isEmpty { return try await continuePage(offset: 0, account: account, client: client) }
             return await render(try await client.search(term, start: offset, limit: 12), title: "Search results", account: account, client: client, grid: true, mode: "search", key: term, offset: offset, pageSize: 12)
-        case "resume": return await render(try await client.resume(limit: 12), title: "Continue Watching", account: account, client: client, grid: true, mode: "resume")
-        case "next": return await render(try await client.nextUp(limit: 12), title: "Next Up", account: account, client: client, grid: true, mode: "next")
+        case "resume", "next": return try await continuePage(offset: offset, account: account, client: client)
         case "catalog":
             guard let id = a.first else { return [:] }
             return await render(try await client.catalog(viewID: id, start: offset, limit: 12), title: "Catalog", account: account, client: client, grid: true, mode: "catalog", key: id, offset: offset, pageSize: 12)
@@ -261,25 +281,56 @@ typealias UI = [String: Any]
             }
             let item = try await client.item(itemID: a[0])
             return try await hero(item, account: account, client: client)
+        case "navigate-back":
+            if a.count == 5, a[0] == "info" { return try await handle(["hero-seasons", a[1]]) }
+            if a.count == 5 { return try await handle(["back", a[2], a[3], a[4]]) }
+            return [:]
         case "focus-content":
-            let target = a.first == "grid" ? "posters" : (a.first == "hero" ? "heroRows" : "results")
+            let targets = ["grid": "posters", "hero": "heroRows", "season": "seasonGrid", "info": "infoRows"]
+            let target = targets[a.first ?? ""] ?? "results"
             return update([target: ["focus": true]])
         case "hero-info":
             guard let id = a.first else { return [:] }
             let item = try await client.item(itemID: id)
-            let rows: [UI] = PreviewPresentation.detailRows(item).enumerated().map { index, row in
-                ["uid": "info-\(index)", "itemID": "", "kind": "Info", "resume": "0",
-                 "heroRowTitle.text": row.0, "heroRowSubtitle.text": row.1, "heroRowImage.hidden": true]
+            let people = PreviewPresentation.cast(item)
+            let portraits = await PreviewArtwork(client: client, account: account).portraits(for: people)
+            var ids: UI = [
+                "hero": ["hidden": true], "infoPanel": ["hidden": false], "heading": ["text": item.Name + " · Info"],
+                "castSection": ["hidden": people.isEmpty],
+                "status": ["text": "Metadata from AIOStreams · ⌘← Back"]
+            ]
+            for i in 0..<5 {
+                let key = "cast\(i)"
+                guard i < people.count else { ids[key] = ["hidden": true]; continue }
+                let person = people[i]
+                let path = person.Id.flatMap { portraits[$0] }
+                ids[key] = ["hidden": false]
+                ids[key + "Name"] = ["text": person.Name ?? ""]
+                ids[key + "Role"] = ["text": person.Role ?? ""]
+                ids[key + "Photo"] = path.map { ["hidden": false, "image": ["type": "file", "src": $0]] } ?? ["hidden": true]
+                ids[key + "Placeholder"] = ["hidden": path != nil]
             }
-            return ["variables": ["activeView": "hero"], "update": ["relayout": true, "ids": [
-                "heroSection": ["hidden": false, "text": "Details · Cast & Crew"],
-                "heroRows": ["hidden": false, "focus": !rows.isEmpty, "data": ["type": "basic", "src": rows]],
-                "heroSeasonBack": ["hidden": false], "heroEpisodeSources": ["hidden": true],
-                "heroPrevious": ["hidden": true], "heroNext": ["hidden": true],
-                "status": ["text": "Metadata from AIOStreams · Title / seasons to return"]
-            ]]]
+            // Break long synopsis into compact readable rows rather than
+            // clip a multi-paragraph string in the old thumbnail cell.
+            var rows: [UI] = []
+            for (label, value) in PreviewPresentation.extraInfo(item) {
+                let words = value.split(whereSeparator: \.isWhitespace)
+                var chunks: [String] = []
+                var line = ""
+                for word in words {
+                    if !line.isEmpty && line.count + word.count + 1 > 180 { chunks.append(line); line = "" }
+                    line += (line.isEmpty ? "" : " ") + word
+                }
+                if !line.isEmpty { chunks.append(line) }
+                for (i, chunk) in chunks.enumerated() {
+                    rows.append(["uid": "info-\(rows.count)", "infoLabel.text": i == 0 ? label : "",
+                                 "infoValue.text": chunk])
+                }
+            }
+            ids["infoRows"] = ["focus": !rows.isEmpty, "data": ["type": "basic", "src": rows], "placeholder": "No additional metadata"]
+            return ["variables": ["activeView": "info"], "update": ["relayout": true, "ids": ids]]
         case "hero-season":
-            guard a.count >= 2 else { return [:] }
+            guard a.count >= 2, !a[1].isEmpty else { return [:] }
             return try await heroEpisodes(seriesID: a[0], seasonID: a[1], offset: 0, account: account, client: client)
         case "hero-episode-page":
             guard a.count == 4, let old = Int(a[2]), old >= 0, old < 100_000 else { return [:] }
@@ -330,7 +381,7 @@ typealias UI = [String: Any]
                 rows += notices
                 return ["variables": ["activeView": "source"],
                         "update": ["relayout": true, "ids": [
-                            "hero": ["hidden": true], "details": ["hidden": true, "enabled": false], "desktop": ["hidden": true, "enabled": false], "sources": ["hidden": true, "enabled": false], "heading": ["text": "Select source"], "status": ["text": "\(versionCount) versions · \(notices.count) notices · ↵ Play"],
+                            "hero": ["hidden": true], "infoPanel": ["hidden": true], "details": ["hidden": true, "enabled": false], "desktop": ["hidden": true, "enabled": false], "sources": ["hidden": true, "enabled": false], "heading": ["text": "Select source"], "status": ["text": "\(versionCount) versions · \(notices.count) notices · ↵ Play"],
                             "postersZone": ["hidden": true], "resultsZone": ["hidden": false],
                             "posters": ["hidden": true], "results": ["hidden": false, "focus": true, "data": ["type": "basic", "src": rows]],
                             "previousPage": ["enabled": false], "nextPage": ["enabled": false]

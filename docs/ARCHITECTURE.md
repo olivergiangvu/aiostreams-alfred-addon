@@ -95,3 +95,7 @@ Server API availability and source IDs may vary with installed release; validate
 ## Preview 3.3
 
 Preview 3.2 screenshots confirm poster/episode watched badges, corrected hero layout and rich ratings (IMDb, Trakt, TMDB); source picker incorrectly treated provider scrape diagnostics as versions. Align with Desktop's sources.ts (Type=Placeholder) and playback-info.ts (aiostreams.id), preserve native selector fallback, group nonplayable notices after versions, and decode rich source extension. Compact labels, use packaged brand logos and SF Symbols, retain accessibility fallbacks. No actual playback or complete keyboard-focus acceptance established yet. New build and tests require macOS validation.
+
+## Preview 3.4 UI architecture
+
+Desktop Home uses mergeRows(resume, nextUp) with item and series identity dedupe and upNextAt ordering. Preview mirrors this with 24 items from each feed, 12 per page. Season art uses season Primary then series fallback; cast uses People Id/PrimaryImageTag via the existing authenticated artwork cache. Dedicated Info panel and season DataView keep distinct selection scopes; native button image/text overlap is avoided. Runtime build/render still pending.

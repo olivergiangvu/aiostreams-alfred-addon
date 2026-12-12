@@ -64,9 +64,40 @@ struct PreviewArtwork {
 
     private func path(for item: JellyfinItem, preferSeriesPoster: Bool) async -> String? {
         let seriesPoster = preferSeriesPoster && item.Type == "Episode" && item.SeriesId != nil && item.SeriesPrimaryImageTag != nil
-        let id = seriesPoster ? (item.SeriesId ?? item.Id) : item.Id
-        let tag = seriesPoster ? item.SeriesPrimaryImageTag : item.ImageTags?["Primary"]
-        let watched = PreviewPresentation.isWatched(item)
+        let ownTag = item.ImageTags?["Primary"]
+        let seasonFallback = item.Type == "Season" && item.SeriesId != nil &&
+            item.SeriesPrimaryImageTag != nil && (ownTag == nil || ownTag == item.SeriesPrimaryImageTag)
+        let useSeries = seriesPoster || seasonFallback
+        let id = useSeries ? (item.SeriesId ?? item.Id) : item.Id
+        let tag = useSeries ? item.SeriesPrimaryImageTag : ownTag
+        if let path = await fetch(id: id, tag: tag, watched: PreviewPresentation.isWatched(item)) { return path }
+        if item.Type == "Season", !useSeries, let sid = item.SeriesId, let stag = item.SeriesPrimaryImageTag {
+            return await fetch(id: sid, tag: stag, watched: PreviewPresentation.isWatched(item))
+        }
+        return nil
+    }
+
+    func portraits(for people: [JellyfinPerson]) async -> [String: String] {
+        defer { session.finishTasksAndInvalidate() }
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                  attributes: [.posixPermissions: 0o700])
+        var result: [String: String] = [:]
+        let jobs = Array(people.prefix(5))
+        for start in stride(from: 0, to: jobs.count, by: 4) {
+            let chunk = Array(jobs[start..<min(start + 4, jobs.count)])
+            await withTaskGroup(of: (String, String?).self) { group in
+                for person in chunk {
+                    guard let id = person.Id, let tag = person.PrimaryImageTag, !tag.isEmpty else { continue }
+                    group.addTask { (id, await fetch(id: id, tag: tag, watched: false)) }
+                }
+                for await (id, path) in group { if let path { result[id] = path } }
+            }
+        }
+        prune()
+        return result
+    }
+
+    private func fetch(id: String, tag: String?, watched: Bool) async -> String? {
         let file = directory.appendingPathComponent(Self.digest(id + "|" + (tag ?? "") + (watched ? "|watched-v1" : "")) + ".jpg")
         let fm = FileManager.default
         if let attrs = try? fm.attributesOfItem(atPath: file.path),
