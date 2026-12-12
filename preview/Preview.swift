@@ -121,6 +121,9 @@ typealias UI = [String: Any]
             "heading": ["text": series ? "Series details" : "Title details"],
             "heroTitle": ["text": item.Name],
             "heroFacts": ["text": PreviewPresentation.heroFacts(item)],
+            "heroScores": ["text": PreviewPresentation.scores(item).joined(separator: " · ")],
+            "heroGenres": ["text": (item.Genres ?? []).joined(separator: " · ")],
+            "heroMore": ["hidden": false],
             "heroOverview": ["text": item.Overview.flatMap { $0.isEmpty ? nil : $0 } ?? "No synopsis available."],
             "heroImage": image, "heroPlay": ["hidden": !playable], "heroSources": ["hidden": !playable],
             "heroRows": ["hidden": !series, "data": ["type": "basic", "src": []]],
@@ -238,6 +241,23 @@ typealias UI = [String: Any]
             }
             let item = try await client.item(itemID: a[0])
             return try await hero(item, account: account, client: client)
+        case "focus-content":
+            let target = a.first == "grid" ? "posters" : (a.first == "hero" ? "heroRows" : "results")
+            return update([target: ["focus": true]])
+        case "hero-info":
+            guard let id = a.first else { return [:] }
+            let item = try await client.item(itemID: id)
+            let rows: [UI] = PreviewPresentation.detailRows(item).enumerated().map { index, row in
+                ["uid": "info-\(index)", "itemID": "", "kind": "Info", "resume": "0",
+                 "heroRowTitle.text": row.0, "heroRowSubtitle.text": row.1, "heroRowImage.hidden": true]
+            }
+            return ["variables": ["activeView": "hero"], "update": ["relayout": true, "ids": [
+                "heroSection": ["hidden": false, "text": "Details · Cast & Crew"],
+                "heroRows": ["hidden": false, "focus": !rows.isEmpty, "data": ["type": "basic", "src": rows]],
+                "heroSeasonBack": ["hidden": false], "heroEpisodeSources": ["hidden": true],
+                "heroPrevious": ["hidden": true], "heroNext": ["hidden": true],
+                "status": ["text": "Metadata from AIOStreams · Title / seasons to return"]
+            ]]]
         case "hero-season":
             guard a.count >= 2 else { return [:] }
             return try await heroEpisodes(seriesID: a[0], seasonID: a[1], offset: 0, account: account, client: client)

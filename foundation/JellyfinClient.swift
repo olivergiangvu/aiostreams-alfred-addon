@@ -12,6 +12,11 @@ struct JellyfinUserData: Decodable {
     let UnplayedItemCount: Int?
     var resumeMilliseconds: Int64 { max(0, (PlaybackPositionTicks ?? 0) / 10_000) }
 }
+struct JellyfinNamed: Decodable { let Name: String? }
+struct JellyfinPerson: Decodable { let Name: String?; let Role: String?; let `Type`: String? }
+struct JellyfinExternalURL: Decodable { let Name: String?; let Url: String? }
+struct JellyfinScore: Decodable { let source: String?; let value: Double?; let scale: Double? }
+struct AIOItemMetadata: Decodable { let ratings: [JellyfinScore]? }
 struct JellyfinItem: Decodable {
     let Id: String
     let Name: String
@@ -33,6 +38,19 @@ struct JellyfinItem: Decodable {
     let PremiereDate: String?
     let SeriesName: String?
     let IsFolder: Bool?
+    let OfficialRating: String?
+    let CriticRating: Double?
+    let Status: String?
+    let EndDate: String?
+    let Genres: [String]?
+    let Taglines: [String]?
+    let Studios: [JellyfinNamed]?
+    let ProductionLocations: [String]?
+    let People: [JellyfinPerson]?
+    let AirDays: [String]?
+    let AirTime: String?
+    let ExternalUrls: [JellyfinExternalURL]?
+    let aiostreams: AIOItemMetadata?
 }
 struct JellyfinPage: Decodable { let Items: [JellyfinItem]; let TotalRecordCount: Int? }
 struct JellyfinMediaStream: Decodable {
@@ -191,7 +209,19 @@ struct JellyfinClient {
 
     func item(itemID: String) async throws -> JellyfinItem {
         let id = try AIOStreamsLink.normalizedID(itemID)
-        return try await request("Items/\(id)", query: userQuery())
+        // Match the Desktop item-page query. Do not use /Items/{id}, which
+        // may resolve streams even when the user only wants metadata.
+        guard let login else { throw AIOClientError.unauthenticated }
+        let page: JellyfinPage = try await request("Items", query: [
+            .init(name: "UserId", value: login.User.Id),
+            .init(name: "Ids", value: id),
+            .init(name: "EnableUserData", value: "true"),
+            .init(name: "Fields", value: "AirTime,Chapters,ExternalUrls,Genres,Overview,People,PrimaryImageAspectRatio,ProductionLocations,ProviderIds,RemoteTrailers,Studios,Taglines,Trickplay")
+        ])
+        guard let item = page.Items.first(where: { (try? AIOStreamsLink.normalizedID($0.Id)) == id }) else {
+            throw AIOClientError.invalidResponse
+        }
+        return item
     }
 
     func seasons(seriesID: String) async throws -> JellyfinPage {

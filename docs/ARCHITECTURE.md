@@ -85,3 +85,9 @@ Server API availability and source IDs may vary with installed release; validate
 
 - Mac build of 2972238: Foundation and Presentation tests passed; runtime compile failed at Preview.swift lines 198 and 257 due to missing try on recursive handle() calls. Installer was not published.
 - Preview 3.1 adds try at both sites. No other behavioral changes. Full macOS build has not yet been verified.
+
+## Preview 3.2 detail alignment
+
+- Preview 3.1 screenshots establish live series hero, season 12/12 and episode thumbnails, but overlapping top border regions, stretched actions and confusing focus. Use one top region per border; scoped native selection, fixed image dimensions, derived watched artwork.
+- Desktop reference: packages/web/src/lib/jellyfin/queries.ts (DETAIL_FIELDS/requestItem), item header/details and components/media/scores.tsx. Adopt same metadata-only query and multi-provider ratings. Detail rows are read-only; no new provider APIs, no new credentials, no stream resolving for detail fetch.
+- New code has not been compiled or visually tested on macOS. Remaining visual and keyboard acceptance gates, richer artwork and interactive metadata actions are tracked in preview README.

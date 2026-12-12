@@ -36,6 +36,13 @@ import Foundation
         assert(PreviewPresentation.seasonFacts(season) == "9/12 watched")
         assert(PreviewPresentation.heroFacts(watched).contains("✓ Watched"))
         assert(PreviewPresentation.heroFacts(episode).contains("Resume 37s"))
+        let rich = try item("""
+        {"Id":"7","Name":"Example","Type":"Series","ProductionYear":2026,"Status":"Continuing","OfficialRating":"TV-MA","Genres":["Drama"],"People":[{"Name":"Actor","Role":"Lead","Type":"Actor"}],"Studios":[{"Name":"Studio"}],"aiostreams":{"ratings":[{"source":"imdb","value":7.8,"scale":10},{"source":"trakt","value":75,"scale":100}]}}
+        """)
+        assert(PreviewPresentation.scores(rich) == ["IMDb 7.8", "Trakt 75%"])
+        assert(PreviewPresentation.heroFacts(rich).contains("2026–"))
+        assert(PreviewPresentation.heroFacts(rich).contains("TV-MA"))
+        assert(PreviewPresentation.detailRows(rich).contains { $0.0 == "Actor" && $0.1 == "Actor · Lead" })
         print("Preview presentation tests passed")
     }
 }

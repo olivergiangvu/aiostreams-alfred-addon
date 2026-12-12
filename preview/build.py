@@ -15,12 +15,25 @@ from poster_ui import view, inline, label, button, dataview, event, shortcut, re
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on Preview"
-VERSION = "0.1.0-preview.3.1"
+VERSION = "0.1.0-preview.3.2"
 
 def action(*args):
     return {"type": "script", "src": "run", "args": ["ui", *args], "async": False}
 
 def ui():
+    def focus(target):
+        return {"type": "json", "src": {"update": {"ids": {target: {"focus": True}}}}}
+    def move(target, direction):
+        return {"type": "function", "src": target, "args": "select" + direction}
+    def keys(target, activate, grid=False):
+        return [shortcut("↑", move(target, "up")), shortcut("↓", move(target, "down")),
+                *([shortcut("←", move(target, "left")), shortcut("→", move(target, "right"))] if grid else []),
+                shortcut("↩", activate), shortcut("⌘L", focus("search"))]
+    def sized(component, height, width=None):
+        size = {"height": height}
+        if width is not None:
+            size["width"] = width
+        return {**component, "constraints": {"size": size}}
     def selection(target):
         return tuple("{value:" + target + ".selected." + field + "}" for field in ("itemID", "kind", "resume", "version"))
     selected = selection("results")
@@ -33,7 +46,8 @@ def ui():
         "type": "textfield", "id": "search", "focus": True,
         "placeholder": "Search titles, or enter a catalog filter",
         "font": {"size": 15}, "events": [event("actioned", action("search", "{value:search.text}"))],
-        "constraints": {"size": {"height": 36}}
+        "constraints": {"size": {"height": 36}},
+        "shortcuts": [shortcut("↓", action("focus-content", "{var:activeView}"))]
     }
     toolbar = inline("horizontal", [
         button("find", "Search", action("search", "{value:search.text}")),
@@ -43,60 +57,73 @@ def ui():
         button("details", "Details", dispatch("hero")),
         button("desktop", "Desktop", dispatch("details")),
         button("sources", "Sources", dispatch("sources"))
-    ], spacing=8)
+    ], spacing=8, constraints={"size": {"height": 30}})
     row = view("border", [
         region(label("rowTitle", size=14, weight="semibold"), "top", {"height": 24}),
         region(label("rowSubtitle", size=12, secondary=True), "centre")
     ], id="resultRow", padding=8, cornerradius=7)
     results = dataview("results", row, 58, events=[event("actioned", action("open", *selected))],
-                       constraints={"size": {"height": 405}}, accessibility={"label": "Media results"})
+                       constraints={"size": {"height": 405}}, accessibility={"label": "Media results"},
+                       shortcuts=keys("results", action("open", *selected)))
     poster = view("border", [
         region(view("stack", [
-            {"type": "imageview", "id": "posterImage", "resize": "fit", "cornerradius": 7}
-        ], background="#342E43", cornerradius=7, cliptobounds=True), "top", {"height": 158}),
+            {"type": "imageview", "id": "posterImage", "resize": "fit", "cornerradius": 7,
+             "constraints": {"position": "centre", "size": {"width": 105, "height": 158}}}
+        ], cliptobounds=True), "top", {"height": 158}),
         region(inline("vertical", [label("posterTitle", size=12, weight="semibold"),
                                     label("posterSubtitle", size=10, secondary=True)], spacing=2), "centre")
     ], id="posterRow", padding=5, cornerradius=8)
     posters = dataview("posters", poster, 205, cols=6, spacing=5, hidden=True,
                        events=[event("actioned", action("open", *poster_selected))],
-                       constraints={"size": {"height": 415}}, accessibility={"label": "Media poster grid"})
+                       constraints={"size": {"height": 415}}, accessibility={"label": "Media poster grid"},
+                       shortcuts=keys("posters", action("open", *poster_selected), grid=True))
     hero_selected = tuple("{value:heroRows.selected." + field + "}" for field in ("itemID", "kind", "resume"))
-    hero_image = {"type": "imageview", "id": "heroImage", "resize": "fit", "cornerradius": 8}
-    hero_header = view("border", [
-        region(hero_image, "left", {"width": 122}, right=12),
-        region(view("border", [
-            region(label("heroTitle", size=25, weight="bold"), "top", {"height": 32}),
-            region(label("heroFacts", size=12, secondary=True), "top", {"height": 24}),
-            region(label("heroOverview", size=13, linebreak="wordwrap"), "centre"),
-        ]), "centre")
-    ], padding=6, background={"light": "#00000008", "dark": "#FFFFFF09"}, cornerradius=9)
-    hero_row = view("border", [
-        region({"type": "imageview", "id": "heroRowImage", "resize": "fit", "cornerradius": 4, "hidden": True},
-               "left", {"width": 76}, right=9),
-        region(view("border", [
-            region(label("heroRowTitle", size=13, weight="semibold"), "top", {"height": 21}),
-            region(label("heroRowSubtitle", size=11, secondary=True), "centre")
-        ]), "centre")
-    ], id="heroRow", padding=5, cornerradius=6)
-    hero_rows = dataview("heroRows", hero_row, 52, events=[
-        event("actioned", action("hero-row", "{var:heroID}", *hero_selected))
-    ], accessibility={"label": "Seasons and episodes"})
+    hero_image = {"type": "imageview", "id": "heroImage", "resize": "fit", "cornerradius": 7,
+                  "constraints": {"position": "centre", "size": {"width": 110, "height": 165}}}
     hero_buttons = inline("horizontal", [
         button("heroPlay", "Play / Resume", action("open", "{var:heroID}", "{var:heroKind}", "{var:heroResume}", "")),
         button("heroSources", "Sources", action("sources", "{var:heroID}", "{var:heroKind}", "{var:heroResume}", "")),
-        button("heroDesktop", "Open in Desktop", action("details", "{var:heroID}", "{var:heroKind}", "{var:heroResume}", "")),
-        button("heroSeasonBack", "All seasons", action("hero-seasons", "{var:heroID}"), hidden=True),
+        button("heroDesktop", "Desktop", action("details", "{var:heroID}", "{var:heroKind}", "{var:heroResume}", "")),
+        button("heroMore", "More info", action("hero-info", "{var:heroID}")),
+        button("heroSeasonBack", "Title / seasons", action("hero-seasons", "{var:heroID}"), hidden=True),
         button("heroEpisodeSources", "Episode sources", action("sources", *hero_selected, ""), hidden=True)
     ], spacing=6)
+    hero_text = inline("vertical", [
+        sized(label("heroTitle", size=22, weight="bold"), 28),
+        sized(label("heroFacts", size=12, secondary=True), 17),
+        sized(label("heroScores", size=12, weight="medium"), 17),
+        sized(label("heroGenres", size=12, secondary=True), 17),
+        sized(label("heroOverview", size=12, linebreak="wordwrap"), 48),
+    ], spacing=2)
+    hero_header = view("border", [
+        region(view("stack", [hero_image]), "left", {"width": 110}, right=14),
+        region(view("border", [
+            region(hero_text, "centre"),
+            region(hero_buttons, "bottom", {"height": 28})
+        ]), "centre")
+    ], padding=4)
+    hero_row = view("border", [
+        region({"type": "imageview", "id": "heroRowImage", "resize": "fit", "cornerradius": 4, "hidden": True},
+               "left", {"width": 82}, right=8),
+        region(view("border", [
+            region(label("heroRowTitle", size=13, weight="semibold"), "top", {"height": 19}),
+            region(label("heroRowSubtitle", size=11, secondary=True, linebreak="wordwrap"), "centre")
+        ]), "centre")
+    ], id="heroRow", padding=5, cornerradius=6)
+    hero_activate = action("hero-row", "{var:heroID}", *hero_selected)
+    hero_rows = dataview("heroRows", hero_row, 60, events=[event("actioned", hero_activate)],
+                         shortcuts=keys("heroRows", hero_activate),
+                         accessibility={"label": "Seasons, episodes and metadata"})
     hero_pages = inline("horizontal", [
         button("heroPrevious", "‹ Episodes", action("hero-episode-page", "{var:heroID}", "{var:heroSeasonID}", "{var:heroOffset}", "previous"), hidden=True),
         button("heroNext", "Episodes ›", action("hero-episode-page", "{var:heroID}", "{var:heroSeasonID}", "{var:heroOffset}", "next"), hidden=True)
     ], spacing=6)
     hero_panel = view("border", [
-        region(hero_header, "top", {"height": 167}, bottom=6),
-        region(hero_buttons, "top", {"height": 29}),
-        region(label("heroSection", "Seasons", size=14, weight="semibold"), "top", {"height": 23}),
-        region(hero_rows, "centre"),
+        region(hero_header, "top", {"height": 185}, bottom=5),
+        region(view("border", [
+            region(label("heroSection", "Seasons", size=14, weight="semibold"), "top", {"height": 24}),
+            region(hero_rows, "centre")
+        ]), "centre"),
         region(hero_pages, "bottom", {"height": 28})
     ], id="hero", hidden=True)
     content = view("stack", [results, posters, hero_panel], constraints={"size": {"height": 415}})
@@ -113,7 +140,9 @@ def ui():
     ], spacing=10, padding=18, id="root",
         events=[event("preload", action("init", "{var:query}")),
                 event("launched", action("search", "{var:query}"))],
-        shortcuts=[shortcut("⌘L", {"type": "json", "src": {"update": {"ids": {"search": {"focus": True}}}}})])
+        shortcuts=[shortcut("⌘L", focus("search")),
+                   shortcut("⌘↓", action("focus-content", "{var:activeView}")),
+                   shortcut("⌘←", action("back", "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}"))])
     return {"bundleid": BUNDLE, "variablesconfig": {"query": {"src": "args[0]", "default": ""},
             "activeView": {"default": "list"}, "browseMode": {"default": "resume"},
             "browseKey": {"default": ""}, "browseOffset": {"default": "0"}, "browsePageSize": {"default": "0"},

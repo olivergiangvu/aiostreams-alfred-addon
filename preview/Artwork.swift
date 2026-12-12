@@ -66,7 +66,8 @@ struct PreviewArtwork {
         let seriesPoster = preferSeriesPoster && item.Type == "Episode" && item.SeriesId != nil && item.SeriesPrimaryImageTag != nil
         let id = seriesPoster ? (item.SeriesId ?? item.Id) : item.Id
         let tag = seriesPoster ? item.SeriesPrimaryImageTag : item.ImageTags?["Primary"]
-        let file = directory.appendingPathComponent(Self.digest(id + "|" + (tag ?? "")) + ".jpg")
+        let watched = PreviewPresentation.isWatched(item)
+        let file = directory.appendingPathComponent(Self.digest(id + "|" + (tag ?? "") + (watched ? "|watched-v1" : "")) + ".jpg")
         let fm = FileManager.default
         if let attrs = try? fm.attributesOfItem(atPath: file.path),
            let date = attrs[.modificationDate] as? Date, Date().timeIntervalSince(date) < 7 * 86400 {
@@ -84,13 +85,38 @@ struct PreviewArtwork {
                     kCGImageSourceCreateThumbnailWithTransform: true,
                     kCGImageSourceThumbnailMaxPixelSize: 500
                   ] as CFDictionary) else { return nil }
+            let display = watched ? Self.watchedImage(thumbnail) : thumbnail
             let output = NSMutableData()
             guard let dest = CGImageDestinationCreateWithData(output as CFMutableData, "public.jpeg" as CFString, 1, nil) else { return nil }
-            CGImageDestinationAddImage(dest, thumbnail, [kCGImageDestinationLossyCompressionQuality: 0.82] as CFDictionary)
+            CGImageDestinationAddImage(dest, display, [kCGImageDestinationLossyCompressionQuality: 0.82] as CFDictionary)
             guard CGImageDestinationFinalize(dest) else { return nil }
             try (output as Data).write(to: file, options: .atomic)
             return file.path
         } catch { return nil }
+    }
+
+    // Draw into a separate cache entry; never modify provider artwork. A
+    // server state change switches cache keys immediately on the next render.
+    private static func watchedImage(_ image: CGImage) -> CGImage {
+        let width = image.width, height = image.height
+        guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                  bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return image }
+        let w = CGFloat(width), h = CGFloat(height)
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        let radius = max(9, min(w, h) * 0.085)
+        let x = w - radius - 5, y = h - radius - 5
+        ctx.setFillColor(CGColor(red: 0.39, green: 0.28, blue: 0.75, alpha: 1))
+        ctx.fillEllipse(in: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2))
+        ctx.setStrokeColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        ctx.setLineWidth(max(2, radius * 0.19))
+        ctx.setLineCap(.round)
+        ctx.setLineJoin(.round)
+        ctx.move(to: CGPoint(x: x - radius * 0.48, y: y))
+        ctx.addLine(to: CGPoint(x: x - radius * 0.12, y: y - radius * 0.34))
+        ctx.addLine(to: CGPoint(x: x + radius * 0.52, y: y + radius * 0.38))
+        ctx.strokePath()
+        return ctx.makeImage() ?? image
     }
 
     private func prune() {

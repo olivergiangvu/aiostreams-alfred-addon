@@ -58,3 +58,7 @@ Global Details/Desktop/Sources controls are disabled in the hero and source pick
 ## Preview 3.1 — compiler fix
 
 The first Preview 3 macOS build passed Foundation and Presentation tests but failed compiling the full runtime: both recursive calls to async throws handle() lacked try. Preview 3.1 corrects both calls and leaves the UI and authentication unchanged. Full macOS build and hero/source UI validation are still pending.
+
+## Preview 3.2 — Desktop-aligned metadata and UI refinement
+
+The item details request now follows AIOStreams Desktop's GET /Items?Ids=... query with DETAIL_FIELDS, avoiding eager version resolution. Header shows available certification, series years/status, provider scores and genres; More info lists server synopsis, credits, studios, country, release/air schedule and external URL text. Missing fields are omitted. Hero border containers have one region per edge, with fixed poster and button sizes. Watched artwork uses a separate derived cache image (purple tick at top right); captions remain a fallback. Arrow shortcuts use native DataView selection functions; Cmd-L focuses search, Cmd-Down focuses content, Cmd-Left reloads browse. No full multi-zone focus restoration yet. More info is a compact list; long text may be clipped. Backdrop/logo, clickable links, cast photos, similar items, trailers and write actions are not implemented in this version. Build/render and current server detail payload must be verified on macOS.
