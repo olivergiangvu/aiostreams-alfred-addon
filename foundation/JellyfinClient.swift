@@ -212,7 +212,8 @@ struct JellyfinClient {
 // Do not pass a credential-bearing server URL into Launch Services.
 enum AIOStreamsLink {
     static func normalizedID(_ id: String) throws -> String {
-        let plain = id.replacingOccurrences(of: "-", with: "").lowercased()
+        let plain = id.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "-", with: "").lowercased()
         guard plain.range(of: "^[0-9a-f]{32}$", options: .regularExpression) != nil else { throw AIOClientError.invalidID }
         return plain
     }

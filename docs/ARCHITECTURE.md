@@ -47,3 +47,9 @@ Server API availability and source IDs may vary with installed release; validate
 - PASS: server returned 12 episodes, all marked played; all resume positions zero. Both localized title variants returned played in the later search; this suggests shared state but does not prove tracker origin or general deduplication correctness.
 - Added read-only UserViews, catalog, seasons, Resume and NextUp methods, optional artwork/description fields and an opt-in --home diagnostic. These endpoints are implemented upstream; the new commit has not yet been compiled/tested on macOS. No authenticated artwork fetcher, UI refactor or branding changes in this commit.
 - Direct playback, source-specific playback and progress write-back remain unverified. Preserve server-side identity and avoid deriving a next episode from an already completed season.
+
+## Live validation — play link and probe input
+
+- PASS: play/ID opened the native Desktop version picker for the intended S01E12. Actual stream playback, source-specific handoff and write-back have not yet been verified.
+- The source probe failed local ID validation because the pasted input contained a leading tab and trailing escape character. No PlaybackInfo request was made for that ID. The 65bb411 probe compiled on macOS.
+- Added direct --sources ITEM_ID and --episodes SERIES_ID shell arguments, strict hex checks before prompting, and whitespace trimming in the Swift ID normalizer. Control characters remain invalid. New changes require local compilation and testing.

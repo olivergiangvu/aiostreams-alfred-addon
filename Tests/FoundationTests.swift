@@ -9,6 +9,9 @@ import Foundation
         assert(url.path == "/jellyfin/mount/Items")
         assert(url.absoluteString.contains("A%2BB"))
         assert(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value == "A+B & C")
+        let trimmed = try AIOStreamsLink.normalizedID(" \t" + id + "\n")
+        assert(trimmed == id)
+        do { _ = try AIOStreamsLink.normalizedID(id + "\u{1B}"); fatalError("Escape accepted") } catch AIOClientError.invalidID {}
         let itemLink = try AIOStreamsLink.item(id.uppercased())
         assert(itemLink.absoluteString == "aiostreams://item/\(id)")
         let link = try AIOStreamsLink.play(id, sourceID: source, startMS: 120_000)

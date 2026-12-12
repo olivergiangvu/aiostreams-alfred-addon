@@ -9,6 +9,12 @@ import Foundation
                 print("Usage: probe SERVER USER SEARCH [SERIES_ID | --home | --sources ITEM_ID]; password on stdin")
                 exit(2)
             }
+            // Validate identifiers before authenticating, including interactive input.
+            if args.count == 5 {
+                _ = try AIOStreamsLink.normalizedID(args[4])
+            } else if args.count == 4 && args[3] != "--home" {
+                _ = try AIOStreamsLink.normalizedID(args[3])
+            }
             guard let pw = readLine(strippingNewline: true) else { exit(2) }
             var client = try JellyfinClient(server: args[0], deviceID: "alfred-probe-\(UUID().uuidString)")
             try await client.authenticate(username: args[1], password: pw)
