@@ -99,7 +99,7 @@ typealias UI = [String: Any]
         return ["variables": ["activeView": grid ? "grid" : "list", "browseMode": mode, "browseKey": key,
                               "browseOffset": String(offset), "browsePageSize": String(pageSize)],
                 "update": ["relayout": true, "ids": [
-                    "hero": ["hidden": true], "heading": ["text": title], "status": ["text": "\(rows.count)\(total) items\(watchedSummary)\(notice) · Return to open"],
+                    "hero": ["hidden": true], "details": ["enabled": true], "desktop": ["enabled": true], "sources": ["enabled": true], "heading": ["text": title], "status": ["text": "\(rows.count)\(total) items\(watchedSummary)\(notice) · Return to open"],
                     "results": grid ? ["hidden": true] : data.merging(["hidden": false, "focus": !rows.isEmpty]) { _, n in n },
                     "posters": grid ? data.merging(["hidden": false, "focus": !rows.isEmpty]) { _, n in n } : ["hidden": true],
                     "previousPage": ["enabled": offset > 0], "nextPage": ["enabled": more]
@@ -117,6 +117,7 @@ typealias UI = [String: Any]
         let image: UI = images[item.Id].map { ["image": ["type": "file", "src": $0], "hidden": false] } ?? ["hidden": true]
         var ids: UI = [
             "hero": ["hidden": false], "results": ["hidden": true], "posters": ["hidden": true],
+            "details": ["enabled": false], "desktop": ["enabled": false], "sources": ["enabled": false],
             "heading": ["text": series ? "Series details" : "Title details"],
             "heroTitle": ["text": item.Name],
             "heroFacts": ["text": PreviewPresentation.heroFacts(item)],
@@ -187,7 +188,7 @@ typealias UI = [String: Any]
         var command = args.first ?? ""
         var a = Array(args.dropFirst())
         if command == "dispatch" {
-            guard a.count == 10 else { return [:] }
+            guard a.count == 10, ["grid", "list"].contains(a[1]) else { return [:] }
             command = a[0]
             a = a[1] == "grid" ? Array(a[6...9]) : Array(a[2...5])
         }
@@ -281,9 +282,9 @@ typealias UI = [String: Any]
                     rows.append(["uid": version, "itemID": id, "kind": "Source", "resume": String(resume), "version": version,
                                  "rowTitle.text": name, "rowSubtitle.text": facts.joined(separator: " · ")])
                 }
-                return ["variables": ["activeView": "list"],
+                return ["variables": ["activeView": "source"],
                         "update": ["relayout": true, "ids": [
-                            "hero": ["hidden": true], "heading": ["text": "Select source"], "status": ["text": "\(rows.count - 1) explicit versions · Return to play · IDs may expire"],
+                            "hero": ["hidden": true], "details": ["enabled": false], "desktop": ["enabled": false], "sources": ["enabled": false], "heading": ["text": "Select source"], "status": ["text": "\(rows.count - 1) explicit versions · Return to play · IDs may expire"],
                             "posters": ["hidden": true], "results": ["hidden": false, "focus": true, "data": ["type": "basic", "src": rows]],
                             "previousPage": ["enabled": false], "nextPage": ["enabled": false]
                         ]]]
