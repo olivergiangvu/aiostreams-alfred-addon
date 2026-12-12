@@ -44,3 +44,7 @@ git pull --ff-only && python3 preview/build.py && open .build/aio-preview/AIOStr
 ```
 
 Full macOS build and poster/source UI still need validation.
+
+## Preview 2.2 — watch-state captions
+
+Mac screenshots confirm Preview 2.1 renders artwork, search, resume, Next Up and all 211 catalog entries. Watched overlay was not visible in the search screenshot, and resume overlays collided with provider ratings. Preview 2.2 removes overlay labels in favor of native text captions: watched titles show a tick and Watched, active resumes show time (seconds for short resumes), and episode captions include the server-reported production year. Footer shows a watched count when positive. Unknown state is not marked watched. New presentation unit tests run on every build. The new UI still needs a macOS build/render test; source picker, catalog child navigation and actual playback remain unverified.

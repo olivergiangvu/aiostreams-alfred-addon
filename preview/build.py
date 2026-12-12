@@ -15,7 +15,7 @@ from poster_ui import view, inline, label, button, dataview, event, shortcut, re
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on Preview"
-VERSION = "0.1.0-preview.2.1"
+VERSION = "0.1.0-preview.2.2"
 
 def action(*args):
     return {"type": "script", "src": "run", "args": ["ui", *args], "async": False}
@@ -51,16 +51,10 @@ def ui():
                        constraints={"size": {"height": 405}}, accessibility={"label": "Media results"})
     poster = view("border", [
         region(view("stack", [
-            {"type": "imageview", "id": "posterImage", "resize": "fit", "cornerradius": 7},
-            label("posterBadge", "✓", size=15, weight="semibold", colour="#B9A6FF",
-                  constraints={"position": "topright", "size": {"width": 26, "height": 25}},
-                  background="#2A2148", cornerradius=6, textalign="centre", hidden=True),
-            label("posterProgress", "", size=11, colour="#FFFFFF",
-                  constraints={"position": "bottomleft", "size": {"width": 55, "height": 19}},
-                  background="#00000090", cornerradius=5, textalign="centre")
+            {"type": "imageview", "id": "posterImage", "resize": "fit", "cornerradius": 7}
         ], background="#342E43", cornerradius=7, cliptobounds=True), "top", {"height": 158}),
         region(inline("vertical", [label("posterTitle", size=12, weight="semibold"),
-                                    label("posterSubtitle", size=11, secondary=True)], spacing=2), "centre")
+                                    label("posterSubtitle", size=10, secondary=True)], spacing=2), "centre")
     ], id="posterRow", padding=5, cornerradius=8)
     posters = dataview("posters", poster, 205, cols=6, spacing=5, hidden=True,
                        events=[event("actioned", action("open", *poster_selected))],
@@ -117,13 +111,19 @@ def main():
     subprocess.run(["swiftc", str(ROOT / "foundation/JellyfinClient.swift"),
                     str(ROOT / "Tests/FoundationTests.swift"), "-o", str(tests)], check=True)
     subprocess.run([str(tests)], check=True)
+    presentation_tests = out / "presentation-tests"
+    subprocess.run(["swiftc", str(ROOT / "foundation/JellyfinClient.swift"),
+                    str(ROOT / "preview/Presentation.swift"),
+                    str(ROOT / "Tests/PreviewPresentationTests.swift"),
+                    "-o", str(presentation_tests)], check=True)
+    subprocess.run([str(presentation_tests)], check=True)
     slices = []
     for arch in ("arm64", "x86_64"):
         target = out / arch
         subprocess.run(["swiftc", "-O", "-target", f"{arch}-apple-macos13.0",
                         str(ROOT / "foundation/JellyfinClient.swift"),
                         str(ROOT / "preview/Credentials.swift"), str(ROOT / "preview/Preview.swift"),
-                        str(ROOT / "preview/Artwork.swift"),
+                        str(ROOT / "preview/Artwork.swift"), str(ROOT / "preview/Presentation.swift"),
                         "-o", str(target)], check=True)
         slices.append(str(target))
     binary = out / "aio-preview"

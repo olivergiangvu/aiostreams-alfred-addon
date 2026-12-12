@@ -70,3 +70,8 @@ Server API availability and source IDs may vary with installed release; validate
 
 - Live macOS build at 529acdb failed at JellyfinMediaStream.Type (reserved Swift identifier). Screenshot showed the earlier text-list workflow, not a rendered Preview 2 grid.
 - Preview 2.1 escapes the identifier, adds an assertion for decoding Type, runs foundation tests during build, removes stale installer before compilation, verifies the ZIP before atomic publication and displays the version in the footer. No backend or credential changes beyond the model syntax fix. New build has not yet been validated on macOS.
+
+## Preview 2.1 visual validation
+
+- PASS: 6-column poster search, provider artwork, filtered rate-limit notice, 11 resume items with visible positions, 12 Next Up items, 211 catalog directory entries with collection types. No actual playback or source picker result was supplied in this round.
+- Visual issues: watched overlay not visible for previously watched titles; resume overlay overlaps artwork rating; episodes with identical series names are hard to distinguish. Preview 2.2 moves these into native text captions, adds production year, handles short resumes and adds a watched count. Cause of missing overlay not confirmed; count will help distinguish UI from server state. New presentation tests are built with the package; no macOS validation yet.

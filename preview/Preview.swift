@@ -64,6 +64,7 @@ typealias UI = [String: Any]
         let media = page.Items.filter { !diagnostic($0) }
         let artwork = grid ? await PreviewArtwork(client: client, account: account).paths(for: media) : [:]
         var seen = Set<String>()
+        var watchedCount = 0
         let rows: [UI] = media.compactMap { item in
             guard let id = try? AIOStreamsLink.normalizedID(item.Id), seen.insert(id).inserted else { return nil }
             let type = item.Type ?? "Unknown"
@@ -72,19 +73,18 @@ typealias UI = [String: Any]
             let playable = ["Movie", "Episode"].contains(type)
             let state = !playable && type != "Series" ? "" :
                 (item.UserData?.Played.map { $0 ? "✓ Watched" : "Unwatched" } ?? "Watch state unknown")
-            let ep = item.IndexNumber.map { String(format: "S%02dE%02d", item.ParentIndexNumber ?? 0, $0) } ?? ""
+            let ep = PreviewPresentation.episodeCode(item) ?? ""
+            if PreviewPresentation.isWatched(item) { watchedCount += 1 }
             let name = item.Name.replacingOccurrences(of: "\n", with: " ")
             let heading = type == "Episode" ? [item.SeriesName, ep, name].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ") : name
-            let resume = item.UserData?.Played == true ? 0 : (item.UserData?.resumeMilliseconds ?? 0)
+            let resume = PreviewPresentation.resumeMS(item)
             var detail = [item.CollectionType ?? type, item.ProductionYear.map(String.init) ?? "", state]
             if resume > 0 { detail.append("Resume \(resume / 60_000)m \(resume / 1000 % 60)s") }
             let subtitle = detail.filter { !$0.isEmpty }.joined(separator: " · ")
             var row: UI = ["uid": id, "itemID": id, "kind": kind, "resume": String(resume), "version": "",
                            "rowTitle.text": heading, "rowSubtitle.text": subtitle,
                            "posterTitle.text": type == "Episode" ? (item.SeriesName ?? name) : name,
-                           "posterSubtitle.text": type == "Episode" ? ep : (item.ProductionYear.map(String.init) ?? type),
-                           "posterBadge.hidden": item.UserData?.Played != true,
-                           "posterProgress.text": resume > 0 ? "▶ \(resume / 60_000)m" : "",
+                           "posterSubtitle.text": PreviewPresentation.posterSubtitle(item),
                            "posterImage.hidden": artwork[item.Id] == nil]
             if let path = artwork[item.Id] { row["posterImage.image"] = ["type": "file", "src": path] }
             else { row["posterImage.image"] = NSNull() }
@@ -92,13 +92,14 @@ typealias UI = [String: Any]
         }
         let total = page.TotalRecordCount.map { " / \($0)" } ?? ""
         let notice = diagnostics > 0 ? " · \(diagnostics) provider notice(s) hidden" : ""
+        let watchedSummary = watchedCount > 0 ? " · \(watchedCount) watched" : ""
         let more = pageSize > 0 && page.Items.count >= pageSize &&
             (page.TotalRecordCount.map { offset + page.Items.count < $0 } ?? true)
         let data: UI = ["data": ["type": "basic", "src": rows], "placeholder": "No items"]
         return ["variables": ["activeView": grid ? "grid" : "list", "browseMode": mode, "browseKey": key,
                               "browseOffset": String(offset), "browsePageSize": String(pageSize)],
                 "update": ["relayout": true, "ids": [
-                    "heading": ["text": title], "status": ["text": "\(rows.count)\(total) items\(notice) · Return to open"],
+                    "heading": ["text": title], "status": ["text": "\(rows.count)\(total) items\(watchedSummary)\(notice) · Return to open"],
                     "results": grid ? ["hidden": true] : data.merging(["hidden": false, "focus": !rows.isEmpty]) { _, n in n },
                     "posters": grid ? data.merging(["hidden": false, "focus": !rows.isEmpty]) { _, n in n } : ["hidden": true],
                     "previousPage": ["enabled": offset > 0], "nextPage": ["enabled": more]

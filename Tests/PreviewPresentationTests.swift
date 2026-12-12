@@ -1,0 +1,35 @@
+import Foundation
+
+@main struct PreviewPresentationTests {
+    static func main() throws {
+        func item(_ json: String) throws -> JellyfinItem {
+            try JSONDecoder().decode(JellyfinItem.self, from: Data(json.utf8))
+        }
+        let watched = try item("""
+        {"Id":"1","Name":"Example","Type":"Series","ProductionYear":2026,"UserData":{"Played":true}}
+        """)
+        assert(PreviewPresentation.posterSubtitle(watched) == "✓ Watched · 2026")
+        let episode = try item("""
+        {"Id":"2","Name":"Example","Type":"Episode","ProductionYear":2003,"ParentIndexNumber":1,"IndexNumber":1,"UserData":{"Played":false,"PlaybackPositionTicks":370000000}}
+        """)
+        assert(PreviewPresentation.posterSubtitle(episode) == "2003 · S01E01 · ▶ 37s")
+        assert(PreviewPresentation.resumeMS(episode) == 37000)
+        let complete = try item("""
+        {"Id":"3","Name":"Example","Type":"Episode","ParentIndexNumber":1,"IndexNumber":12,"UserData":{"Played":true,"PlaybackPositionTicks":900000000}}
+        """)
+        assert(PreviewPresentation.posterSubtitle(complete) == "✓ Watched · S01E12")
+        assert(PreviewPresentation.resumeMS(complete) == 0)
+        let unknown = try item("""
+        {"Id":"4","Name":"Example","Type":"Movie","ProductionYear":1997}
+        """)
+        assert(PreviewPresentation.posterSubtitle(unknown) == "1997 · Movie · ?")
+        let folder = try item("""
+        {"Id":"5","Name":"Example","Type":"CollectionFolder","CollectionType":"tvshows","UserData":{"Played":true}}
+        """)
+        assert(!PreviewPresentation.isWatched(folder))
+        assert(PreviewPresentation.posterSubtitle(folder) == "tvshows")
+        assert(PreviewPresentation.durationLabel(1) == "<1s")
+        assert(PreviewPresentation.durationLabel(3661000) == "1h01m")
+        print("Preview presentation tests passed")
+    }
+}
