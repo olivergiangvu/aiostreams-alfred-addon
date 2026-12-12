@@ -21,13 +21,24 @@ enum PreviewPresentation {
             return watched == 0 ? 0 : max(watched, min(date(item.PremiereDate), now.timeIntervalSince1970))
         }
         var seen = Set<String>()
-        return (resume + next).filter { item in
-            let keys = [item.Id, item.SeriesId].compactMap { $0 }.filter { !$0.isEmpty }.map { $0.replacingOccurrences(of: "-", with: "").lowercased() }
-            guard !keys.isEmpty, keys.allSatisfy({ !seen.contains($0) }) else { return false }
+        var ranked: [(item: JellyfinItem, order: Int, timestamp: TimeInterval)] = []
+        let candidates: [JellyfinItem] = resume + next
+        for item in candidates {
+            var keys: [String] = [item.Id]
+            if let seriesID = item.SeriesId { keys.append(seriesID) }
+            keys = keys.filter { !$0.isEmpty }
+            keys = keys.map { $0.replacingOccurrences(of: "-", with: "").lowercased() }
+            guard !keys.isEmpty else { continue }
+            guard !keys.contains(where: { seen.contains($0) }) else { continue }
             seen.formUnion(keys)
-            return true
-        }.enumerated().map { ($0.offset, $0.element, rank($0.element)) }
-         .sorted { $0.2 == $1.2 ? $0.0 < $1.0 : $0.2 > $1.2 }.map { $0.1 }
+            let timestamp = rank(item)
+            ranked.append((item: item, order: ranked.count, timestamp: timestamp))
+        }
+        ranked.sort { lhs, rhs in
+            if lhs.timestamp == rhs.timestamp { return lhs.order < rhs.order }
+            return lhs.timestamp > rhs.timestamp
+        }
+        return ranked.map { $0.item }
     }
 
     static func cast(_ item: JellyfinItem) -> [JellyfinPerson] {

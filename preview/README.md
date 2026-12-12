@@ -72,3 +72,7 @@ Uses locally packaged rating SVGs from AIOStreams Desktop's brand-icons.tsx (IMD
 Preview 3.3 screenshots validate rating logos and purple poster selection, but button images overlap text. Use text-only primary/hero actions and icon-only contextual toolbar actions with tooltips. Continue Watching merges 24 resume and 24 Next Up results using Desktop mergeRows identity and watch/air date ordering; 12 per page, next markers only on next-only items. Season grid loads season Primary images with series poster fallback, watched overlay and counts. Info is a separate full-width panel, with up to five actors in server order, portraits from Jellyfin, placeholder when absent, and compact metadata rows without repeated ratings/genres. Additional ratings beyond five remain in Info. Back from Info returns to title/seasons, not exact episode selection. No new auth or playback changes. macOS build and visual tests pending.
 
 Season and episode shortcut containers are hidden as a unit so only the visible DataView handles navigation. Continue footer shows the current page range.
+
+## Preview 3.4.1 — build hotfix
+
+Replace the chained generic merge expression with explicitly typed keys and ranked tuples, a loop, and a stable comparator. This addresses the Swift type-check timeout reported during Preview 3.4 presentation-test compilation. Merge semantics and UI are unchanged. Added empty-input, normalized-ID and stable-order regression cases. Full macOS build still requires validation.

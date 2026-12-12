@@ -15,7 +15,7 @@ from poster_ui import view, inline, label, button, dataview, event, shortcut, re
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on Preview"
-VERSION = "0.1.0-preview.3.4"
+VERSION = "0.1.0-preview.3.4.1"
 
 def action(*args):
     return {"type": "script", "src": "run", "args": ["ui", *args], "async": False}

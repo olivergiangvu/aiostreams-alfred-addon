@@ -76,6 +76,18 @@ import Foundation
         {"Id":"cast","Name":"Cast","People":[{"Name":"Director","Type":"Director"},{"Name":"A","Type":"Actor"},{"Name":"B","Type":"Actor"},{"Name":"C","Type":"Actor"},{"Name":"D","Type":"Actor"},{"Name":"E","Type":"Actor"},{"Name":"F","Type":"Actor"}]}
         """)
         assert(PreviewPresentation.cast(many).compactMap(\.Name) == ["A","B","C","D","E"])
+        let undatedA = try item("""
+        {"Id":"A-1","Name":"First","Type":"Movie"}
+        """)
+        let undatedDuplicate = try item("""
+        {"Id":"a1","Name":"Duplicate","Type":"Movie"}
+        """)
+        let undatedB = try item("""
+        {"Id":"b2","Name":"Second","Type":"Movie"}
+        """)
+        let stable = PreviewPresentation.mergedContinue(resume: [undatedA], next: [undatedDuplicate, undatedB])
+        assert(stable.map(\.Id) == ["A-1", "b2"])
+        assert(PreviewPresentation.mergedContinue(resume: [], next: []).isEmpty)
         print("Preview presentation tests passed")
     }
 }
