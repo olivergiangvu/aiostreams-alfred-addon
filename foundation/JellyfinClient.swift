@@ -24,6 +24,26 @@ struct JellyfinItem: Decodable {
     let UserData: JellyfinUserData?
 }
 struct JellyfinPage: Decodable { let Items: [JellyfinItem]; let TotalRecordCount: Int? }
+struct JellyfinMediaSource: Decodable {
+    let Id: String?
+    let Container: String?
+    let SupportsDirectPlay: Bool?
+    let SupportsDirectStream: Bool?
+    // The first listed source may be an alias of the item ID, not a stable version ID.
+    func explicitVersionID(itemID: String) -> String? {
+        guard let Id, let normalized = try? AIOStreamsLink.normalizedID(Id),
+              let item = try? AIOStreamsLink.normalizedID(itemID), normalized != item else { return nil }
+        return normalized
+    }
+}
+struct JellyfinPlaybackInfo: Decodable {
+    let MediaSources: [JellyfinMediaSource]?
+    let ErrorCode: String?
+    var availableSources: [JellyfinMediaSource] {
+        guard ErrorCode == nil else { return [] }
+        return MediaSources ?? []
+    }
+}
 
 enum AIOClientError: Error, CustomStringConvertible {
     case invalidServer, invalidID, invalidResponse, http(Int), unauthenticated
@@ -98,6 +118,20 @@ struct JellyfinClient {
             .init(name: "EnableUserData", value: "true"), .init(name: "Fields", value: "ProviderIds"),
             .init(name: "StartIndex", value: String(max(0, start))), .init(name: "Limit", value: String(min(100, max(1, limit))))
         ])
+    }
+
+    func playbackInfo(itemID: String) async throws -> JellyfinPlaybackInfo {
+        guard let login else { throw AIOClientError.unauthenticated }
+        let id = try AIOStreamsLink.normalizedID(itemID)
+        let body = try JSONSerialization.data(withJSONObject: [
+            "UserId": login.User.Id,
+            "IsPlayback": false,
+            "AutoOpenLiveStream": false,
+            "SkipSubtitles": true
+        ])
+        return try await request("Items/\(id)/PlaybackInfo", query: [
+            .init(name: "UserId", value: login.User.Id)
+        ], body: body)
     }
 
     func episodes(seriesID: String, start: Int = 0, limit: Int = 100) async throws -> JellyfinPage {

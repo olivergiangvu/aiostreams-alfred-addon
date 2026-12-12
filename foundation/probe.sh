@@ -12,8 +12,11 @@ fi
 read -r -p 'Username/profile: ' USERNAME
 read -r -p 'Search term [Fired Up]: ' TERM
 read -r -p 'Series ID for episode listing (optional): ' SERIES
+read -r -p 'Movie/episode ID for source listing (optional; overrides series): ' ITEM
 read -r -s -p 'Password: ' PW; echo
-if [[ -n "$SERIES" ]]; then
+if [[ -n "$ITEM" ]]; then
+  printf '%s\n' "$PW" | "$TMP/probe" "$SERVER" "$USERNAME" "${TERM:-Fired Up}" --sources "$ITEM"
+elif [[ -n "$SERIES" ]]; then
   printf '%s\n' "$PW" | "$TMP/probe" "$SERVER" "$USERNAME" "${TERM:-Fired Up}" "$SERIES"
 else
   printf '%s\n' "$PW" | "$TMP/probe" "$SERVER" "$USERNAME" "${TERM:-Fired Up}"

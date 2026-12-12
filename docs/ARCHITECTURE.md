@@ -33,3 +33,10 @@
 - https://github.com/Viren070/AIOStreams/blob/main/packages/server/src/routes/jellyfin/playback.ts
 
 Server API availability and source IDs may vary with installed release; validate rather than assuming main-branch behavior.
+
+## Live validation — 2026-12-12
+
+- PASS: real HTTPS authentication, search and server-returned IDs/UserData. 17 search results; Fired Up (1997) is unplayed, Fired Up! (2026) is played. No external tracker origin inferred from UserData alone.
+- Search also returned an upstream rate-limit diagnostic as a Series item and multiple provider identities for one title. Preserve server identity; do not merge by name or assume all result rows are playable. Diagnostic detection needs a structured server signal or a conservative presentation rule.
+- Added opt-in PlaybackInfo listing probe (IsPlayback=false), no direct media URLs or tokens in output. First source may use item ID as an alias, not a pinned version. Only other valid 32-hex IDs generate version-specific links. ErrorCode suppresses links; a clean response alone does not establish source playability or stability.
+- Remaining gates: episode marks, cold/warm item/play handoff, source-specific playback, resume and watched write-back, tracker pull/push verification. New probe changes require macOS compile and live test. No server credentials or addresses stored here.

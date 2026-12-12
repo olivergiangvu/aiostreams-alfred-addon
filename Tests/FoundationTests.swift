@@ -21,6 +21,18 @@ import Foundation
         assert(page.Items[0].UserData?.Played == true)
         assert(page.Items[0].UserData?.resumeMilliseconds == 120_000)
         assert(page.Items[1].UserData?.Played == nil)
+        let sourcesJSON = """
+        {"MediaSources":[{"Id":"\(id)","SupportsDirectPlay":true},{"Id":"\(source)","SupportsDirectStream":true},{"Id":"invalid"}]}
+        """
+        let info = try JSONDecoder().decode(JellyfinPlaybackInfo.self, from: Data(sourcesJSON.utf8))
+        assert(info.availableSources.count == 3)
+        assert(info.availableSources[0].explicitVersionID(itemID: id) == nil)
+        assert(info.availableSources[1].explicitVersionID(itemID: id) == source)
+        assert(info.availableSources[2].explicitVersionID(itemID: id) == nil)
+        let failure = try JSONDecoder().decode(JellyfinPlaybackInfo.self, from: Data("""
+        {"MediaSources":[{"Id":"\(id)"}],"ErrorCode":"NoCompatibleStream"}
+        """.utf8))
+        assert(failure.availableSources.isEmpty)
         print("Foundation tests passed")
     }
 }
