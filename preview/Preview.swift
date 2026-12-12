@@ -91,6 +91,7 @@ typealias UI = [String: Any]
             return row
         }
         let total = page.TotalRecordCount.map { "/\($0)" } ?? ""
+        let countLabel = mode == "resume" && !rows.isEmpty ? "\(offset + 1)–\(offset + rows.count)\(total)" : "\(rows.count)\(total)"
         let notice = diagnostics > 0 ? " · \(diagnostics) notice(s) hidden" : ""
         let watchedSummary = watchedCount > 0 ? " · \(watchedCount) watched" : ""
         let more = pageSize > 0 && page.Items.count >= pageSize &&
@@ -99,7 +100,7 @@ typealias UI = [String: Any]
         return ["variables": ["activeView": grid ? "grid" : "list", "browseMode": mode, "browseKey": key,
                               "browseOffset": String(offset), "browsePageSize": String(pageSize)],
                 "update": ["relayout": true, "ids": [
-                    "hero": ["hidden": true], "infoPanel": ["hidden": true], "details": ["hidden": false, "enabled": true], "desktop": ["hidden": false, "enabled": true], "sources": ["hidden": false, "enabled": true], "heading": ["text": title], "status": ["text": "\(rows.count)\(total) \(watchedSummary)\(notice) · ↵ Open"],
+                    "hero": ["hidden": true], "infoPanel": ["hidden": true], "details": ["hidden": false, "enabled": true], "desktop": ["hidden": false, "enabled": true], "sources": ["hidden": false, "enabled": true], "heading": ["text": title], "status": ["text": "\(countLabel)\(watchedSummary)\(notice) · ↵ Open"],
                     "resultsZone": ["hidden": grid], "postersZone": ["hidden": !grid],
                     "results": grid ? ["hidden": true] : data.merging(["hidden": false, "focus": !rows.isEmpty]) { _, n in n },
                     "posters": grid ? data.merging(["hidden": false, "focus": !rows.isEmpty]) { _, n in n } : ["hidden": true],
@@ -130,6 +131,7 @@ typealias UI = [String: Any]
             "heroImage": image, "heroPlay": ["hidden": !playable], "heroSources": ["hidden": !playable],
             "heroRows": ["hidden": true, "data": ["type": "basic", "src": []]],
             "seasonGrid": ["hidden": true, "data": ["type": "basic", "src": []]],
+            "seasonZone": ["hidden": true], "heroRowsZone": ["hidden": true],
             "heroPages": ["hidden": true],
             "heroSection": ["hidden": !series, "text": "Seasons"],
             "heroSeasonBack": ["hidden": true], "heroEpisodeSources": ["hidden": true],
@@ -173,6 +175,7 @@ typealias UI = [String: Any]
             }
             if !seasons.isEmpty {
                 variables["activeView"] = "season"
+                ids["seasonZone"] = ["hidden": false]
                 ids["seasonGrid"] = ["hidden": false, "focus": true, "data": ["type": "basic", "src": seasons]]
                 ids["status"] = ["text": "\(seasons.count) \(seasons.count == 1 ? "season" : "seasons") · ↵ Episodes"]
             } else {
@@ -206,7 +209,8 @@ typealias UI = [String: Any]
         let range = rows.isEmpty ? "No episodes" : "\(offset + 1)–\(offset + page.Items.count) / \(page.TotalRecordCount.map(String.init) ?? "?")"
         return ["variables": ["activeView": "hero", "heroSeasonID": seasonID, "heroOffset": String(offset)],
                 "update": ["relayout": true, "ids": [
-                    "seasonGrid": ["hidden": true], "heroPages": ["hidden": offset > 0 ? false : !more],
+                    "seasonGrid": ["hidden": true], "seasonZone": ["hidden": true],
+                    "heroRowsZone": ["hidden": false], "heroPages": ["hidden": offset == 0 && !more],
                     "heroSection": ["hidden": false, "text": "Episodes · \(watched)/\(items.count) watched (page)"],
                     "heroRows": ["hidden": false, "focus": !rows.isEmpty, "data": ["type": "basic", "src": rows]],
                     "heroSeasonBack": ["hidden": seasonID.isEmpty], "heroEpisodeSources": ["hidden": rows.isEmpty],

@@ -133,7 +133,7 @@ def ui():
     hero_activate = action("hero-row", "{var:heroID}", *hero_selected)
     hero_rows = dataview("heroRows", hero_row, 60, events=[event("actioned", hero_activate)],
                          accessibility={"label": "Seasons, episodes and metadata"})
-    hero_rows_zone = view("stack", [hero_rows], shortcuts=keys("heroRows", hero_activate))
+    hero_rows_zone = view("stack", [hero_rows], id="heroRowsZone", hidden=True, shortcuts=keys("heroRows", hero_activate))
     season_cell = view("border", [
         region(view("stack", [
             {"type": "imageview", "id": "seasonPlaceholder", "resize": "centre",
@@ -150,7 +150,7 @@ def ui():
     season_grid = dataview("seasonGrid", season_cell, 155, cols=6, spacing=5, hidden=True,
                           events=[event("actioned", season_activate)], accessibility={"label": "Seasons"})
     season_grid["cell"]["selected"]["seasonCell.background"] = {"light": "#7655CC30", "dark": "#8C6CE550"}
-    season_zone = view("stack", [season_grid], shortcuts=keys("seasonGrid", season_activate, grid=True))
+    season_zone = view("stack", [season_grid], id="seasonZone", hidden=True, shortcuts=keys("seasonGrid", season_activate, grid=True))
     hero_content = view("stack", [hero_rows_zone, season_zone])
     hero_pages = inline("horizontal", [
         button("heroPrevious", "‹ Episodes", action("hero-episode-page", "{var:heroID}", "{var:heroSeasonID}", "{var:heroOffset}", "previous"), hidden=True),
