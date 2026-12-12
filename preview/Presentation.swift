@@ -26,6 +26,30 @@ enum PreviewPresentation {
         return String(format: "S%02dE%02d", season, episode)
     }
 
+    static func heroFacts(_ item: JellyfinItem) -> String {
+        var facts = [item.ProductionYear.map(String.init), item.Type, episodeCode(item)].compactMap { $0 }
+        if let ticks = item.RunTimeTicks, ticks > 0, item.Type != "Series" {
+            facts.append(durationLabel(ticks / 10_000))
+        }
+        if let rating = item.CommunityRating, rating.isFinite, rating > 0 {
+            facts.append(String(format: "★ %.1f", rating))
+        }
+        if isWatched(item) { facts.append("✓ Watched") }
+        else if resumeMS(item) > 0 { facts.append("Resume " + durationLabel(resumeMS(item))) }
+        else if item.UserData?.Played == nil { facts.append("Watch state unknown") }
+        return facts.joined(separator: " · ")
+    }
+
+    static func seasonFacts(_ item: JellyfinItem) -> String {
+        if let count = item.ChildCount, count > 0,
+           let remaining = item.UserData?.UnplayedItemCount, (0...count).contains(remaining) {
+            return "\(count - remaining)/\(count) watched"
+        }
+        if item.UserData?.Played == true { return "✓ Watched" }
+        if let count = item.ChildCount { return "\(count) episodes" }
+        return "Open season"
+    }
+
     static func posterSubtitle(_ item: JellyfinItem) -> String {
         let type = item.Type ?? ""
         let year = item.ProductionYear.map(String.init)

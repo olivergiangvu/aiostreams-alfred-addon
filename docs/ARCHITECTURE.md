@@ -75,3 +75,8 @@ Server API availability and source IDs may vary with installed release; validate
 
 - PASS: 6-column poster search, provider artwork, filtered rate-limit notice, 11 resume items with visible positions, 12 Next Up items, 211 catalog directory entries with collection types. No actual playback or source picker result was supplied in this round.
 - Visual issues: watched overlay not visible for previously watched titles; resume overlay overlaps artwork rating; episodes with identical series names are hard to distinguish. Preview 2.2 moves these into native text captions, adds production year, handles short resumes and adds a watched count. Cause of missing overlay not confirmed; count will help distinguish UI from server state. New presentation tests are built with the package; no macOS validation yet.
+
+## Preview 2.2 validation and Preview 3
+
+- PASS on macOS: foundation and presentation tests, universal build, search watched captions (two matching title variants), series-to-episode navigation (12/12 watched).
+- Preview 3 adds read-only item details and season-specific episode requests, a compact local title hero, season/episode list with optional thumbnails, episode pagination and navigation back to top-level browse. Native movie/episode playback and existing version-specific deep links are retained. No playback write-back or source picker test is established by the screenshots. New code has not yet been compiled/rendered on macOS.

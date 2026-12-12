@@ -42,7 +42,7 @@ struct PreviewArtwork {
         session = URLSession(configuration: cfg, delegate: ArtworkRedirects(), delegateQueue: nil)
     }
 
-    func paths(for items: [JellyfinItem]) async -> [String: String] {
+    func paths(for items: [JellyfinItem], preferSeriesPoster: Bool = true) async -> [String: String] {
         defer { session.finishTasksAndInvalidate() }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                   attributes: [.posixPermissions: 0o700])
@@ -51,7 +51,7 @@ struct PreviewArtwork {
         for start in stride(from: 0, to: items.count, by: 4) {
             let chunk = Array(items[start..<min(start + 4, items.count)])
             let fetched = await withTaskGroup(of: (String, String?).self) { group in
-                for item in chunk { group.addTask { (item.Id, await path(for: item)) } }
+                for item in chunk { group.addTask { (item.Id, await path(for: item, preferSeriesPoster: preferSeriesPoster)) } }
                 var values: [(String, String?)] = []
                 for await value in group { values.append(value) }
                 return values
@@ -62,8 +62,8 @@ struct PreviewArtwork {
         return result
     }
 
-    private func path(for item: JellyfinItem) async -> String? {
-        let seriesPoster = item.Type == "Episode" && item.SeriesId != nil && item.SeriesPrimaryImageTag != nil
+    private func path(for item: JellyfinItem, preferSeriesPoster: Bool) async -> String? {
+        let seriesPoster = preferSeriesPoster && item.Type == "Episode" && item.SeriesId != nil && item.SeriesPrimaryImageTag != nil
         let id = seriesPoster ? (item.SeriesId ?? item.Id) : item.Id
         let tag = seriesPoster ? item.SeriesPrimaryImageTag : item.ImageTags?["Primary"]
         let file = directory.appendingPathComponent(Self.digest(id + "|" + (tag ?? "")) + ".jpg")

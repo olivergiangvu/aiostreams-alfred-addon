@@ -189,6 +189,11 @@ struct JellyfinClient {
         ])
     }
 
+    func item(itemID: String) async throws -> JellyfinItem {
+        let id = try AIOStreamsLink.normalizedID(itemID)
+        return try await request("Items/\(id)", query: userQuery())
+    }
+
     func seasons(seriesID: String) async throws -> JellyfinPage {
         let id = try AIOStreamsLink.normalizedID(seriesID)
         return try await request("Shows/\(id)/Seasons", query: userQuery())
@@ -227,14 +232,16 @@ struct JellyfinClient {
         ], body: body)
     }
 
-    func episodes(seriesID: String, start: Int = 0, limit: Int = 100) async throws -> JellyfinPage {
+    func episodes(seriesID: String, seasonID: String? = nil, start: Int = 0, limit: Int = 100) async throws -> JellyfinPage {
         guard let login else { throw AIOClientError.unauthenticated }
         let id = try AIOStreamsLink.normalizedID(seriesID)
-        return try await request("Shows/\(id)/Episodes", query: [
+        var query: [URLQueryItem] = [
             .init(name: "UserId", value: login.User.Id), .init(name: "EnableUserData", value: "true"),
             .init(name: "Fields", value: browseFields), .init(name: "StartIndex", value: String(max(0, start))),
             .init(name: "Limit", value: String(min(100, max(1, limit))))
-        ])
+        ]
+        if let seasonID { query.append(.init(name: "SeasonId", value: try AIOStreamsLink.normalizedID(seasonID))) }
+        return try await request("Shows/\(id)/Episodes", query: query)
     }
 }
 

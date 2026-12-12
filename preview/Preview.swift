@@ -99,12 +99,88 @@ typealias UI = [String: Any]
         return ["variables": ["activeView": grid ? "grid" : "list", "browseMode": mode, "browseKey": key,
                               "browseOffset": String(offset), "browsePageSize": String(pageSize)],
                 "update": ["relayout": true, "ids": [
-                    "heading": ["text": title], "status": ["text": "\(rows.count)\(total) items\(watchedSummary)\(notice) · Return to open"],
+                    "hero": ["hidden": true], "heading": ["text": title], "status": ["text": "\(rows.count)\(total) items\(watchedSummary)\(notice) · Return to open"],
                     "results": grid ? ["hidden": true] : data.merging(["hidden": false, "focus": !rows.isEmpty]) { _, n in n },
                     "posters": grid ? data.merging(["hidden": false, "focus": !rows.isEmpty]) { _, n in n } : ["hidden": true],
                     "previousPage": ["enabled": offset > 0], "nextPage": ["enabled": more]
                 ]]]
 
+    }
+
+
+    static func hero(_ item: JellyfinItem, account: PreviewAccount, client: JellyfinClient) async throws -> UI {
+        let id = try AIOStreamsLink.normalizedID(item.Id)
+        let type = item.Type ?? ""
+        let series = type == "Series"
+        let playable = type == "Movie" || type == "Episode"
+        let images = await PreviewArtwork(client: client, account: account).paths(for: [item])
+        let image: UI = images[item.Id].map { ["image": ["type": "file", "src": $0], "hidden": false] } ?? ["hidden": true]
+        var ids: UI = [
+            "hero": ["hidden": false], "results": ["hidden": true], "posters": ["hidden": true],
+            "heading": ["text": series ? "Series details" : "Title details"],
+            "heroTitle": ["text": item.Name],
+            "heroFacts": ["text": PreviewPresentation.heroFacts(item)],
+            "heroOverview": ["text": item.Overview.flatMap { $0.isEmpty ? nil : $0 } ?? "No synopsis available."],
+            "heroImage": image, "heroPlay": ["hidden": !playable], "heroSources": ["hidden": !playable],
+            "heroRows": ["hidden": !series, "data": ["type": "basic", "src": []]],
+            "heroSection": ["hidden": !series, "text": "Seasons"],
+            "heroSeasonBack": ["hidden": true], "heroEpisodeSources": ["hidden": true],
+            "heroPrevious": ["hidden": true], "heroNext": ["hidden": true],
+            "previousPage": ["enabled": false], "nextPage": ["enabled": false],
+            "status": ["text": "Details from Jellyfin · Back to browse"]
+        ]
+        var variables: UI = ["activeView": "hero", "heroID": id, "heroKind": type,
+                             "heroResume": String(PreviewPresentation.resumeMS(item)),
+                             "heroSeasonID": "", "heroOffset": "0"]
+        if series {
+            let page = try? await client.seasons(seriesID: id)
+            let seasons: [UI] = (page?.Items ?? []).compactMap { season in
+                guard let sid = try? AIOStreamsLink.normalizedID(season.Id), season.Type == "Season" else { return nil }
+                return ["uid": sid, "itemID": sid, "kind": "Season", "resume": "0",
+                        "heroRowTitle.text": season.Name, "heroRowSubtitle.text": PreviewPresentation.seasonFacts(season),
+                        "heroRowImage.hidden": true]
+            }
+            if !seasons.isEmpty {
+                ids["heroRows"] = ["hidden": false, "focus": true, "data": ["type": "basic", "src": seasons]]
+                ids["status"] = ["text": "\(seasons.count) seasons · Return to browse episodes"]
+            } else {
+                // Some providers do not expose explicit seasons. Preserve the working
+                // all-episodes route instead of making those series inaccessible.
+                let fallback = try await heroEpisodes(seriesID: id, seasonID: "", offset: 0, account: account, client: client)
+                if let changes = (fallback["update"] as? UI)?["ids"] as? UI { ids.merge(changes) { _, new in new } }
+                if let vars = fallback["variables"] as? UI { variables.merge(vars) { _, new in new } }
+            }
+        }
+        return ["variables": variables, "update": ["relayout": true, "ids": ids]]
+    }
+
+    static func heroEpisodes(seriesID: String, seasonID: String, offset: Int,
+                             account: PreviewAccount, client: JellyfinClient) async throws -> UI {
+        let page = try await client.episodes(seriesID: seriesID, seasonID: seasonID.isEmpty ? nil : seasonID, start: offset, limit: 12)
+        let items = page.Items.filter { $0.Type == "Episode" }
+        let artwork = await PreviewArtwork(client: client, account: account).paths(for: items, preferSeriesPoster: false)
+        let rows: [UI] = items.compactMap { item in
+            guard let id = try? AIOStreamsLink.normalizedID(item.Id) else { return nil }
+            let title = [PreviewPresentation.episodeCode(item), item.Name].compactMap { $0 }.joined(separator: " · ")
+            var row: UI = ["uid": id, "itemID": id, "kind": "Episode",
+                           "resume": String(PreviewPresentation.resumeMS(item)),
+                           "heroRowTitle.text": title, "heroRowSubtitle.text": PreviewPresentation.heroFacts(item),
+                           "heroRowImage.hidden": artwork[item.Id] == nil]
+            if let path = artwork[item.Id] { row["heroRowImage.image"] = ["type": "file", "src": path] }
+            return row
+        }
+        let more = page.Items.count >= 12 && (page.TotalRecordCount.map { offset + page.Items.count < $0 } ?? true)
+        let watched = items.filter(PreviewPresentation.isWatched).count
+        let range = rows.isEmpty ? "No episodes" : "\(offset + 1)–\(offset + page.Items.count) / \(page.TotalRecordCount.map(String.init) ?? "?")"
+        return ["variables": ["activeView": "hero", "heroSeasonID": seasonID, "heroOffset": String(offset)],
+                "update": ["relayout": true, "ids": [
+                    "heroSection": ["hidden": false, "text": "Episodes · \(watched)/\(items.count) on this page watched"],
+                    "heroRows": ["hidden": false, "focus": !rows.isEmpty, "data": ["type": "basic", "src": rows]],
+                    "heroSeasonBack": ["hidden": seasonID.isEmpty], "heroEpisodeSources": ["hidden": rows.isEmpty],
+                    "heroPrevious": ["hidden": false, "enabled": offset > 0],
+                    "heroNext": ["hidden": false, "enabled": more],
+                    "status": ["text": "\(range) · Return to play · Sources to choose version"]
+                ]]]
     }
 
     static func handle(_ args: [String]) async throws -> UI {
@@ -116,6 +192,14 @@ typealias UI = [String: Any]
             a = a[1] == "grid" ? Array(a[6...9]) : Array(a[2...5])
         }
         var offset = 0
+        if command == "back" {
+            guard a.count == 3, ["search", "catalog", "catalogs", "resume", "next"].contains(a[0]) else {
+                return await handle(["search", ""])
+            }
+            command = a[0]
+            offset = max(0, min(100_000, Int(a[2]) ?? 0))
+            a = [a[1]]
+        }
         if command == "page" {
             guard a.count == 4, let old = Int(a[2]), let size = Int(a[3]), size > 0, old >= 0, old < 100_000 else { return [:] }
             let direction = a[0]
@@ -135,10 +219,10 @@ typealias UI = [String: Any]
         switch command {
         case "search":
             let term = (a.first ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if term.isEmpty { return await render(try await client.resume(), title: "Continue Watching", account: account, client: client, grid: true) }
+            if term.isEmpty { return await render(try await client.resume(), title: "Continue Watching", account: account, client: client, grid: true, mode: "resume") }
             return await render(try await client.search(term, start: offset, limit: 12), title: "Search results", account: account, client: client, grid: true, mode: "search", key: term, offset: offset, pageSize: 12)
-        case "resume": return await render(try await client.resume(limit: 12), title: "Continue Watching", account: account, client: client, grid: true)
-        case "next": return await render(try await client.nextUp(limit: 12), title: "Next Up", account: account, client: client, grid: true)
+        case "resume": return await render(try await client.resume(limit: 12), title: "Continue Watching", account: account, client: client, grid: true, mode: "resume")
+        case "next": return await render(try await client.nextUp(limit: 12), title: "Next Up", account: account, client: client, grid: true, mode: "next")
         case "catalog":
             guard let id = a.first else { return [:] }
             return await render(try await client.catalog(viewID: id, start: offset, limit: 12), title: "Catalog", account: account, client: client, grid: true, mode: "catalog", key: id, offset: offset, pageSize: 12)
@@ -146,7 +230,31 @@ typealias UI = [String: Any]
             let all = try await client.views()
             let term = (a.first ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let items = all.Items.filter { term.isEmpty || $0.Name.localizedStandardContains(term) }
-            return await render(JellyfinPage(Items: items, TotalRecordCount: items.count), title: "Catalogs", account: account, client: client)
+            return await render(JellyfinPage(Items: items, TotalRecordCount: items.count), title: "Catalogs", account: account, client: client, mode: "catalogs", key: term)
+        case "hero":
+            guard a.count >= 2, ["Movie", "Series", "Episode"].contains(a[1]) else {
+                return update(["status": ["text": "Choose a movie, series or episode first."]])
+            }
+            let item = try await client.item(itemID: a[0])
+            return try await hero(item, account: account, client: client)
+        case "hero-season":
+            guard a.count >= 2 else { return [:] }
+            return try await heroEpisodes(seriesID: a[0], seasonID: a[1], offset: 0, account: account, client: client)
+        case "hero-episode-page":
+            guard a.count == 4, let old = Int(a[2]), old >= 0, old < 100_000 else { return [:] }
+            let next = max(0, old + (a[3] == "next" ? 12 : -12))
+            return try await heroEpisodes(seriesID: a[0], seasonID: a[1], offset: next, account: account, client: client)
+        case "hero-seasons":
+            guard let id = a.first else { return [:] }
+            let item = try await client.item(itemID: id)
+            return try await hero(item, account: account, client: client)
+        case "hero-row":
+            guard a.count >= 4 else { return [:] }
+            if a[2] == "Season" {
+                return try await heroEpisodes(seriesID: a[0], seasonID: a[1], offset: 0, account: account, client: client)
+            }
+            if a[2] == "Episode" { return await handle(["open", a[1], "Episode", a[3], ""]) }
+            return [:]
         case "open", "details", "sources":
             guard a.count >= 2, let id = try? AIOStreamsLink.normalizedID(a[0]) else { return [:] }
             let kind = a[1]
@@ -154,7 +262,8 @@ typealias UI = [String: Any]
                 return await render(try await client.catalog(viewID: id, limit: 12), title: "Catalog", account: account, client: client, grid: true, mode: "catalog", key: id, pageSize: 12)
             }
             if command == "open" && kind == "Series" {
-                return await render(try await client.episodes(seriesID: id), title: "Episodes", account: account, client: client)
+                let item = try await client.item(itemID: id)
+                return try await hero(item, account: account, client: client)
             }
             let resume = max(0, Int64(a.count > 2 ? a[2] : "") ?? 0)
             if command == "sources" && ["Movie", "Episode"].contains(kind) {
@@ -172,9 +281,9 @@ typealias UI = [String: Any]
                     rows.append(["uid": version, "itemID": id, "kind": "Source", "resume": String(resume), "version": version,
                                  "rowTitle.text": name, "rowSubtitle.text": facts.joined(separator: " · ")])
                 }
-                return ["variables": ["activeView": "list", "browseMode": "", "browseKey": "", "browseOffset": "0", "browsePageSize": "0"],
+                return ["variables": ["activeView": "list"],
                         "update": ["relayout": true, "ids": [
-                            "heading": ["text": "Select source"], "status": ["text": "\(rows.count - 1) explicit versions · Return to play · IDs may expire"],
+                            "hero": ["hidden": true], "heading": ["text": "Select source"], "status": ["text": "\(rows.count - 1) explicit versions · Return to play · IDs may expire"],
                             "posters": ["hidden": true], "results": ["hidden": false, "focus": true, "data": ["type": "basic", "src": rows]],
                             "previousPage": ["enabled": false], "nextPage": ["enabled": false]
                         ]]]

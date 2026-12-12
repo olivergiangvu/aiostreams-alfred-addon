@@ -30,6 +30,12 @@ import Foundation
         assert(PreviewPresentation.posterSubtitle(folder) == "tvshows")
         assert(PreviewPresentation.durationLabel(1) == "<1s")
         assert(PreviewPresentation.durationLabel(3661000) == "1h01m")
+        let season = try item("""
+        {"Id":"6","Name":"Season 1","Type":"Season","ChildCount":12,"UserData":{"UnplayedItemCount":3}}
+        """)
+        assert(PreviewPresentation.seasonFacts(season) == "9/12 watched")
+        assert(PreviewPresentation.heroFacts(watched).contains("✓ Watched"))
+        assert(PreviewPresentation.heroFacts(episode).contains("Resume 37s"))
         print("Preview presentation tests passed")
     }
 }
