@@ -15,7 +15,7 @@ from poster_ui import view, inline, label, button, dataview, event, shortcut, re
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on Preview"
-VERSION = "0.1.0-preview.3.2"
+VERSION = "0.1.0-preview.3.3"
 
 def action(*args):
     return {"type": "script", "src": "run", "args": ["ui", *args], "async": False}
@@ -34,6 +34,17 @@ def ui():
         if width is not None:
             size["width"] = width
         return {**component, "constraints": {"size": size}}
+    def icon_button(identifier, title, symbol, command, **props):
+        return button(identifier, title, command,
+                      image={"type": "symbol", "src": symbol, "size": {"width": 13}},
+                      accessibility={"label": title}, tooltip=title, **props)
+    def rating_slot(index):
+        key = f"rating{index}"
+        return inline("horizontal", [
+            {"type": "imageview", "id": key + "Icon", "resize": "fit", "hidden": True,
+             "constraints": {"size": {"width": 25, "height": 15}}},
+            label(key + "Value", size=12, weight="medium")
+        ], id=key, hidden=True, spacing=3)
     def selection(target):
         return tuple("{value:" + target + ".selected." + field + "}" for field in ("itemID", "kind", "resume", "version"))
     selected = selection("results")
@@ -49,13 +60,13 @@ def ui():
         "constraints": {"size": {"height": 36}}
     }
     toolbar = inline("horizontal", [
-        button("find", "Search", action("search", "{value:search.text}")),
-        button("resume", "Continue Watching", action("resume")),
-        button("next", "Next Up", action("next")),
-        button("catalogs", "Catalogs", action("catalogs", "{value:search.text}")),
-        button("details", "Details", dispatch("hero")),
-        button("desktop", "Desktop", dispatch("details")),
-        button("sources", "Sources", dispatch("sources"))
+        icon_button("find", "Search", "magnifyingglass", action("search", "{value:search.text}")),
+        icon_button("resume", "Continue", "play.circle", action("resume")),
+        icon_button("next", "Next Up", "forward.end", action("next")),
+        icon_button("catalogs", "Catalogs", "square.grid.2x2", action("catalogs", "{value:search.text}")),
+        icon_button("details", "Details", "info.circle", dispatch("hero")),
+        icon_button("desktop", "Desktop", "display", dispatch("details")),
+        icon_button("sources", "Sources", "list.bullet.rectangle", dispatch("sources"))
     ], spacing=8, constraints={"size": {"height": 30}})
     row = view("border", [
         region(label("rowTitle", size=14, weight="semibold"), "top", {"height": 24}),
@@ -76,23 +87,26 @@ def ui():
     posters = dataview("posters", poster, 205, cols=6, spacing=5, hidden=True,
                        events=[event("actioned", action("open", *poster_selected))],
                        constraints={"size": {"height": 415}}, accessibility={"label": "Media poster grid"})
+    posters["cell"]["selected"]["posterRow.background"] = {"light": "#7655CC30", "dark": "#8C6CE550"}
     posters_zone = view("stack", [posters], id="postersZone", hidden=True,
                         shortcuts=keys("posters", action("open", *poster_selected), grid=True))
     hero_selected = tuple("{value:heroRows.selected." + field + "}" for field in ("itemID", "kind", "resume"))
     hero_image = {"type": "imageview", "id": "heroImage", "resize": "fit", "cornerradius": 7,
                   "constraints": {"position": "centre", "size": {"width": 110, "height": 165}}}
     hero_buttons = inline("horizontal", [
-        button("heroPlay", "Play / Resume", action("open", "{var:heroID}", "{var:heroKind}", "{var:heroResume}", "")),
-        button("heroSources", "Sources", action("sources", "{var:heroID}", "{var:heroKind}", "{var:heroResume}", "")),
-        button("heroDesktop", "Desktop", action("details", "{var:heroID}", "{var:heroKind}", "{var:heroResume}", "")),
-        button("heroMore", "More info", action("hero-info", "{var:heroID}")),
-        button("heroSeasonBack", "Title / seasons", action("hero-seasons", "{var:heroID}"), hidden=True),
-        button("heroEpisodeSources", "Episode sources", action("sources", *hero_selected, ""), hidden=True)
+        icon_button("heroPlay", "Play", "play.fill", action("open", "{var:heroID}", "{var:heroKind}", "{var:heroResume}", "")),
+        icon_button("heroSources", "Sources", "list.bullet.rectangle", action("sources", "{var:heroID}", "{var:heroKind}", "{var:heroResume}", "")),
+        icon_button("heroDesktop", "Desktop", "display", action("details", "{var:heroID}", "{var:heroKind}", "{var:heroResume}", "")),
+        icon_button("heroMore", "Info", "info.circle", action("hero-info", "{var:heroID}")),
+        icon_button("heroSeasonBack", "Title / Seasons", "chevron.backward", action("hero-seasons", "{var:heroID}"), hidden=True),
+        icon_button("heroEpisodeSources", "Sources", "list.bullet.rectangle", action("sources", *hero_selected, ""), hidden=True)
     ], spacing=6)
     hero_text = inline("vertical", [
         sized(label("heroTitle", size=22, weight="bold"), 28),
         sized(label("heroFacts", size=12, secondary=True), 17),
-        sized(label("heroScores", size=12, weight="medium"), 17),
+        sized(inline("horizontal", [*[rating_slot(i) for i in range(5)],
+                                     label("ratingOverflow", size=11, secondary=True, hidden=True)],
+                     id="heroScores", spacing=8), 19),
         sized(label("heroGenres", size=12, secondary=True), 17),
         sized(label("heroOverview", size=12, linebreak="wordwrap"), 48),
     ], spacing=2)
@@ -210,6 +224,8 @@ def main():
         z.writestr("info.plist", info_plist)
         z.write(binary, "aio-preview")
         z.writestr(f"{PACKAGE}/ui.json", ui_json)
+        for logo in sorted((ROOT / "preview/assets/ratings").glob("*.svg")):
+            z.write(logo, f"{PACKAGE}/assets/ratings/{logo.name}")
         run = ZipInfo(f"{PACKAGE}/run")
         run.create_system = 3
         run.external_attr = 0o100755 << 16

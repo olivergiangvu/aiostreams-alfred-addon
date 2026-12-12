@@ -84,14 +84,14 @@ typealias UI = [String: Any]
             var row: UI = ["uid": id, "itemID": id, "kind": kind, "resume": String(resume), "version": "",
                            "rowTitle.text": heading, "rowSubtitle.text": subtitle,
                            "posterTitle.text": type == "Episode" ? (item.SeriesName ?? name) : name,
-                           "posterSubtitle.text": PreviewPresentation.posterSubtitle(item),
+                           "posterSubtitle.text": PreviewPresentation.compactPosterSubtitle(item, hasArtwork: artwork[item.Id] != nil),
                            "posterImage.hidden": artwork[item.Id] == nil]
             if let path = artwork[item.Id] { row["posterImage.image"] = ["type": "file", "src": path] }
             else { row["posterImage.image"] = NSNull() }
             return row
         }
-        let total = page.TotalRecordCount.map { " / \($0)" } ?? ""
-        let notice = diagnostics > 0 ? " · \(diagnostics) provider notice(s) hidden" : ""
+        let total = page.TotalRecordCount.map { "/\($0)" } ?? ""
+        let notice = diagnostics > 0 ? " · \(diagnostics) notice(s) hidden" : ""
         let watchedSummary = watchedCount > 0 ? " · \(watchedCount) watched" : ""
         let more = pageSize > 0 && page.Items.count >= pageSize &&
             (page.TotalRecordCount.map { offset + page.Items.count < $0 } ?? true)
@@ -99,7 +99,7 @@ typealias UI = [String: Any]
         return ["variables": ["activeView": grid ? "grid" : "list", "browseMode": mode, "browseKey": key,
                               "browseOffset": String(offset), "browsePageSize": String(pageSize)],
                 "update": ["relayout": true, "ids": [
-                    "hero": ["hidden": true], "details": ["enabled": true], "desktop": ["enabled": true], "sources": ["enabled": true], "heading": ["text": title], "status": ["text": "\(rows.count)\(total) items\(watchedSummary)\(notice) · Return to open"],
+                    "hero": ["hidden": true], "details": ["hidden": false, "enabled": true], "desktop": ["hidden": false, "enabled": true], "sources": ["hidden": false, "enabled": true], "heading": ["text": title], "status": ["text": "\(rows.count)\(total) \(watchedSummary)\(notice) · ↵ Open"],
                     "resultsZone": ["hidden": grid], "postersZone": ["hidden": !grid],
                     "results": grid ? ["hidden": true] : data.merging(["hidden": false, "focus": !rows.isEmpty]) { _, n in n },
                     "posters": grid ? data.merging(["hidden": false, "focus": !rows.isEmpty]) { _, n in n } : ["hidden": true],
@@ -119,11 +119,11 @@ typealias UI = [String: Any]
         var ids: UI = [
             "hero": ["hidden": false], "resultsZone": ["hidden": true], "postersZone": ["hidden": true],
             "results": ["hidden": true], "posters": ["hidden": true],
-            "details": ["enabled": false], "desktop": ["enabled": false], "sources": ["enabled": false],
+            "details": ["hidden": true, "enabled": false], "desktop": ["hidden": true, "enabled": false], "sources": ["hidden": true, "enabled": false],
             "heading": ["text": series ? "Series details" : "Title details"],
             "heroTitle": ["text": item.Name],
             "heroFacts": ["text": PreviewPresentation.heroFacts(item)],
-            "heroScores": ["text": PreviewPresentation.scores(item).joined(separator: " · ")],
+            
             "heroGenres": ["text": (item.Genres ?? []).joined(separator: " · ")],
             "heroMore": ["hidden": false],
             "heroOverview": ["text": item.Overview.flatMap { $0.isEmpty ? nil : $0 } ?? "No synopsis available."],
@@ -135,6 +135,24 @@ typealias UI = [String: Any]
             "previousPage": ["enabled": false], "nextPage": ["enabled": false],
             "status": ["text": "Details from Jellyfin · Back to browse"]
         ]
+        let ratings = PreviewPresentation.ratingBadges(item)
+        let assetRoot = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+            .appendingPathComponent("AIOStreams.alfredui/assets/ratings")
+        for index in 0..<5 {
+            let key = "rating\(index)"
+            guard index < ratings.count else {
+                ids[key] = ["hidden": true]
+                continue
+            }
+            let rating = ratings[index]
+            let asset = rating.icon.map { assetRoot.appendingPathComponent($0 + ".svg") }
+            let hasLogo = asset.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+            ids[key] = ["hidden": false]
+            ids[key + "Value"] = ["text": hasLogo ? rating.value : rating.fullText]
+            ids[key + "Icon"] = hasLogo ? ["hidden": false, "image": ["type": "file", "src": asset!.path]] : ["hidden": true]
+        }
+        ids["ratingOverflow"] = ["hidden": ratings.count <= 5, "text": "+\(max(0, ratings.count - 5))"]
+        ids["heroScores"] = ["hidden": ratings.isEmpty]
         var variables: UI = ["activeView": "hero", "heroID": id, "heroKind": type,
                              "heroResume": String(PreviewPresentation.resumeMS(item)),
                              "heroSeasonID": "", "heroOffset": "0"]
@@ -170,7 +188,7 @@ typealias UI = [String: Any]
             let title = [PreviewPresentation.episodeCode(item), item.Name].compactMap { $0 }.joined(separator: " · ")
             var row: UI = ["uid": id, "itemID": id, "kind": "Episode",
                            "resume": String(PreviewPresentation.resumeMS(item)),
-                           "heroRowTitle.text": title, "heroRowSubtitle.text": PreviewPresentation.heroFacts(item),
+                           "heroRowTitle.text": title, "heroRowSubtitle.text": PreviewPresentation.episodeFacts(item, hasArtwork: artwork[item.Id] != nil),
                            "heroRowImage.hidden": artwork[item.Id] == nil]
             if let path = artwork[item.Id] { row["heroRowImage.image"] = ["type": "file", "src": path] }
             return row
@@ -180,12 +198,12 @@ typealias UI = [String: Any]
         let range = rows.isEmpty ? "No episodes" : "\(offset + 1)–\(offset + page.Items.count) / \(page.TotalRecordCount.map(String.init) ?? "?")"
         return ["variables": ["activeView": "hero", "heroSeasonID": seasonID, "heroOffset": String(offset)],
                 "update": ["relayout": true, "ids": [
-                    "heroSection": ["hidden": false, "text": "Episodes · \(watched)/\(items.count) on this page watched"],
+                    "heroSection": ["hidden": false, "text": "Episodes · \(watched)/\(items.count) watched (page)"],
                     "heroRows": ["hidden": false, "focus": !rows.isEmpty, "data": ["type": "basic", "src": rows]],
                     "heroSeasonBack": ["hidden": seasonID.isEmpty], "heroEpisodeSources": ["hidden": rows.isEmpty],
                     "heroPrevious": ["hidden": false, "enabled": offset > 0],
                     "heroNext": ["hidden": false, "enabled": more],
-                    "status": ["text": "\(range) · Return to play · Sources to choose version"]
+                    "status": ["text": "\(range) · ↵ Play · Sources"]
                 ]]]
     }
 
@@ -293,24 +311,33 @@ typealias UI = [String: Any]
                 let info = try await client.playbackInfo(itemID: id)
                 var rows: [UI] = [["uid": id, "itemID": id, "kind": "Source", "resume": String(resume), "version": "",
                                   "rowTitle.text": "Choose in AIOStreams Desktop", "rowSubtitle.text": "Native selector · fallback"]]
+                var seenVersions = Set<String>()
+                var notices: [UI] = []
                 for (index, source) in info.availableSources.enumerated() {
-                    guard let version = source.explicitVersionID(itemID: id) else { continue }
-                    let raw = source.Name ?? ""
-                    let name = raw.isEmpty || raw.contains("://") || raw.contains("token=") ? "Version \(index + 1)" : raw.replacingOccurrences(of: "\n", with: " · ")
-                    let video = source.MediaStreams?.first { $0.Type == "Video" }
-                    let height = video?.Height.map { "\($0)p" }
-                    let facts = [height, video?.Codec, source.Container,
-                                 source.SupportsDirectPlay == true ? "Direct Play" : nil].compactMap { $0 }
+                    if source.isNotice {
+                        let error = source.aiostreams?.type == "error" || (source.Name ?? "").contains("429")
+                        notices.append(["uid": "notice-\(index)", "itemID": id, "kind": "Notice", "resume": "0", "version": "",
+                                        "rowTitle.text": (error ? "⚠ " : "ⓘ ") + PreviewPresentation.noticeTitle(source),
+                                        "rowSubtitle.text": PreviewPresentation.noticeFacts(source)])
+                        continue
+                    }
+                    guard let version = source.explicitVersionID(itemID: id), seenVersions.insert(version).inserted else { continue }
                     rows.append(["uid": version, "itemID": id, "kind": "Source", "resume": String(resume), "version": version,
-                                 "rowTitle.text": name, "rowSubtitle.text": facts.joined(separator: " · ")])
+                                 "rowTitle.text": "▶ " + PreviewPresentation.sourceTitle(source, index: index),
+                                 "rowSubtitle.text": PreviewPresentation.sourceFacts(source)])
                 }
+                let versionCount = rows.count - 1
+                rows += notices
                 return ["variables": ["activeView": "source"],
                         "update": ["relayout": true, "ids": [
-                            "hero": ["hidden": true], "details": ["enabled": false], "desktop": ["enabled": false], "sources": ["enabled": false], "heading": ["text": "Select source"], "status": ["text": "\(rows.count - 1) explicit versions · Return to play · IDs may expire"],
+                            "hero": ["hidden": true], "details": ["hidden": true, "enabled": false], "desktop": ["hidden": true, "enabled": false], "sources": ["hidden": true, "enabled": false], "heading": ["text": "Select source"], "status": ["text": "\(versionCount) versions · \(notices.count) notices · ↵ Play"],
                             "postersZone": ["hidden": true], "resultsZone": ["hidden": false],
                             "posters": ["hidden": true], "results": ["hidden": false, "focus": true, "data": ["type": "basic", "src": rows]],
                             "previousPage": ["enabled": false], "nextPage": ["enabled": false]
                         ]]]
+            }
+            if kind == "Notice" {
+                return update(["status": ["text": "Provider notice — not a playable source."]])
             }
             if command == "open" && kind == "Source" {
                 let version = a.count > 3 && !a[3].isEmpty ? a[3] : nil

@@ -61,7 +61,26 @@ struct JellyfinMediaStream: Decodable {
     let Channels: Int?
     let Language: String?
 }
+struct AIOSourceMetadata: Decodable {
+    let id: String?
+    let name: String?
+    let description: String?
+    let type: String?
+    let addon: String?
+    let service: String?
+    let resolution: String?
+    let quality: String?
+    let encode: String?
+    let visualTags: [String]?
+    let audioTags: [String]?
+    let audioChannels: [String]?
+    let languages: [String]?
+    let cached: Bool?
+    let size: Double?
+}
 struct JellyfinMediaSource: Decodable {
+    let `Type`: String?
+    let aiostreams: AIOSourceMetadata?
     let Id: String?
     let Name: String?
     let MediaStreams: [JellyfinMediaStream]?
@@ -69,9 +88,19 @@ struct JellyfinMediaSource: Decodable {
     let Container: String?
     let SupportsDirectPlay: Bool?
     let SupportsDirectStream: Bool?
-    // The first listed source may be an alias of the item ID, not a stable version ID.
+    // Match Desktop's isNotice() and conservatively handle older server labels.
+    var isNotice: Bool {
+        if Type?.lowercased() == "placeholder" { return true }
+        if ["error", "statistic", "info", "external"].contains(aiostreams?.type?.lowercased() ?? "") { return true }
+        let label = (Name ?? "").lowercased()
+        return label.contains("scrape summary") || label.contains("429 - too many requests")
+            || label.contains("rate limit") || label.hasPrefix("[❌]")
+            || ["no streams found", "load versions", "streams resolve on play"].contains(label.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+    // The first listed source may be an item alias. Desktop prefers aiostreams.id.
     func explicitVersionID(itemID: String) -> String? {
-        guard let Id, let normalized = try? AIOStreamsLink.normalizedID(Id),
+        guard !isNotice, let ownID = aiostreams?.id ?? Id,
+              let normalized = try? AIOStreamsLink.normalizedID(ownID),
               let item = try? AIOStreamsLink.normalizedID(itemID), normalized != item else { return nil }
         return normalized
     }

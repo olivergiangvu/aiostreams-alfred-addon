@@ -1,0 +1,1 @@
+Rating SVG paths extracted from AIOStreams Desktop: https://github.com/Viren070/AIOStreams/blob/main/packages/web/src/components/brand-icons.tsx . Original upstream attribution identifies Wikimedia Commons PD-textlogo marks and TMDB's attribution logo; respective marks belong to their owners. No affiliation implied. Gradient IDs normalized for standalone SVG use.

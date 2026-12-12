@@ -43,6 +43,23 @@ import Foundation
         assert(PreviewPresentation.heroFacts(rich).contains("2026–"))
         assert(PreviewPresentation.heroFacts(rich).contains("TV-MA"))
         assert(PreviewPresentation.detailRows(rich).contains { $0.0 == "Actor" && $0.1 == "Actor · Lead" })
+        let badges = PreviewPresentation.ratingBadges(rich)
+        assert(badges.map(\.icon) == ["imdb", "trakt"])
+        assert(badges.map(\.value) == ["7.8", "75%"])
+        assert(PreviewPresentation.compactPosterSubtitle(watched, hasArtwork: true) == "2026 · Series")
+        assert(PreviewPresentation.compactPosterSubtitle(watched, hasArtwork: false).contains("Watched"))
+        assert(PreviewPresentation.episodeFacts(complete, hasArtwork: true).isEmpty)
+        let diagnostic = try JSONDecoder().decode(JellyfinMediaSource.self, from: Data("""
+        {"Id":"a1110100000001a1a0ffffffff000000","Type":"Placeholder","Name":"[IPTV VOD] Scrape Summary","aiostreams":{"type":"statistic","description":"Status : SUCCESS · Streams : 0"}}
+        """.utf8))
+        assert(diagnostic.isNotice)
+        assert(diagnostic.explicitVersionID(itemID: "a1110100000001a1a0ffffffff000001") == nil)
+        assert(PreviewPresentation.noticeFacts(diagnostic) == "Success · 0 streams · Not playable")
+        let alias = try JSONDecoder().decode(JellyfinMediaSource.self, from: Data("""
+        {"Id":"a1110100000001a1a0ffffffff000000","Type":"Default","aiostreams":{"id":"a1110100000001a1a0ffffffff000001","name":"HD release","resolution":"1080p","encode":"HEVC","visualTags":["HDR"],"audioTags":["Atmos"]}}
+        """.utf8))
+        assert(alias.explicitVersionID(itemID: "a1110100000001a1a0ffffffff000000") == "a1110100000001a1a0ffffffff000001")
+        assert(PreviewPresentation.sourceFacts(alias).contains("1080p · HEVC · HDR · Atmos"))
         print("Preview presentation tests passed")
     }
 }

@@ -91,3 +91,7 @@ Server API availability and source IDs may vary with installed release; validate
 - Preview 3.1 screenshots establish live series hero, season 12/12 and episode thumbnails, but overlapping top border regions, stretched actions and confusing focus. Use one top region per border; scoped native selection, fixed image dimensions, derived watched artwork.
 - Desktop reference: packages/web/src/lib/jellyfin/queries.ts (DETAIL_FIELDS/requestItem), item header/details and components/media/scores.tsx. Adopt same metadata-only query and multi-provider ratings. Detail rows are read-only; no new provider APIs, no new credentials, no stream resolving for detail fetch.
 - New code has not been compiled or visually tested on macOS. Remaining visual and keyboard acceptance gates, richer artwork and interactive metadata actions are tracked in preview README.
+
+## Preview 3.3
+
+Preview 3.2 screenshots confirm poster/episode watched badges, corrected hero layout and rich ratings (IMDb, Trakt, TMDB); source picker incorrectly treated provider scrape diagnostics as versions. Align with Desktop's sources.ts (Type=Placeholder) and playback-info.ts (aiostreams.id), preserve native selector fallback, group nonplayable notices after versions, and decode rich source extension. Compact labels, use packaged brand logos and SF Symbols, retain accessibility fallbacks. No actual playback or complete keyboard-focus acceptance established yet. New build and tests require macOS validation.
