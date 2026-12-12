@@ -10,11 +10,16 @@ if [[ "$SERVER" == http://* ]]; then
   [[ "$ACK" == y || "$ACK" == Y ]] || exit 1
 fi
 read -r -p 'Username/profile: ' USERNAME
-read -r -p 'Search term [Fired Up]: ' TERM
-read -r -p 'Series ID for episode listing (optional): ' SERIES
-read -r -p 'Movie/episode ID for source listing (optional; overrides series): ' ITEM
+TERM="" SERIES="" ITEM=""
+if [[ "${1:-}" != --home ]]; then
+  read -r -p 'Search term [Fired Up]: ' TERM
+  read -r -p 'Series ID for episode listing (optional): ' SERIES
+  read -r -p 'Movie/episode ID for source listing (optional; overrides series): ' ITEM
+fi
 read -r -s -p 'Password: ' PW; echo
-if [[ -n "$ITEM" ]]; then
+if [[ "${1:-}" == --home ]]; then
+  printf '%s\n' "$PW" | "$TMP/probe" "$SERVER" "$USERNAME" "home" --home
+elif [[ -n "$ITEM" ]]; then
   printf '%s\n' "$PW" | "$TMP/probe" "$SERVER" "$USERNAME" "${TERM:-Fired Up}" --sources "$ITEM"
 elif [[ -n "$SERIES" ]]; then
   printf '%s\n' "$PW" | "$TMP/probe" "$SERVER" "$USERNAME" "${TERM:-Fired Up}" "$SERIES"

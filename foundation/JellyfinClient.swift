@@ -22,6 +22,16 @@ struct JellyfinItem: Decodable {
     let IndexNumber: Int?
     let ProviderIds: [String: String]?
     let UserData: JellyfinUserData?
+    let Overview: String?
+    let RunTimeTicks: Int64?
+    let ImageTags: [String: String]?
+    let BackdropImageTags: [String]?
+    let SeriesPrimaryImageTag: String?
+    let CollectionType: String?
+    let ChildCount: Int?
+    let CommunityRating: Double?
+    let PremiereDate: String?
+    let SeriesName: String?
 }
 struct JellyfinPage: Decodable { let Items: [JellyfinItem]; let TotalRecordCount: Int? }
 struct JellyfinMediaSource: Decodable {
@@ -110,12 +120,65 @@ struct JellyfinClient {
         login = try await request("Users/AuthenticateByName", body: body, authenticated: false)
     }
 
+    private var browseFields: String { "ProviderIds,Overview,ChildCount" }
+
+    private func userQuery() throws -> [URLQueryItem] {
+        guard let login else { throw AIOClientError.unauthenticated }
+        return [
+            .init(name: "UserId", value: login.User.Id),
+            .init(name: "EnableUserData", value: "true"),
+            .init(name: "Fields", value: browseFields)
+        ]
+    }
+
+    func views() async throws -> JellyfinPage {
+        try await request("UserViews", query: userQuery())
+    }
+
+    func catalog(viewID: String, start: Int = 0, limit: Int = 30) async throws -> JellyfinPage {
+        let id = try AIOStreamsLink.normalizedID(viewID)
+        return try await request("Items", query: userQuery() + [
+            .init(name: "ParentId", value: id),
+            .init(name: "Recursive", value: "false"),
+            .init(name: "StartIndex", value: String(max(0, start))),
+            .init(name: "Limit", value: String(min(100, max(1, limit))))
+        ])
+    }
+
+    func resume(limit: Int = 12) async throws -> JellyfinPage {
+        try await request("UserItems/Resume", query: userQuery() + [
+            .init(name: "MediaTypes", value: "Video"),
+            .init(name: "Limit", value: String(min(100, max(1, limit))))
+        ])
+    }
+
+    func nextUp(limit: Int = 12) async throws -> JellyfinPage {
+        try await request("Shows/NextUp", query: userQuery() + [
+            .init(name: "EnableResumable", value: "false"),
+            .init(name: "Limit", value: String(min(50, max(1, limit))))
+        ])
+    }
+
+    func seasons(seriesID: String) async throws -> JellyfinPage {
+        let id = try AIOStreamsLink.normalizedID(seriesID)
+        return try await request("Shows/\(id)/Seasons", query: userQuery())
+    }
+
+    // Authenticated artwork fetching is a separate UI-layer task.
+    // Never append credentials to image URLs.
+    func primaryImageURL(itemID: String, maxWidth: Int = 400, tag: String? = nil) throws -> URL {
+        let id = try AIOStreamsLink.normalizedID(itemID)
+        var query: [URLQueryItem] = [.init(name: "maxWidth", value: String(min(1200, max(1, maxWidth))))]
+        if let tag, !tag.isEmpty { query.append(.init(name: "tag", value: tag)) }
+        return try endpoint("Items/\(id)/Images/Primary", query: query)
+    }
+
     func search(_ term: String, start: Int = 0, limit: Int = 30) async throws -> JellyfinPage {
         guard let login else { throw AIOClientError.unauthenticated }
         return try await request("Items", query: [
             .init(name: "UserId", value: login.User.Id), .init(name: "SearchTerm", value: term),
             .init(name: "IncludeItemTypes", value: "Movie,Series"), .init(name: "Recursive", value: "true"),
-            .init(name: "EnableUserData", value: "true"), .init(name: "Fields", value: "ProviderIds"),
+            .init(name: "EnableUserData", value: "true"), .init(name: "Fields", value: browseFields),
             .init(name: "StartIndex", value: String(max(0, start))), .init(name: "Limit", value: String(min(100, max(1, limit))))
         ])
     }
@@ -139,7 +202,7 @@ struct JellyfinClient {
         let id = try AIOStreamsLink.normalizedID(seriesID)
         return try await request("Shows/\(id)/Episodes", query: [
             .init(name: "UserId", value: login.User.Id), .init(name: "EnableUserData", value: "true"),
-            .init(name: "Fields", value: "ProviderIds"), .init(name: "StartIndex", value: String(max(0, start))),
+            .init(name: "Fields", value: browseFields), .init(name: "StartIndex", value: String(max(0, start))),
             .init(name: "Limit", value: String(min(100, max(1, limit))))
         ])
     }

@@ -40,3 +40,10 @@ Server API availability and source IDs may vary with installed release; validate
 - Search also returned an upstream rate-limit diagnostic as a Series item and multiple provider identities for one title. Preserve server identity; do not merge by name or assume all result rows are playable. Diagnostic detection needs a structured server signal or a conservative presentation rule.
 - Added opt-in PlaybackInfo listing probe (IsPlayback=false), no direct media URLs or tokens in output. First source may use item ID as an alias, not a pinned version. Only other valid 32-hex IDs generate version-specific links. ErrorCode suppresses links; a clean response alone does not establish source playability or stability.
 - Remaining gates: episode marks, cold/warm item/play handoff, source-specific playback, resume and watched write-back, tracker pull/push verification. New probe changes require macOS compile and live test. No server credentials or addresses stored here.
+
+## Live validation — episode and item handoff
+
+- PASS on installed macOS Desktop App: native item deep link opened the intended 2026 series. Search and episode probe compiled and ran on the Mac after the f7402e7 update.
+- PASS: server returned 12 episodes, all marked played; all resume positions zero. Both localized title variants returned played in the later search; this suggests shared state but does not prove tracker origin or general deduplication correctness.
+- Added read-only UserViews, catalog, seasons, Resume and NextUp methods, optional artwork/description fields and an opt-in --home diagnostic. These endpoints are implemented upstream; the new commit has not yet been compiled/tested on macOS. No authenticated artwork fetcher, UI refactor or branding changes in this commit.
+- Direct playback, source-specific playback and progress write-back remain unverified. Preserve server-side identity and avoid deriving a next episode from an already completed season.

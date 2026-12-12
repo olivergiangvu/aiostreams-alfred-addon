@@ -33,6 +33,17 @@ import Foundation
         {"MediaSources":[{"Id":"\(id)"}],"ErrorCode":"NoCompatibleStream"}
         """.utf8))
         assert(failure.availableSources.isEmpty)
+        let view = try JSONDecoder().decode(JellyfinItem.self, from: Data("""
+        {"Id":"\(id)","Name":"Catalog","Type":"CollectionFolder","CollectionType":"movies","ImageTags":{"Primary":"tag123"},"ChildCount":42}
+        """.utf8))
+        assert(view.CollectionType == "movies")
+        assert(view.ChildCount == 42)
+        assert(view.ImageTags?["Primary"] == "tag123")
+        let image = try client.primaryImageURL(itemID: id, maxWidth: 400, tag: "tag123")
+        assert(image.path == "/jellyfin/mount/Items/\(id)/Images/Primary")
+        assert(image.absoluteString.contains("maxWidth=400"))
+        assert(image.absoluteString.contains("tag=tag123"))
+        assert(!image.absoluteString.contains("api_key"))
         print("Foundation tests passed")
     }
 }
