@@ -46,20 +46,34 @@ struct PreviewArtwork {
         defer { session.finishTasksAndInvalidate() }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                   attributes: [.posixPermissions: 0o700])
-        var result: [String: String] = [:]
-        // Only visible page, at most four in flight.
-        for start in stride(from: 0, to: items.count, by: 4) {
-            let chunk = Array(items[start..<min(start + 4, items.count)])
-            let fetched = await withTaskGroup(of: (String, String?).self) { group in
-                for item in chunk { group.addTask { (item.Id, await path(for: item, preferSeriesPoster: preferSeriesPoster)) } }
-                var values: [(String, String?)] = []
-                for await value in group { values.append(value) }
-                return values
-            }
-            for (id, path) in fetched { if let path { result[id] = path } }
+        let result = await bounded(items) { item in
+            (item.Id, await path(for: item, preferSeriesPoster: preferSeriesPoster))
         }
         prune()
         return result
+    }
+
+    // A single deadline for the visible batch, rather than 3–4 serial
+    // timeout waves. URLSession limits network concurrency to four.
+    private func bounded<T: Sendable>(_ jobs: [T],
+                                       work: @escaping @Sendable (T) async -> (String, String?)) async -> [String: String] {
+        guard !jobs.isEmpty else { return [:] }
+        return await withTaskGroup(of: (String, String?).self) { group in
+            for job in jobs { group.addTask { await work(job) } }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                return ("", nil)
+            }
+            var result: [String: String] = [:]
+            var finished = 0
+            for await (id, path) in group {
+                if id.isEmpty { group.cancelAll(); break }
+                finished += 1
+                if let path { result[id] = path }
+                if finished == jobs.count { group.cancelAll(); break }
+            }
+            return result
+        }
     }
 
     private func path(for item: JellyfinItem, preferSeriesPoster: Bool) async -> String? {
@@ -81,17 +95,10 @@ struct PreviewArtwork {
         defer { session.finishTasksAndInvalidate() }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                   attributes: [.posixPermissions: 0o700])
-        var result: [String: String] = [:]
-        let jobs = Array(people.prefix(5))
-        for start in stride(from: 0, to: jobs.count, by: 4) {
-            let chunk = Array(jobs[start..<min(start + 4, jobs.count)])
-            await withTaskGroup(of: (String, String?).self) { group in
-                for person in chunk {
-                    guard let id = person.Id, let tag = person.PrimaryImageTag, !tag.isEmpty else { continue }
-                    group.addTask { (id, await fetch(id: id, tag: tag, watched: false)) }
-                }
-                for await (id, path) in group { if let path { result[id] = path } }
-            }
+        let jobs = Array(people.prefix(5)).filter { $0.Id != nil && $0.PrimaryImageTag?.isEmpty == false }
+        let result = await bounded(jobs) { person in
+            let id = person.Id ?? ""
+            return (id, await fetch(id: id, tag: person.PrimaryImageTag, watched: false))
         }
         prune()
         return result
@@ -100,14 +107,14 @@ struct PreviewArtwork {
     private func fetch(id: String, tag: String?, watched: Bool) async -> String? {
         let file = directory.appendingPathComponent(Self.digest(id + "|" + (tag ?? "") + (watched ? "|watched-v1" : "")) + ".jpg")
         let fm = FileManager.default
-        if let attrs = try? fm.attributesOfItem(atPath: file.path),
-           let date = attrs[.modificationDate] as? Date, Date().timeIntervalSince(date) < 7 * 86400 {
-            return file.path
-        }
+        // The tag and watched state are already part of the key. Do not
+        // re-download unchanged artwork just because seven days elapsed.
+        if fm.fileExists(atPath: file.path) { return file.path }
+        guard !Task.isCancelled else { return nil }
         do {
             let request = try client.primaryImageRequest(itemID: id, tag: tag)
             let (data, response) = try await session.data(for: request)
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+            guard !Task.isCancelled, let http = response as? HTTPURLResponse, http.statusCode == 200,
                   data.count <= 12 * 1024 * 1024,
                   http.mimeType?.hasPrefix("image/") == true,
                   let source = CGImageSourceCreateWithData(data as CFData, nil),
@@ -153,11 +160,12 @@ struct PreviewArtwork {
     private func prune() {
         let fm = FileManager.default
         guard let files = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]) else { return }
-        let sorted = files.filter { $0.pathExtension == "jpg" }.sorted {
-            let a = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-            let b = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-            return a > b
+        let images = files.filter { $0.pathExtension == "jpg" }
+        guard images.count > 360 else { return }
+        let dated = images.map { url in
+            (url, (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast)
         }
-        for file in sorted.dropFirst(300) { try? fm.removeItem(at: file) }
+        let sorted = dated.sorted { $0.1 > $1.1 }
+        for (file, _) in sorted.dropFirst(300) { try? fm.removeItem(at: file) }
     }
 }

@@ -99,3 +99,7 @@ Preview 3.2 screenshots confirm poster/episode watched badges, corrected hero la
 ## Preview 3.4 UI architecture
 
 Desktop Home uses mergeRows(resume, nextUp) with item and series identity dedupe and upNextAt ordering. Preview mirrors this with 24 items from each feed, 12 per page. Season art uses season Primary then series fallback; cast uses People Id/PrimaryImageTag via the existing authenticated artwork cache. Dedicated Info panel and season DataView keep distinct selection scopes; native button image/text overlap is avoided. Runtime build/render still pending.
+
+## Preview 3.4.2 responsiveness
+
+Network-bound navigation previously used async:false, including launch, and blocked on complete sequential artwork batches. Use short begin + async load with latest-request UUID validation; focus is local. Limit Continue feeds, tolerate a failed feed, use a shared artwork deadline and avoid repeated cache sorting. This is a bounded-latency hotfix, not full progressive artwork delivery. Runtime testing pending.

@@ -5,7 +5,7 @@ import FoundationNetworking
 
 struct JellyfinUser: Codable { let Id: String; let Name: String? }
 struct JellyfinLogin: Codable { let User: JellyfinUser; let AccessToken: String }
-struct JellyfinUserData: Decodable {
+struct JellyfinUserData: Decodable, Sendable {
     let Played: Bool?
     let PlaybackPositionTicks: Int64?
     let PlayedPercentage: Double?
@@ -13,12 +13,12 @@ struct JellyfinUserData: Decodable {
     let UnplayedItemCount: Int?
     var resumeMilliseconds: Int64 { max(0, (PlaybackPositionTicks ?? 0) / 10_000) }
 }
-struct JellyfinNamed: Decodable { let Name: String? }
-struct JellyfinPerson: Decodable { let Name: String?; let Role: String?; let `Type`: String?; let Id: String?; let PrimaryImageTag: String? }
-struct JellyfinExternalURL: Decodable { let Name: String?; let Url: String? }
-struct JellyfinScore: Decodable { let source: String?; let value: Double?; let scale: Double? }
-struct AIOItemMetadata: Decodable { let ratings: [JellyfinScore]?; let showWatchedAt: String? }
-struct JellyfinItem: Decodable {
+struct JellyfinNamed: Decodable, Sendable { let Name: String? }
+struct JellyfinPerson: Decodable, Sendable { let Name: String?; let Role: String?; let `Type`: String?; let Id: String?; let PrimaryImageTag: String? }
+struct JellyfinExternalURL: Decodable, Sendable { let Name: String?; let Url: String? }
+struct JellyfinScore: Decodable, Sendable { let source: String?; let value: Double?; let scale: Double? }
+struct AIOItemMetadata: Decodable, Sendable { let ratings: [JellyfinScore]?; let showWatchedAt: String? }
+struct JellyfinItem: Decodable, Sendable {
     let Id: String
     let Name: String
     let `Type`: String?
@@ -168,8 +168,9 @@ struct JellyfinClient {
         return req
     }
 
-    private func request<T: Decodable>(_ path: String, query: [URLQueryItem] = [], body: Data? = nil, authenticated: Bool = true) async throws -> T {
+    private func request<T: Decodable>(_ path: String, query: [URLQueryItem] = [], body: Data? = nil, authenticated: Bool = true, timeout: TimeInterval? = nil) async throws -> T {
         var req = URLRequest(url: try endpoint(path, query: query))
+        if let timeout { req.timeoutInterval = timeout }
         req.httpMethod = body == nil ? "GET" : "POST"
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         let safeID = deviceID.filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
@@ -227,14 +228,14 @@ struct JellyfinClient {
         try await request("UserItems/Resume", query: userQuery() + [
             .init(name: "MediaTypes", value: "Video"),
             .init(name: "Limit", value: String(min(100, max(1, limit))))
-        ])
+        ], timeout: 8)
     }
 
     func nextUp(limit: Int = 12) async throws -> JellyfinPage {
         try await request("Shows/NextUp", query: userQuery() + [
             .init(name: "EnableResumable", value: "false"),
             .init(name: "Limit", value: String(min(50, max(1, limit))))
-        ])
+        ], timeout: 8)
     }
 
     func item(itemID: String) async throws -> JellyfinItem {

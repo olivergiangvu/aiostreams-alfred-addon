@@ -76,3 +76,7 @@ Season and episode shortcut containers are hidden as a unit so only the visible 
 ## Preview 3.4.1 — build hotfix
 
 Replace the chained generic merge expression with explicitly typed keys and ranked tuples, a loop, and a stable comparator. This addresses the Swift type-check timeout reported during Preview 3.4 presentation-test compilation. Merge semantics and UI are unchanged. Added empty-input, normalized-ID and stable-order regression cases. Full macOS build still requires validation.
+
+## Preview 3.4.2 — responsiveness hotfix
+
+Navigation uses Alfred's asynchronous script actions with a lightweight begin step and a latest-request UUID guard. This avoids holding the UI thread for API/artwork. The guard suppresses superseded responses and stale playback actions; it does not cancel old metadata requests already on the server. Focus changes bypass Keychain. Continue feeds are reduced to 12 each, with an 8-second request inactivity timeout and partial-feed fallback. Artwork has a shared two-second soft batch deadline, four connections per host, and uses existing cache entries immediately; missing images remain placeholders until a subsequent visit. Cache pruning only sorts when above 360 images. No UI features removed, no server changes. Full macOS build, async action ordering and measured latency still need local validation.

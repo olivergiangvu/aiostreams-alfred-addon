@@ -15,10 +15,16 @@ from poster_ui import view, inline, label, button, dataview, event, shortcut, re
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on Preview"
-VERSION = "0.1.0-preview.3.4.1"
+VERSION = "0.1.0-preview.3.4.2"
 
 def action(*args):
-    return {"type": "script", "src": "run", "args": ["ui", *args], "async": False}
+    if args[0] in ("init", "focus-content"):
+        return {"type": "script", "src": "run", "args": ["ui", *args], "async": False}
+    # Match Popped's short begin + asynchronous load pattern.
+    return [
+        {"type": "script", "src": "run", "args": ["begin"], "async": False},
+        {"type": "script", "src": "run", "args": ["load", "{var:requestID}", *args], "async": True},
+    ]
 
 def ui():
     def focus(target):
@@ -214,7 +220,7 @@ def ui():
                    shortcut("⌘↓", action("focus-content", "{var:activeView}")),
                    shortcut("⌘←", back_action())])
     return {"bundleid": BUNDLE, "variablesconfig": {"query": {"src": "args[0]", "default": ""},
-            "activeView": {"default": "list"}, "browseMode": {"default": "resume"},
+            "requestID": {"default": ""}, "activeView": {"default": "list"}, "browseMode": {"default": "resume"},
             "browseKey": {"default": ""}, "browseOffset": {"default": "0"}, "browsePageSize": {"default": "0"},
             "heroID": {"default": ""}, "heroKind": {"default": ""}, "heroResume": {"default": "0"},
             "heroSeasonID": {"default": ""}, "heroOffset": {"default": "0"}},

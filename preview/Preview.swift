@@ -3,6 +3,29 @@ import AppKit
 
 typealias UI = [String: Any]
 
+// One active browser request. The marker contains only a random UUID,
+// never credentials, query strings or media metadata.
+enum PreviewRequest {
+    static func marker() -> URL {
+        FileManager.default.temporaryDirectory
+            .appendingPathComponent("local.alfred.aiostreams-addon.preview", isDirectory: true)
+            .appendingPathComponent("request-id")
+    }
+    static func begin() throws -> String {
+        let file = marker()
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        let id = UUID().uuidString
+        try Data(id.utf8).write(to: file, options: .atomic)
+        return id
+    }
+    static func current(_ id: String) -> Bool {
+        guard UUID(uuidString: id) != nil else { return false }
+        return (try? String(contentsOf: marker(), encoding: .utf8)) == id
+    }
+}
+
 @main struct Preview {
     static func main() async {
         let args = Array(CommandLine.arguments.dropFirst())
@@ -25,6 +48,15 @@ typealias UI = [String: Any]
             case "disconnect":
                 try PreviewKeychain.clear()
                 print("Local session removed.")
+            case "begin":
+                let id = try PreviewRequest.begin()
+                emit(["variables": ["requestID": id],
+                      "update": ["relayout": false, "ids": ["status": ["text": "Loading…"]]]])
+            case "load":
+                guard args.count >= 3, PreviewRequest.current(args[1]) else { emit([:]); return }
+                let requestID = args[1]
+                let result = try await handle(Array(args.dropFirst(2)), requestID: requestID)
+                emit(PreviewRequest.current(requestID) ? result : [:])
             case "ui":
                 let result = try await handle(Array(args.dropFirst()))
                 emit(result)
@@ -37,7 +69,11 @@ typealias UI = [String: Any]
             if let safe = error as? AIOClientError { message = safe.description }
             else if error is PreviewKeychain.Failure { message = "Keychain access failed. Check the macOS prompt or run setup again." }
             else { message = "Request failed (network, decoding or local error)." }
-            if args.first == "ui" { emit(update(["status": ["text": message]])) }
+            if args.first == "begin" {
+                emit(["variables": ["requestID": ""], "update": ["ids": ["status": ["text": message]]]])
+            } else if args.first == "load" {
+                emit(args.count > 1 && PreviewRequest.current(args[1]) ? update(["status": ["text": message]]) : [:])
+            } else if args.first == "ui" { emit(update(["status": ["text": message]])) }
             else { print(message); exit(1) }
         }
     }
@@ -221,18 +257,31 @@ typealias UI = [String: Any]
     }
 
     static func continuePage(offset: Int, account: PreviewAccount, client: JellyfinClient) async throws -> UI {
-        async let resume = client.resume(limit: 24)
-        async let next = client.nextUp(limit: 24)
-        let (r, n) = try await (resume, next)
-        let merged = PreviewPresentation.mergedContinue(resume: r.Items, next: n.Items)
+        async let resume = try? client.resume(limit: 12)
+        async let next = try? client.nextUp(limit: 12)
+        let (r, n) = await (resume, next)
+        guard r != nil || n != nil else { throw AIOClientError.invalidResponse }
+        let resumeItems = r?.Items ?? []
+        let nextItems = n?.Items ?? []
+        let merged = PreviewPresentation.mergedContinue(resume: resumeItems, next: nextItems)
         let start = min(max(0, offset), max(0, (max(0, merged.count - 1) / 12) * 12))
         let page = Array(merged.dropFirst(start).prefix(12))
-        return await render(JellyfinPage(Items: page, TotalRecordCount: merged.count), title: "Continue Watching",
-                            account: account, client: client, grid: true, mode: "resume", offset: start, pageSize: 12,
-                            nextIDs: Set(n.Items.map(\.Id)).subtracting(Set(r.Items.map(\.Id))))
+        var result = await render(JellyfinPage(Items: page, TotalRecordCount: merged.count), title: "Continue Watching",
+                                  account: account, client: client, grid: true, mode: "resume", offset: start, pageSize: 12,
+                                  nextIDs: Set(nextItems.map(\.Id)).subtracting(Set(resumeItems.map(\.Id))))
+        if r == nil || n == nil,
+           var changes = result["update"] as? UI, var ids = changes["ids"] as? UI,
+           var status = ids["status"] as? UI, let caption = status["text"] as? String {
+            status["text"] = caption + (r == nil ? " · Resume unavailable" : " · Next Up unavailable")
+            ids["status"] = status
+            changes["ids"] = ids
+            result["update"] = changes
+        }
+        return result
     }
 
-    static func handle(_ args: [String]) async throws -> UI {
+    static func handle(_ args: [String], requestID: String? = nil) async throws -> UI {
+        if let requestID, !PreviewRequest.current(requestID) { return [:] }
         var command = args.first ?? ""
         var a = Array(args.dropFirst())
         if command == "dispatch" {
@@ -243,7 +292,7 @@ typealias UI = [String: Any]
         var offset = 0
         if command == "back" {
             guard a.count == 3, ["search", "catalog", "catalogs", "resume", "next"].contains(a[0]) else {
-                return try await handle(["search", ""])
+                return try await handle(["search", ""], requestID: requestID)
             }
             command = a[0]
             offset = max(0, min(100_000, Int(a[2]) ?? 0))
@@ -260,6 +309,11 @@ typealias UI = [String: Any]
         }
         if command == "init" {
             return update(["search": ["text": a.first ?? ""], "status": ["text": "Search or choose a library."]])
+        }
+        if command == "focus-content" {
+            let targets = ["grid": "posters", "hero": "heroRows", "season": "seasonGrid", "info": "infoRows"]
+            let target = targets[a.first ?? ""] ?? "results"
+            return ["update": ["relayout": false, "ids": [target: ["focus": true]]]]
         }
         guard let account = try PreviewKeychain.load() else {
             return update(["status": ["text": "Not connected. Run bash preview/setup.sh on your Mac first."]])
@@ -286,13 +340,10 @@ typealias UI = [String: Any]
             let item = try await client.item(itemID: a[0])
             return try await hero(item, account: account, client: client)
         case "navigate-back":
-            if a.count == 5, a[0] == "info" { return try await handle(["hero-seasons", a[1]]) }
-            if a.count == 5 { return try await handle(["back", a[2], a[3], a[4]]) }
+            if a.count == 5, a[0] == "info" { return try await handle(["hero-seasons", a[1]], requestID: requestID) }
+            if a.count == 5 { return try await handle(["back", a[2], a[3], a[4]], requestID: requestID) }
             return [:]
-        case "focus-content":
-            let targets = ["grid": "posters", "hero": "heroRows", "season": "seasonGrid", "info": "infoRows"]
-            let target = targets[a.first ?? ""] ?? "results"
-            return update([target: ["focus": true]])
+
         case "hero-info":
             guard let id = a.first else { return [:] }
             let item = try await client.item(itemID: id)
@@ -349,7 +400,7 @@ typealias UI = [String: Any]
             if a[2] == "Season" {
                 return try await heroEpisodes(seriesID: a[0], seasonID: a[1], offset: 0, account: account, client: client)
             }
-            if a[2] == "Episode" { return try await handle(["open", a[1], "Episode", a[3], ""]) }
+            if a[2] == "Episode" { return try await handle(["open", a[1], "Episode", a[3], ""], requestID: requestID) }
             return [:]
         case "open", "details", "sources":
             guard a.count >= 2, let id = try? AIOStreamsLink.normalizedID(a[0]) else { return [:] }
@@ -397,7 +448,10 @@ typealias UI = [String: Any]
             if command == "open" && kind == "Source" {
                 let version = a.count > 3 && !a[3].isEmpty ? a[3] : nil
                 let link = try AIOStreamsLink.play(id, sourceID: version, startMS: resume)
-                let opened = await MainActor.run { NSWorkspace.shared.open(link) }
+                let opened = await MainActor.run {
+                    if let requestID, !PreviewRequest.current(requestID) { return false }
+                    return NSWorkspace.shared.open(link)
+                }
                 return opened ? ["finish": [:] as UI] : update(["status": ["text": "Could not open AIOStreams Desktop."]])
             }
             guard ["Movie", "Episode", "Series"].contains(kind), command != "sources" else {
@@ -406,7 +460,10 @@ typealias UI = [String: Any]
             let url: URL
             if command == "details" || kind == "Series" { url = try AIOStreamsLink.item(id) }
             else { url = try AIOStreamsLink.play(id, startMS: max(0, Int64(a.count > 2 ? a[2] : "") ?? 0)) }
-            let opened = await MainActor.run { NSWorkspace.shared.open(url) }
+            let opened = await MainActor.run {
+                if let requestID, !PreviewRequest.current(requestID) { return false }
+                return NSWorkspace.shared.open(url)
+            }
             return opened ? ["finish": [:] as UI] : update(["status": ["text": "Could not open AIOStreams Desktop."]])
         default: return [:]
         }
