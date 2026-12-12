@@ -15,6 +15,7 @@ from poster_ui import view, inline, label, button, dataview, event, shortcut, re
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on Preview"
+VERSION = "0.1.0-preview.2.1"
 
 def action(*args):
     return {"type": "script", "src": "run", "args": ["ui", *args], "async": False}
@@ -68,7 +69,8 @@ def ui():
     pager = inline("horizontal", [
         button("previousPage", "‹ Previous", page("previous"), enabled=False),
         button("nextPage", "Next ›", page("next"), enabled=False),
-        label("status", "Connecting…", size=11, secondary=True)
+        label("status", "Connecting…", size=11, secondary=True),
+        label("buildVersion", VERSION, size=10, secondary=True)
     ], spacing=8)
     root = inline("vertical", [
         search, toolbar, label("heading", NAME, size=21, weight="semibold"),
@@ -86,7 +88,7 @@ def metadata():
     keyword = str(uuid5(NAMESPACE_DNS, BUNDLE + "/keyword")).upper()
     browser = str(uuid5(NAMESPACE_DNS, BUNDLE + "/browser")).upper()
     return {
-        "name": NAME, "bundleid": BUNDLE, "version": "0.1.0-preview.2", "category": "Entertainment",
+        "name": NAME, "bundleid": BUNDLE, "version": VERSION, "category": "Entertainment",
         "description": "Native Jellyfin-only AIOStreams integration preview.",
         "createdby": "Truong Giang Vu (UI foundation inspired by Popped / Emilio Ayala)",
         "objects": [
@@ -104,6 +106,17 @@ def main():
         raise SystemExit("Build on macOS with Xcode command line tools.")
     out = ROOT / ".build" / "aio-preview"
     out.mkdir(parents=True, exist_ok=True)
+    result = out / "AIOStreams-Addon-Preview.alfredworkflow"
+    pending = out / "AIOStreams-Addon-Preview.tmp"
+    # Never leave an installable stale package at the advertised output path.
+    result.unlink(missing_ok=True)
+    pending.unlink(missing_ok=True)
+    ui_json = json.dumps(ui(), ensure_ascii=False)
+    info_plist = plistlib.dumps(metadata(), sort_keys=False)
+    tests = out / "foundation-tests"
+    subprocess.run(["swiftc", str(ROOT / "foundation/JellyfinClient.swift"),
+                    str(ROOT / "Tests/FoundationTests.swift"), "-o", str(tests)], check=True)
+    subprocess.run([str(tests)], check=True)
     slices = []
     for arch in ("arm64", "x86_64"):
         target = out / arch
@@ -116,15 +129,19 @@ def main():
     binary = out / "aio-preview"
     subprocess.run(["/usr/bin/lipo", "-create", *slices, "-output", str(binary)], check=True)
     subprocess.run(["/usr/bin/codesign", "--force", "--identifier", BUNDLE, "--sign", "-", str(binary)], check=True)
-    result = out / "AIOStreams-Addon-Preview.alfredworkflow"
-    with ZipFile(result, "w", ZIP_DEFLATED) as z:
-        z.writestr("info.plist", plistlib.dumps(metadata(), sort_keys=False))
+    with ZipFile(pending, "w", ZIP_DEFLATED) as z:
+        z.writestr("info.plist", info_plist)
         z.write(binary, "aio-preview")
-        z.writestr(f"{PACKAGE}/ui.json", json.dumps(ui(), ensure_ascii=False))
+        z.writestr(f"{PACKAGE}/ui.json", ui_json)
         run = ZipInfo(f"{PACKAGE}/run")
         run.create_system = 3
         run.external_attr = 0o100755 << 16
         z.writestr(run, '#!/bin/zsh -f\nexec "$' + '{0:A:h}/../aio-preview" "$@"\n')
+    with ZipFile(pending) as z:
+        if z.testzip() is not None:
+            raise RuntimeError("Workflow archive verification failed")
+    pending.replace(result)
+    print(f"Build succeeded: {VERSION}")
     print(result)
 
 if __name__ == "__main__":

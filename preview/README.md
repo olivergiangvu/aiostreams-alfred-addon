@@ -34,3 +34,13 @@ Version-specific playback remains a separate live test.
 ## Preview 2
 
 Poster grid (12 items per page for search/catalog), previous/next page, watched badges, resume text, native source picker with Desktop fallback. Catalog directory and episode list remain list views. Posters are fetched on demand and stored as downsampled JPEGs in the per-server/profile macOS cache, with seven-day expiry and 300-file cap. First image load can be slower; requests are bounded to four concurrent fetches. CDN redirects are HTTPS-only and stripped of auth headers. Known rate-limit diagnostic rows are excluded conservatively; other provider errors may still appear. Use the same keyword and Keychain session; if macOS prompts after rebuilding, allow the new signed executable or rerun setup. This version has not yet been built or rendered on macOS.
+
+## Preview 2.1 — build fix
+
+The first Preview 2 build on macOS failed because Swift reserves the member name Type. Escaped it in JellyfinMediaStream and added a JSON decoding assertion for the field. The build now generates UI and metadata first, compiles and runs FoundationTests without optimization before building the universal runtime, removes the old installer at the output path, and publishes the ZIP only after successful packaging and archive verification. The installed workflow is not removed. The footer displays the version. Build and import using chained commands:
+
+```sh
+git pull --ff-only && python3 preview/build.py && open .build/aio-preview/AIOStreams-Addon-Preview.alfredworkflow
+```
+
+Full macOS build and poster/source UI still need validation.

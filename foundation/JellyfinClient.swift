@@ -36,7 +36,7 @@ struct JellyfinItem: Decodable {
 }
 struct JellyfinPage: Decodable { let Items: [JellyfinItem]; let TotalRecordCount: Int? }
 struct JellyfinMediaStream: Decodable {
-    let Type: String?
+    let `Type`: String?
     let Codec: String?
     let Width: Int?
     let Height: Int?

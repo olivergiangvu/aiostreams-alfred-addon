@@ -51,6 +51,7 @@ import Foundation
         {"Id":"\(source)","Name":"Example","MediaStreams":[{"Type":"Video","Height":1080,"Codec":"hevc"}]}
         """.utf8))
         assert(rich.Name == "Example")
+        assert(rich.MediaStreams?.first?.Type == "Video")
         assert(rich.MediaStreams?.first?.Height == 1080)
         var authenticated = client
         try authenticated.restoreSession(JellyfinLogin(User: JellyfinUser(Id: "test", Name: nil), AccessToken: "dummy"))

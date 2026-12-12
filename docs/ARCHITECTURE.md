@@ -65,3 +65,8 @@ Server API availability and source IDs may vary with installed release; validate
 
 - macOS universal build, import, Keychain setup, Alfred native search and Continue Watching with resume positions confirmed. A version-specific link reached the Desktop playback loading screen; actual video, selected source identity and playback write-back still unverified.
 - Preview 2 adds authenticated artwork, credential-stripped CDN redirects, a paged poster grid, watched indicators, source rows and native selector fallback. Catalog directory and episodes remain lists. This is not yet the full inherited poster/hero implementation. No live server/user data stored in source.
+
+## Preview 2 build failure and fix
+
+- Live macOS build at 529acdb failed at JellyfinMediaStream.Type (reserved Swift identifier). Screenshot showed the earlier text-list workflow, not a rendered Preview 2 grid.
+- Preview 2.1 escapes the identifier, adds an assertion for decoding Type, runs foundation tests during build, removes stale installer before compilation, verifies the ZIP before atomic publication and displays the version in the footer. No backend or credential changes beyond the model syntax fix. New build has not yet been validated on macOS.
