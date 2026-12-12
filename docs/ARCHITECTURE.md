@@ -103,3 +103,7 @@ Desktop Home uses mergeRows(resume, nextUp) with item and series identity dedupe
 ## Preview 3.4.2 responsiveness
 
 Network-bound navigation previously used async:false, including launch, and blocked on complete sequential artwork batches. Use short begin + async load with latest-request UUID validation; focus is local. Limit Continue feeds, tolerate a failed feed, use a shared artwork deadline and avoid repeated cache sorting. This is a bounded-latency hotfix, not full progressive artwork delivery. Runtime testing pending.
+
+## Preview 3.5 cinematic artwork
+
+Use ImageTags.Logo, BackdropImageTags[0] and parent image tags from existing detail DTO. Authenticated artwork request permits Primary, Logo and Backdrop only, preserves redirect stripping; cache keys separate image kinds, PNG preserves logo alpha, landscape limited to 960px. One bounded batch covers poster, logo, backdrop and seasons, rather than a separate fetch after each group. No artwork requests on keyboard navigation. Keep native selection with tightly sized frame and neutral focus ring. Header background is deliberately limited to hero (not browse or Info) for readability and memory. Layout/runtime acceptance pending.

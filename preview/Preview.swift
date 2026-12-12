@@ -151,14 +151,27 @@ enum PreviewRequest {
         let type = item.Type ?? ""
         let series = type == "Series"
         let playable = type == "Movie" || type == "Episode"
-        let images = await PreviewArtwork(client: client, account: account).paths(for: [item])
+        let seasonPage: JellyfinPage?
+        if series { seasonPage = try? await client.seasons(seriesID: id) } else { seasonPage = nil }
+        let seasonItems = (seasonPage?.Items ?? []).filter { $0.Type == "Season" }
+        let images = await PreviewArtwork(client: client, account: account).heroAssets(for: item, seasons: seasonItems)
         let image: UI = images[item.Id].map { ["image": ["type": "file", "src": $0], "hidden": false] } ?? ["hidden": true]
         var ids: UI = [
             "hero": ["hidden": false], "infoPanel": ["hidden": true], "resultsZone": ["hidden": true], "postersZone": ["hidden": true],
             "results": ["hidden": true], "posters": ["hidden": true],
             "details": ["hidden": true, "enabled": false], "desktop": ["hidden": true, "enabled": false], "sources": ["hidden": true, "enabled": false],
             "heading": ["text": series ? "Series details" : "Title details"],
-            "heroTitle": ["text": item.Name],
+            "heroTitle": ["text": item.Name, "hidden": images["hero-logo"] != nil],
+            "heroLogo": images["hero-logo"].map { ["hidden": false, "image": ["type": "file", "src": $0]] } ?? ["hidden": true],
+            "heroBackdrop": images["hero-backdrop"].map { ["hidden": false, "image": ["type": "file", "src": $0]] } ?? ["hidden": true],
+            "heroBackdropWash": ["hidden": images["hero-backdrop"] == nil],
+            "movieSummary": ["hidden": series],
+            "movieCreditsHeading": ["hidden": PreviewPresentation.cast(item).isEmpty],
+            "movieStudioHeading": ["hidden": (item.Studios ?? []).compactMap(\.Name).isEmpty],
+            "movieTagline": ["text": (item.Taglines ?? []).first ?? "", "hidden": (item.Taglines ?? []).first?.isEmpty != false],
+            "movieCredits": ["text": PreviewPresentation.cast(item).compactMap(\.Name).joined(separator: " · ")],
+            "movieStudio": ["text": (item.Studios ?? []).compactMap(\.Name).joined(separator: " · ")],
+            "movieRelease": ["text": [item.PremiereDate.map { String($0.prefix(10)) }, item.ProductionLocations?.joined(separator: ", ")].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")],
             "heroFacts": ["text": PreviewPresentation.heroFacts(item)],
             
             "heroGenres": ["text": (item.Genres ?? []).joined(separator: " · ")],
@@ -173,7 +186,7 @@ enum PreviewRequest {
             "heroSeasonBack": ["hidden": true], "heroEpisodeSources": ["hidden": true],
             "heroPrevious": ["hidden": true], "heroNext": ["hidden": true],
             "previousPage": ["enabled": false], "nextPage": ["enabled": false],
-            "status": ["text": "Details from Jellyfin · Back to browse"]
+            "status": ["text": "⌘← Back · ⌘L Search"]
         ]
         let ratings = PreviewPresentation.ratingBadges(item)
         let assetRoot = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
@@ -197,9 +210,7 @@ enum PreviewRequest {
                              "heroResume": String(PreviewPresentation.resumeMS(item)),
                              "heroSeasonID": "", "heroOffset": "0"]
         if series {
-            let page = try? await client.seasons(seriesID: id)
-            let seasonItems = (page?.Items ?? []).filter { $0.Type == "Season" }
-            let seasonArt = await PreviewArtwork(client: client, account: account).paths(for: seasonItems)
+            let seasonArt = images
             let seasons: [UI] = seasonItems.compactMap { season in
                 guard let sid = try? AIOStreamsLink.normalizedID(season.Id) else { return nil }
                 var row: UI = ["uid": sid, "itemID": sid, "kind": "Season",
@@ -245,7 +256,7 @@ enum PreviewRequest {
         let range = rows.isEmpty ? "No episodes" : "\(offset + 1)–\(offset + page.Items.count) / \(page.TotalRecordCount.map(String.init) ?? "?")"
         return ["variables": ["activeView": "hero", "heroSeasonID": seasonID, "heroOffset": String(offset)],
                 "update": ["relayout": true, "ids": [
-                    "seasonGrid": ["hidden": true], "seasonZone": ["hidden": true],
+                    "movieSummary": ["hidden": true], "seasonGrid": ["hidden": true], "seasonZone": ["hidden": true],
                     "heroRowsZone": ["hidden": false], "heroPages": ["hidden": offset == 0 && !more],
                     "heroSection": ["hidden": false, "text": "Episodes · \(watched)/\(items.count) watched (page)"],
                     "heroRows": ["hidden": false, "focus": !rows.isEmpty, "data": ["type": "basic", "src": rows]],
@@ -373,7 +384,7 @@ enum PreviewRequest {
                 var chunks: [String] = []
                 var line = ""
                 for word in words {
-                    if !line.isEmpty && line.count + word.count + 1 > 180 { chunks.append(line); line = "" }
+                    if !line.isEmpty && line.count + word.count + 1 > 280 { chunks.append(line); line = "" }
                     line += (line.isEmpty ? "" : " ") + word
                 }
                 if !line.isEmpty { chunks.append(line) }

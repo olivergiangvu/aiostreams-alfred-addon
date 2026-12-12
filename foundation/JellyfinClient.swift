@@ -32,6 +32,10 @@ struct JellyfinItem: Decodable, Sendable {
     let RunTimeTicks: Int64?
     let ImageTags: [String: String]?
     let BackdropImageTags: [String]?
+    let ParentBackdropItemId: String?
+    let ParentBackdropImageTags: [String]?
+    let ParentLogoItemId: String?
+    let ParentLogoImageTag: String?
     let SeriesPrimaryImageTag: String?
     let CollectionType: String?
     let ChildCount: Int?
@@ -160,8 +164,12 @@ struct JellyfinClient {
     // Artwork redirects can point to external CDNs. Never carry a session token
     // or client authorization on redirected requests.
     func primaryImageRequest(itemID: String, tag: String?) throws -> URLRequest {
+        return try artworkRequest(itemID: itemID, kind: "Primary", tag: tag, maxWidth: 342)
+    }
+
+    func artworkRequest(itemID: String, kind: String, tag: String?, maxWidth: Int) throws -> URLRequest {
         guard let login else { throw AIOClientError.unauthenticated }
-        var req = URLRequest(url: try primaryImageURL(itemID: itemID, maxWidth: 342, tag: tag))
+        var req = URLRequest(url: try artworkURL(itemID: itemID, kind: kind, maxWidth: maxWidth, tag: tag))
         req.timeoutInterval = 5
         req.setValue(login.AccessToken, forHTTPHeaderField: "X-Emby-Token")
         req.setValue("image/*", forHTTPHeaderField: "Accept")
@@ -263,10 +271,16 @@ struct JellyfinClient {
     // Authenticated artwork fetching is a separate UI-layer task.
     // Never append credentials to image URLs.
     func primaryImageURL(itemID: String, maxWidth: Int = 400, tag: String? = nil) throws -> URL {
+        return try artworkURL(itemID: itemID, kind: "Primary", maxWidth: maxWidth, tag: tag)
+    }
+
+    func artworkURL(itemID: String, kind: String, maxWidth: Int, tag: String?) throws -> URL {
         let id = try AIOStreamsLink.normalizedID(itemID)
+        guard ["Primary", "Logo", "Backdrop"].contains(kind) else { throw AIOClientError.invalidID }
         var query: [URLQueryItem] = [.init(name: "maxWidth", value: String(min(1200, max(1, maxWidth))))]
         if let tag, !tag.isEmpty { query.append(.init(name: "tag", value: tag)) }
-        return try endpoint("Items/\(id)/Images/Primary", query: query)
+        let suffix = kind == "Backdrop" ? "Backdrop/0" : kind
+        return try endpoint("Items/\(id)/Images/\(suffix)", query: query)
     }
 
     func search(_ term: String, start: Int = 0, limit: Int = 30) async throws -> JellyfinPage {

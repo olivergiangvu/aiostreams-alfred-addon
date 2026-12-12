@@ -53,6 +53,39 @@ struct PreviewArtwork {
         return result
     }
 
+    private enum HeroJob: Sendable {
+        case poster(JellyfinItem)
+        case logo(String, String)
+        case backdrop(String, String)
+    }
+
+    // All visible hero art, including season posters, shares the existing
+    // two-second deadline and four-connection session. No request on keypress.
+    func heroAssets(for item: JellyfinItem, seasons: [JellyfinItem]) async -> [String: String] {
+        defer { session.finishTasksAndInvalidate() }
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                  attributes: [.posixPermissions: 0o700])
+        var jobs: [HeroJob] = [.poster(item)]
+        if let tag = item.ImageTags?["Logo"], !tag.isEmpty { jobs.append(.logo(item.Id, tag)) }
+        else if let id = item.ParentLogoItemId, let tag = item.ParentLogoImageTag, !tag.isEmpty {
+            jobs.append(.logo(id, tag))
+        }
+        if let tag = item.BackdropImageTags?.first, !tag.isEmpty { jobs.append(.backdrop(item.Id, tag)) }
+        else if let id = item.ParentBackdropItemId, let tag = item.ParentBackdropImageTags?.first, !tag.isEmpty {
+            jobs.append(.backdrop(id, tag))
+        }
+        jobs += seasons.map { HeroJob.poster($0) }
+        let result = await bounded(jobs) { job in
+            switch job {
+            case .poster(let media): return (media.Id, await path(for: media, preferSeriesPoster: true))
+            case .logo(let id, let tag): return ("hero-logo", await fetch(id: id, tag: tag, watched: false, kind: "Logo"))
+            case .backdrop(let id, let tag): return ("hero-backdrop", await fetch(id: id, tag: tag, watched: false, kind: "Backdrop"))
+            }
+        }
+        prune()
+        return result
+    }
+
     // A single deadline for the visible batch, rather than 3–4 serial
     // timeout waves. URLSession limits network concurrency to four.
     private func bounded<T: Sendable>(_ jobs: [T],
@@ -104,15 +137,19 @@ struct PreviewArtwork {
         return result
     }
 
-    private func fetch(id: String, tag: String?, watched: Bool) async -> String? {
-        let file = directory.appendingPathComponent(Self.digest(id + "|" + (tag ?? "") + (watched ? "|watched-v1" : "")) + ".jpg")
+    private func fetch(id: String, tag: String?, watched: Bool, kind: String = "Primary") async -> String? {
+        // Keep old primary keys so the existing cache survives upgrade.
+        let identity = id + "|" + (tag ?? "") + (watched ? "|watched-v1" : "")
+        let key = kind == "Primary" ? identity : identity + "|" + kind + "|v1"
+        let file = directory.appendingPathComponent(Self.digest(key) + (kind == "Logo" ? ".png" : ".jpg"))
         let fm = FileManager.default
         // The tag and watched state are already part of the key. Do not
         // re-download unchanged artwork just because seven days elapsed.
         if fm.fileExists(atPath: file.path) { return file.path }
         guard !Task.isCancelled else { return nil }
         do {
-            let request = try client.primaryImageRequest(itemID: id, tag: tag)
+            let maxWidth = kind == "Backdrop" ? 960 : (kind == "Logo" ? 480 : 342)
+            let request = try client.artworkRequest(itemID: id, kind: kind, tag: tag, maxWidth: maxWidth)
             let (data, response) = try await session.data(for: request)
             guard !Task.isCancelled, let http = response as? HTTPURLResponse, http.statusCode == 200,
                   data.count <= 12 * 1024 * 1024,
@@ -121,12 +158,17 @@ struct PreviewArtwork {
                   let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                     kCGImageSourceCreateThumbnailFromImageAlways: true,
                     kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceThumbnailMaxPixelSize: 500
+                    kCGImageSourceThumbnailMaxPixelSize: kind == "Backdrop" ? 960 : 500
                   ] as CFDictionary) else { return nil }
             let display = watched ? Self.watchedImage(thumbnail) : thumbnail
             let output = NSMutableData()
-            guard let dest = CGImageDestinationCreateWithData(output as CFMutableData, "public.jpeg" as CFString, 1, nil) else { return nil }
-            CGImageDestinationAddImage(dest, display, [kCGImageDestinationLossyCompressionQuality: 0.82] as CFDictionary)
+            let format = (kind == "Logo" ? "public.png" : "public.jpeg") as CFString
+            guard let dest = CGImageDestinationCreateWithData(output as CFMutableData, format, 1, nil) else { return nil }
+            if kind == "Logo" {
+                CGImageDestinationAddImage(dest, display, nil)
+            } else {
+                CGImageDestinationAddImage(dest, display, [kCGImageDestinationLossyCompressionQuality: 0.82] as CFDictionary)
+            }
             guard CGImageDestinationFinalize(dest) else { return nil }
             try (output as Data).write(to: file, options: .atomic)
             return file.path
@@ -160,7 +202,7 @@ struct PreviewArtwork {
     private func prune() {
         let fm = FileManager.default
         guard let files = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]) else { return }
-        let images = files.filter { $0.pathExtension == "jpg" }
+        let images = files.filter { ["jpg", "png"].contains($0.pathExtension) }
         guard images.count > 360 else { return }
         let dated = images.map { url in
             (url, (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast)
