@@ -177,7 +177,7 @@ enum PreviewRequest {
             "heroGenres": ["text": (item.Genres ?? []).joined(separator: " · ")],
             "heroMore": ["hidden": false],
             "heroOverview": ["text": item.Overview.flatMap { $0.isEmpty ? nil : $0 } ?? "No synopsis available."],
-            "heroImage": image, "heroPlay": ["hidden": !playable], "heroSources": ["hidden": !playable],
+            "heroImage": image, "heroPlay": ["hidden": !playable, "focus": playable], "heroSources": ["hidden": !playable],
             "heroRows": ["hidden": true, "data": ["type": "basic", "src": []]],
             "seasonGrid": ["hidden": true, "data": ["type": "basic", "src": []]],
             "seasonZone": ["hidden": true], "heroRowsZone": ["hidden": true],
@@ -206,7 +206,7 @@ enum PreviewRequest {
         }
         ids["ratingOverflow"] = ["hidden": ratings.count <= 5, "text": "+\(max(0, ratings.count - 5))"]
         ids["heroScores"] = ["hidden": ratings.isEmpty]
-        var variables: UI = ["activeView": "hero", "heroID": id, "heroKind": type,
+        var variables: UI = ["activeView": series ? "hero" : "movie", "heroID": id, "heroKind": type,
                              "heroResume": String(PreviewPresentation.resumeMS(item)),
                              "heroSeasonID": "", "heroOffset": "0"]
         if series {
@@ -322,7 +322,7 @@ enum PreviewRequest {
             return update(["search": ["text": a.first ?? ""], "status": ["text": "Search or choose a library."]])
         }
         if command == "focus-content" {
-            let targets = ["grid": "posters", "hero": "heroRows", "season": "seasonGrid", "info": "infoRows"]
+            let targets = ["grid": "posters", "hero": "heroRows", "season": "seasonGrid", "info": "infoRows", "movie": "heroPlay"]
             let target = targets[a.first ?? ""] ?? "results"
             return ["update": ["relayout": false, "ids": [target: ["focus": true]]]]
         }

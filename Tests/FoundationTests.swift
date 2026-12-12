@@ -58,6 +58,24 @@ import Foundation
         let imageRequest = try authenticated.primaryImageRequest(itemID: id, tag: nil)
         assert(imageRequest.value(forHTTPHeaderField: "X-Emby-Token") == "dummy")
         assert(!imageRequest.url!.absoluteString.contains("dummy"))
+        let logo = try authenticated.artworkRequest(itemID: id, kind: "Logo", tag: "logo-tag", maxWidth: 480)
+        assert(logo.url?.path == "/jellyfin/mount/Items/\(id)/Images/Logo")
+        assert(logo.value(forHTTPHeaderField: "X-Emby-Token") == "dummy")
+        assert(logo.url?.absoluteString.contains("dummy") == false)
+        let backdrop = try client.artworkURL(itemID: id, kind: "Backdrop", maxWidth: 960, tag: "backdrop-tag")
+        assert(backdrop.path == "/jellyfin/mount/Items/\(id)/Images/Backdrop/0")
+        assert(backdrop.absoluteString.contains("maxWidth=960"))
+        do {
+            _ = try client.artworkURL(itemID: id, kind: "Other", maxWidth: 480, tag: nil)
+            fatalError("Unexpected artwork kind accepted")
+        } catch AIOClientError.invalidID {}
+        let artworkItem = try JSONDecoder().decode(JellyfinItem.self, from: Data("""
+        {"Id":"\(id)","Name":"Title","ImageTags":{"Logo":"logo"},"BackdropImageTags":["backdrop"],"ParentLogoItemId":"\(source)","ParentLogoImageTag":"parent-logo","ParentBackdropItemId":"\(source)","ParentBackdropImageTags":["parent-backdrop"]}
+        """.utf8))
+        assert(artworkItem.ImageTags?["Logo"] == "logo")
+        assert(artworkItem.BackdropImageTags?.first == "backdrop")
+        assert(artworkItem.ParentLogoItemId == source)
+        assert(artworkItem.ParentBackdropImageTags?.first == "parent-backdrop")
         print("Foundation tests passed")
     }
 }
