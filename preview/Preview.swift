@@ -52,9 +52,19 @@ typealias UI = [String: Any]
         ["update": ["ids": ids, "relayout": true]]
     }
 
-    static func render(_ page: JellyfinPage, title: String) -> UI {
+    static func diagnostic(_ item: JellyfinItem) -> Bool {
+        item.ProductionYear == nil && item.Name.localizedCaseInsensitiveContains("rate limit")
+            && (item.Name.contains("⏱") || item.Name.localizedCaseInsensitiveContains("yastream"))
+    }
+
+    static func render(_ page: JellyfinPage, title: String, account: PreviewAccount,
+                       client: JellyfinClient, grid: Bool = false, mode: String = "", key: String = "",
+                       offset: Int = 0, pageSize: Int = 0) async -> UI {
+        let diagnostics = page.Items.filter(diagnostic).count
+        let media = page.Items.filter { !diagnostic($0) }
+        let artwork = grid ? await PreviewArtwork(client: client, account: account).paths(for: media) : [:]
         var seen = Set<String>()
-        let rows: [[String: String]] = page.Items.compactMap { item in
+        let rows: [UI] = media.compactMap { item in
             guard let id = try? AIOStreamsLink.normalizedID(item.Id), seen.insert(id).inserted else { return nil }
             let type = item.Type ?? "Unknown"
             let folder = item.IsFolder == true || ["CollectionFolder", "Folder", "UserView", "BoxSet"].contains(type)
@@ -68,17 +78,52 @@ typealias UI = [String: Any]
             let resume = item.UserData?.Played == true ? 0 : (item.UserData?.resumeMilliseconds ?? 0)
             var detail = [item.CollectionType ?? type, item.ProductionYear.map(String.init) ?? "", state]
             if resume > 0 { detail.append("Resume \(resume / 60_000)m \(resume / 1000 % 60)s") }
-            return ["uid": id, "kind": kind, "resume": String(resume),
-                    "rowTitle.text": heading, "rowSubtitle.text": detail.filter { !$0.isEmpty }.joined(separator: " · ")]
+            let subtitle = detail.filter { !$0.isEmpty }.joined(separator: " · ")
+            var row: UI = ["uid": id, "itemID": id, "kind": kind, "resume": String(resume), "version": "",
+                           "rowTitle.text": heading, "rowSubtitle.text": subtitle,
+                           "posterTitle.text": type == "Episode" ? (item.SeriesName ?? name) : name,
+                           "posterSubtitle.text": type == "Episode" ? ep : (item.ProductionYear.map(String.init) ?? type),
+                           "posterBadge.hidden": item.UserData?.Played != true,
+                           "posterProgress.text": resume > 0 ? "▶ \(resume / 60_000)m" : "",
+                           "posterImage.hidden": artwork[item.Id] == nil]
+            if let path = artwork[item.Id] { row["posterImage.image"] = ["type": "file", "src": path] }
+            else { row["posterImage.image"] = NSNull() }
+            return row
         }
         let total = page.TotalRecordCount.map { " / \($0)" } ?? ""
-        return update(["heading": ["text": title], "status": ["text": "\(rows.count)\(total) items · Return to open · Details to view in Desktop"],
-                       "results": ["data": ["type": "basic", "src": rows], "placeholder": "No items", "focus": !rows.isEmpty]])
+        let notice = diagnostics > 0 ? " · \(diagnostics) provider notice(s) hidden" : ""
+        let more = pageSize > 0 && page.Items.count >= pageSize &&
+            (page.TotalRecordCount.map { offset + page.Items.count < $0 } ?? true)
+        let data: UI = ["data": ["type": "basic", "src": rows], "placeholder": "No items"]
+        return ["variables": ["activeView": grid ? "grid" : "list", "browseMode": mode, "browseKey": key,
+                              "browseOffset": String(offset), "browsePageSize": String(pageSize)],
+                "update": ["relayout": true, "ids": [
+                    "heading": ["text": title], "status": ["text": "\(rows.count)\(total) items\(notice) · Return to open"],
+                    "results": grid ? ["hidden": true] : data.merging(["hidden": false, "focus": !rows.isEmpty]) { _, n in n },
+                    "posters": grid ? data.merging(["hidden": false, "focus": !rows.isEmpty]) { _, n in n } : ["hidden": true],
+                    "previousPage": ["enabled": offset > 0], "nextPage": ["enabled": more]
+                ]]]
+
     }
 
     static func handle(_ args: [String]) async throws -> UI {
-        let command = args.first ?? ""
-        let a = Array(args.dropFirst())
+        var command = args.first ?? ""
+        var a = Array(args.dropFirst())
+        if command == "dispatch" {
+            guard a.count == 10 else { return [:] }
+            command = a[0]
+            a = a[1] == "grid" ? Array(a[6...9]) : Array(a[2...5])
+        }
+        var offset = 0
+        if command == "page" {
+            guard a.count == 4, let old = Int(a[2]), let size = Int(a[3]), size > 0, old >= 0, old < 100_000 else { return [:] }
+            let direction = a[0]
+            let modeAndKey = a[1].split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
+            guard modeAndKey.count == 2, ["search", "catalog"].contains(String(modeAndKey[0])) else { return [:] }
+            command = String(modeAndKey[0])
+            a = [String(modeAndKey[1])]
+            offset = max(0, old + (direction == "next" ? size : -size))
+        }
         if command == "init" {
             return update(["search": ["text": a.first ?? ""], "status": ["text": "Search or choose a library."]])
         }
@@ -89,25 +134,57 @@ typealias UI = [String: Any]
         switch command {
         case "search":
             let term = (a.first ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if term.isEmpty { return render(try await client.resume(), title: "Continue Watching") }
-            return render(try await client.search(term, limit: 60), title: "Search results")
-        case "resume": return render(try await client.resume(limit: 50), title: "Continue Watching")
-        case "next": return render(try await client.nextUp(limit: 50), title: "Next Up")
+            if term.isEmpty { return await render(try await client.resume(), title: "Continue Watching", account: account, client: client, grid: true) }
+            return await render(try await client.search(term, start: offset, limit: 12), title: "Search results", account: account, client: client, grid: true, mode: "search", key: term, offset: offset, pageSize: 12)
+        case "resume": return await render(try await client.resume(limit: 12), title: "Continue Watching", account: account, client: client, grid: true)
+        case "next": return await render(try await client.nextUp(limit: 12), title: "Next Up", account: account, client: client, grid: true)
+        case "catalog":
+            guard let id = a.first else { return [:] }
+            return await render(try await client.catalog(viewID: id, start: offset, limit: 12), title: "Catalog", account: account, client: client, grid: true, mode: "catalog", key: id, offset: offset, pageSize: 12)
         case "catalogs":
             let all = try await client.views()
             let term = (a.first ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let items = all.Items.filter { term.isEmpty || $0.Name.localizedStandardContains(term) }
-            return render(JellyfinPage(Items: items, TotalRecordCount: items.count), title: "Catalogs")
-        case "open", "details":
+            return await render(JellyfinPage(Items: items, TotalRecordCount: items.count), title: "Catalogs", account: account, client: client)
+        case "open", "details", "sources":
             guard a.count >= 2, let id = try? AIOStreamsLink.normalizedID(a[0]) else { return [:] }
             let kind = a[1]
             if command == "open" && kind == "Folder" {
-                return render(try await client.catalog(viewID: id, limit: 60), title: "Catalog")
+                return await render(try await client.catalog(viewID: id, limit: 12), title: "Catalog", account: account, client: client, grid: true, mode: "catalog", key: id, pageSize: 12)
             }
             if command == "open" && kind == "Series" {
-                return render(try await client.episodes(seriesID: id), title: "Episodes")
+                return await render(try await client.episodes(seriesID: id), title: "Episodes", account: account, client: client)
             }
-            guard ["Movie", "Episode", "Series"].contains(kind) else {
+            let resume = max(0, Int64(a.count > 2 ? a[2] : "") ?? 0)
+            if command == "sources" && ["Movie", "Episode"].contains(kind) {
+                let info = try await client.playbackInfo(itemID: id)
+                var rows: [UI] = [["uid": id, "itemID": id, "kind": "Source", "resume": String(resume), "version": "",
+                                  "rowTitle.text": "Choose in AIOStreams Desktop", "rowSubtitle.text": "Native selector · fallback"]]
+                for (index, source) in info.availableSources.enumerated() {
+                    guard let version = source.explicitVersionID(itemID: id) else { continue }
+                    let raw = source.Name ?? ""
+                    let name = raw.isEmpty || raw.contains("://") || raw.contains("token=") ? "Version \(index + 1)" : raw.replacingOccurrences(of: "\n", with: " · ")
+                    let video = source.MediaStreams?.first { $0.Type == "Video" }
+                    let height = video?.Height.map { "\($0)p" }
+                    let facts = [height, video?.Codec, source.Container,
+                                 source.SupportsDirectPlay == true ? "Direct Play" : nil].compactMap { $0 }
+                    rows.append(["uid": version, "itemID": id, "kind": "Source", "resume": String(resume), "version": version,
+                                 "rowTitle.text": name, "rowSubtitle.text": facts.joined(separator: " · ")])
+                }
+                return ["variables": ["activeView": "list", "browseMode": "", "browseKey": "", "browseOffset": "0", "browsePageSize": "0"],
+                        "update": ["relayout": true, "ids": [
+                            "heading": ["text": "Select source"], "status": ["text": "\(rows.count - 1) explicit versions · Return to play · IDs may expire"],
+                            "posters": ["hidden": true], "results": ["hidden": false, "focus": true, "data": ["type": "basic", "src": rows]],
+                            "previousPage": ["enabled": false], "nextPage": ["enabled": false]
+                        ]]]
+            }
+            if command == "open" && kind == "Source" {
+                let version = a.count > 3 && !a[3].isEmpty ? a[3] : nil
+                let link = try AIOStreamsLink.play(id, sourceID: version, startMS: resume)
+                let opened = await MainActor.run { NSWorkspace.shared.open(link) }
+                return opened ? ["finish": [:] as UI] : update(["status": ["text": "Could not open AIOStreams Desktop."]])
+            }
+            guard ["Movie", "Episode", "Series"].contains(kind), command != "sources" else {
                 return update(["status": ["text": "This item is not a supported movie or episode."]])
             }
             let url: URL

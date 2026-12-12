@@ -47,6 +47,16 @@ import Foundation
         assert(image.absoluteString.contains("maxWidth=400"))
         assert(image.absoluteString.contains("tag=tag123"))
         assert(!image.absoluteString.contains("api_key"))
+        let rich = try JSONDecoder().decode(JellyfinMediaSource.self, from: Data("""
+        {"Id":"\(source)","Name":"Example","MediaStreams":[{"Type":"Video","Height":1080,"Codec":"hevc"}]}
+        """.utf8))
+        assert(rich.Name == "Example")
+        assert(rich.MediaStreams?.first?.Height == 1080)
+        var authenticated = client
+        try authenticated.restoreSession(JellyfinLogin(User: JellyfinUser(Id: "test", Name: nil), AccessToken: "dummy"))
+        let imageRequest = try authenticated.primaryImageRequest(itemID: id, tag: nil)
+        assert(imageRequest.value(forHTTPHeaderField: "X-Emby-Token") == "dummy")
+        assert(!imageRequest.url!.absoluteString.contains("dummy"))
         print("Foundation tests passed")
     }
 }

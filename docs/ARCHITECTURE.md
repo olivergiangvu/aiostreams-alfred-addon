@@ -60,3 +60,8 @@ Server API availability and source IDs may vary with installed release; validate
 - PASS: UserViews returned 211 views; Resume returned 11 items; NextUp returned 12 items at requested limit; episode CLI returned 12 watched episodes.
 - UI must filter catalogs by label/type without merging IDs, lazy-load selected catalog, and avoid watched marks for folders. Use series names for episode rows. Source IDs are ephemeral until tested across client sessions.
 - Added isolated native Alfred preview, with Keychain-backed session and Jellyfin-only runtime, native list navigation and item/play links. It does not replace the legacy build yet. macOS build and native toolkit behavior are unverified. No personal server details or source URLs in source.
+
+## Preview 1 live verification
+
+- macOS universal build, import, Keychain setup, Alfred native search and Continue Watching with resume positions confirmed. A version-specific link reached the Desktop playback loading screen; actual video, selected source identity and playback write-back still unverified.
+- Preview 2 adds authenticated artwork, credential-stripped CDN redirects, a paged poster grid, watched indicators, source rows and native selector fallback. Catalog directory and episodes remain lists. This is not yet the full inherited poster/hero implementation. No live server/user data stored in source.

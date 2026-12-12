@@ -20,7 +20,14 @@ def action(*args):
     return {"type": "script", "src": "run", "args": ["ui", *args], "async": False}
 
 def ui():
-    selected = ("{value:results.selected.uid}", "{value:results.selected.kind}", "{value:results.selected.resume}")
+    def selection(target):
+        return tuple("{value:" + target + ".selected." + field + "}" for field in ("itemID", "kind", "resume", "version"))
+    selected = selection("results")
+    poster_selected = selection("posters")
+    def dispatch(command):
+        return action("dispatch", command, "{var:activeView}", *selected, *poster_selected)
+    def page(direction):
+        return action("page", direction, "{var:browseMode}|{var:browseKey}", "{var:browseOffset}", "{var:browsePageSize}")
     search = {
         "type": "textfield", "id": "search", "focus": True,
         "placeholder": "Search titles, or enter a catalog filter",
@@ -32,7 +39,8 @@ def ui():
         button("resume", "Continue Watching", action("resume")),
         button("next", "Next Up", action("next")),
         button("catalogs", "Catalogs", action("catalogs", "{value:search.text}")),
-        button("details", "Open Details", action("details", *selected))
+        button("details", "Details", dispatch("details")),
+        button("sources", "Sources", dispatch("sources"))
     ], spacing=8)
     row = view("border", [
         region(label("rowTitle", size=14, weight="semibold"), "top", {"height": 24}),
@@ -40,9 +48,31 @@ def ui():
     ], id="resultRow", padding=8, cornerradius=7)
     results = dataview("results", row, 58, events=[event("actioned", action("open", *selected))],
                        constraints={"size": {"height": 405}}, accessibility={"label": "Media results"})
+    poster = view("border", [
+        region(view("stack", [
+            {"type": "imageview", "id": "posterImage", "resize": "fit", "cornerradius": 7},
+            label("posterBadge", "✓", size=15, weight="semibold", colour="#B9A6FF",
+                  constraints={"position": "topright", "size": {"width": 26, "height": 25}},
+                  background="#2A2148", cornerradius=6, textalign="centre", hidden=True),
+            label("posterProgress", "", size=11, colour="#FFFFFF",
+                  constraints={"position": "bottomleft", "size": {"width": 55, "height": 19}},
+                  background="#00000090", cornerradius=5, textalign="centre")
+        ], background="#342E43", cornerradius=7, cliptobounds=True), "top", {"height": 158}),
+        region(inline("vertical", [label("posterTitle", size=12, weight="semibold"),
+                                    label("posterSubtitle", size=11, secondary=True)], spacing=2), "centre")
+    ], id="posterRow", padding=5, cornerradius=8)
+    posters = dataview("posters", poster, 205, cols=6, spacing=5, hidden=True,
+                       events=[event("actioned", action("open", *poster_selected))],
+                       constraints={"size": {"height": 415}}, accessibility={"label": "Media poster grid"})
+    content = view("stack", [results, posters], constraints={"size": {"height": 415}})
+    pager = inline("horizontal", [
+        button("previousPage", "‹ Previous", page("previous"), enabled=False),
+        button("nextPage", "Next ›", page("next"), enabled=False),
+        label("status", "Connecting…", size=11, secondary=True)
+    ], spacing=8)
     root = inline("vertical", [
         search, toolbar, label("heading", NAME, size=21, weight="semibold"),
-        results, label("status", "Connecting…", size=11, secondary=True)
+        content, pager
     ], spacing=10, padding=18, id="root",
         events=[event("preload", action("init", "{var:query}")),
                 event("launched", action("search", "{var:query}"))],
@@ -56,7 +86,7 @@ def metadata():
     keyword = str(uuid5(NAMESPACE_DNS, BUNDLE + "/keyword")).upper()
     browser = str(uuid5(NAMESPACE_DNS, BUNDLE + "/browser")).upper()
     return {
-        "name": NAME, "bundleid": BUNDLE, "version": "0.1.0-preview.1", "category": "Entertainment",
+        "name": NAME, "bundleid": BUNDLE, "version": "0.1.0-preview.2", "category": "Entertainment",
         "description": "Native Jellyfin-only AIOStreams integration preview.",
         "createdby": "Truong Giang Vu (UI foundation inspired by Popped / Emilio Ayala)",
         "objects": [
@@ -80,6 +110,7 @@ def main():
         subprocess.run(["swiftc", "-O", "-target", f"{arch}-apple-macos13.0",
                         str(ROOT / "foundation/JellyfinClient.swift"),
                         str(ROOT / "preview/Credentials.swift"), str(ROOT / "preview/Preview.swift"),
+                        str(ROOT / "preview/Artwork.swift"),
                         "-o", str(target)], check=True)
         slices.append(str(target))
     binary = out / "aio-preview"

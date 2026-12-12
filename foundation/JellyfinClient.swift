@@ -35,8 +35,19 @@ struct JellyfinItem: Decodable {
     let IsFolder: Bool?
 }
 struct JellyfinPage: Decodable { let Items: [JellyfinItem]; let TotalRecordCount: Int? }
+struct JellyfinMediaStream: Decodable {
+    let Type: String?
+    let Codec: String?
+    let Width: Int?
+    let Height: Int?
+    let Channels: Int?
+    let Language: String?
+}
 struct JellyfinMediaSource: Decodable {
     let Id: String?
+    let Name: String?
+    let MediaStreams: [JellyfinMediaStream]?
+    let Bitrate: Int?
     let Container: String?
     let SupportsDirectPlay: Bool?
     let SupportsDirectStream: Bool?
@@ -96,6 +107,17 @@ struct JellyfinClient {
         if !query.isEmpty { c.queryItems = query; c.percentEncodedQuery = c.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B") }
         guard let result = c.url else { throw AIOClientError.invalidServer }
         return result
+    }
+
+    // Artwork redirects can point to external CDNs. Never carry a session token
+    // or client authorization on redirected requests.
+    func primaryImageRequest(itemID: String, tag: String?) throws -> URLRequest {
+        guard let login else { throw AIOClientError.unauthenticated }
+        var req = URLRequest(url: try primaryImageURL(itemID: itemID, maxWidth: 342, tag: tag))
+        req.timeoutInterval = 5
+        req.setValue(login.AccessToken, forHTTPHeaderField: "X-Emby-Token")
+        req.setValue("image/*", forHTTPHeaderField: "Accept")
+        return req
     }
 
     private func request<T: Decodable>(_ path: String, query: [URLQueryItem] = [], body: Data? = nil, authenticated: Bool = true) async throws -> T {
