@@ -3,8 +3,8 @@ import Foundation
 import FoundationNetworking
 #endif
 
-struct JellyfinUser: Decodable { let Id: String; let Name: String? }
-struct JellyfinLogin: Decodable { let User: JellyfinUser; let AccessToken: String }
+struct JellyfinUser: Codable { let Id: String; let Name: String? }
+struct JellyfinLogin: Codable { let User: JellyfinUser; let AccessToken: String }
 struct JellyfinUserData: Decodable {
     let Played: Bool?
     let PlaybackPositionTicks: Int64?
@@ -32,6 +32,7 @@ struct JellyfinItem: Decodable {
     let CommunityRating: Double?
     let PremiereDate: String?
     let SeriesName: String?
+    let IsFolder: Bool?
 }
 struct JellyfinPage: Decodable { let Items: [JellyfinItem]; let TotalRecordCount: Int? }
 struct JellyfinMediaSource: Decodable {
@@ -118,6 +119,13 @@ struct JellyfinClient {
         login = nil
         let body = try JSONEncoder().encode(["Username": username, "Pw": password])
         login = try await request("Users/AuthenticateByName", body: body, authenticated: false)
+    }
+
+    mutating func restoreSession(_ value: JellyfinLogin) throws {
+        guard !value.User.Id.isEmpty, !value.AccessToken.isEmpty else {
+            throw AIOClientError.unauthenticated
+        }
+        login = value
     }
 
     private var browseFields: String { "ProviderIds,Overview,ChildCount" }

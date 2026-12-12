@@ -53,3 +53,10 @@ Server API availability and source IDs may vary with installed release; validate
 - PASS: play/ID opened the native Desktop version picker for the intended S01E12. Actual stream playback, source-specific handoff and write-back have not yet been verified.
 - The source probe failed local ID validation because the pasted input contained a leading tab and trailing escape character. No PlaybackInfo request was made for that ID. The 65bb411 probe compiled on macOS.
 - Added direct --sources ITEM_ID and --episodes SERIES_ID shell arguments, strict hex checks before prompting, and whitespace trimming in the Swift ID normalizer. Control characters remain invalid. New changes require local compilation and testing.
+
+## Live validation — source listing and home API
+
+- PASS on macOS: updated probe compiled; PlaybackInfo returned 19 sources, including 18 explicit version IDs and one first-item alias. All advertised DirectPlay true; this does not prove actual playback.
+- PASS: UserViews returned 211 views; Resume returned 11 items; NextUp returned 12 items at requested limit; episode CLI returned 12 watched episodes.
+- UI must filter catalogs by label/type without merging IDs, lazy-load selected catalog, and avoid watched marks for folders. Use series names for episode rows. Source IDs are ephemeral until tested across client sessions.
+- Added isolated native Alfred preview, with Keychain-backed session and Jellyfin-only runtime, native list navigation and item/play links. It does not replace the legacy build yet. macOS build and native toolkit behavior are unverified. No personal server details or source URLs in source.
