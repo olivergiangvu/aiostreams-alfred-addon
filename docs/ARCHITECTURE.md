@@ -80,3 +80,8 @@ Server API availability and source IDs may vary with installed release; validate
 
 - PASS on macOS: foundation and presentation tests, universal build, search watched captions (two matching title variants), series-to-episode navigation (12/12 watched).
 - Preview 3 adds read-only item details and season-specific episode requests, a compact local title hero, season/episode list with optional thumbnails, episode pagination and navigation back to top-level browse. Native movie/episode playback and existing version-specific deep links are retained. No playback write-back or source picker test is established by the screenshots. New code has not yet been compiled/rendered on macOS.
+
+## Preview 3 compile correction
+
+- Mac build of 2972238: Foundation and Presentation tests passed; runtime compile failed at Preview.swift lines 198 and 257 due to missing try on recursive handle() calls. Installer was not published.
+- Preview 3.1 adds try at both sites. No other behavioral changes. Full macOS build has not yet been verified.

@@ -54,3 +54,7 @@ Mac screenshots confirm Preview 2.1 renders artwork, search, resume, Next Up and
 Preview 2.2 built on macOS and displayed two watched search results and all 12 watched episodes. Preview 3 adds a local details panel with cached poster, title, synopsis, metadata, watched/resume state and Desktop handoff. Return on a series opens its hero and seasons; Return on a season opens episodes with episode images (when available), watched captions and pages of 12. Movies/episodes retain direct Return playback from browse. Use Details for the local hero and Desktop for the former details handoff. Back reloads the originating top-level browse page, not the exact selection; All seasons returns to the series season list. Sources are available from the hero and selected episode. Providers lacking seasons use the all-episodes endpoint. No new watched writes. This is a compact poster-based hero, not the final backdrop/logo or horizontal episode rail. Build/render, source-picker actions, season paging and actual playback still require Mac testing.
 
 Global Details/Desktop/Sources controls are disabled in the hero and source picker; dedicated hero actions avoid stale hidden-grid selections.
+
+## Preview 3.1 — compiler fix
+
+The first Preview 3 macOS build passed Foundation and Presentation tests but failed compiling the full runtime: both recursive calls to async throws handle() lacked try. Preview 3.1 corrects both calls and leaves the UI and authentication unchanged. Full macOS build and hero/source UI validation are still pending.

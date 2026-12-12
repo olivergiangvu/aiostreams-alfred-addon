@@ -195,7 +195,7 @@ typealias UI = [String: Any]
         var offset = 0
         if command == "back" {
             guard a.count == 3, ["search", "catalog", "catalogs", "resume", "next"].contains(a[0]) else {
-                return await handle(["search", ""])
+                return try await handle(["search", ""])
             }
             command = a[0]
             offset = max(0, min(100_000, Int(a[2]) ?? 0))
@@ -254,7 +254,7 @@ typealias UI = [String: Any]
             if a[2] == "Season" {
                 return try await heroEpisodes(seriesID: a[0], seasonID: a[1], offset: 0, account: account, client: client)
             }
-            if a[2] == "Episode" { return await handle(["open", a[1], "Episode", a[3], ""]) }
+            if a[2] == "Episode" { return try await handle(["open", a[1], "Episode", a[3], ""]) }
             return [:]
         case "open", "details", "sources":
             guard a.count >= 2, let id = try? AIOStreamsLink.normalizedID(a[0]) else { return [:] }
