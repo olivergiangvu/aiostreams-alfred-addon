@@ -35,6 +35,56 @@ enum PreviewRequest {
     }
 }
 
+// Ephemeral source display state, not a PlaybackInfo cache. Each UI
+// action runs in a new process; retain only the sanitized rendered fields.
+enum PreviewSourceSnapshot {
+    struct Value: Codable {
+        let itemID: String
+        let rows: [[String: String]]
+        let suffix: String
+    }
+    static let lifetime: TimeInterval = 7200
+    static let maxBytes = 8 * 1024 * 1024
+    static func directory() -> URL {
+        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("source-display-v1", isDirectory: true)
+    }
+    static func file(_ id: String) -> URL? {
+        guard UUID(uuidString: id) != nil else { return nil }
+        return directory().appendingPathComponent(id + ".json")
+    }
+    static func clear() { try? FileManager.default.removeItem(at: directory()) }
+    static func save(_ value: Value, requestID: String) -> String {
+        guard PreviewRequest.current(requestID), let target = file(requestID),
+              let data = try? JSONEncoder().encode(value), data.count <= maxBytes else { return "" }
+        do {
+            let fm = FileManager.default
+            try fm.createDirectory(at: directory(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            guard PreviewRequest.current(requestID) else { return "" }
+            try data.write(to: target, options: .atomic)
+            try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+            let files = (try? fm.contentsOfDirectory(at: directory(), includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+            let ranked = files.filter { $0.pathExtension == "json" && $0 != target }.compactMap { url -> (URL, Date)? in
+                guard let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else { return nil }
+                return (url, date)
+            }.sorted { $0.1 > $1.1 }
+            for (index, entry) in ranked.enumerated() where index >= 2 || Date().timeIntervalSince(entry.1) > lifetime {
+                guard PreviewRequest.current(requestID) else { return "" }
+                try? fm.removeItem(at: entry.0)
+            }
+            return PreviewRequest.current(requestID) ? requestID : ""
+        } catch { return "" }
+    }
+    static func load(_ id: String, itemID: String) -> Value? {
+        guard let target = file(id),
+              let attributes = try? target.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
+              let date = attributes.contentModificationDate, let size = attributes.fileSize,
+              (0...lifetime).contains(Date().timeIntervalSince(date)), size <= maxBytes,
+              let data = try? Data(contentsOf: target), let value = try? JSONDecoder().decode(Value.self, from: data),
+              value.itemID == itemID else { return nil }
+        return value
+    }
+}
+
 // Short-lived, account-scoped render snapshots for Back only. Never store
 // raw API responses, credentials, signed streams or playback information.
 enum PreviewBrowseCache {
@@ -213,11 +263,13 @@ enum PreviewPrefetch {
                 try PreviewKeychain.save(PreviewAccount(server: server, deviceID: deviceID, login: login))
                 PreviewBrowseCache.clear()
                 PreviewDetailCache.clear()
+                PreviewSourceSnapshot.clear()
                 print("Connected. Session stored in macOS Keychain.")
             case "disconnect":
                 try PreviewKeychain.clear()
                 PreviewBrowseCache.clear()
                 PreviewDetailCache.clear()
+                PreviewSourceSnapshot.clear()
                 print("Local session removed.")
             case "begin":
                 let id = try PreviewRequest.begin()
@@ -388,7 +440,7 @@ enum PreviewPrefetch {
             case "movie":
                 legend = "⌘P Play · ⌘S Sources · ⌘I Info · ⌘[ Back"
             case "source":
-                legend = "↵ Play · ⌘R Refresh · ⌘⇧C Copy filename · ⌘⇧D Desktop · ⌘[ Back"
+                legend = "↵ Play · ⌘F Filter · ⌘⇧F Clear · ⌘R Refresh · ⌘⇧C Copy · ⌘[ Back"
             case "settings":
                 legend = "⌘⌥1–3 Preferences · ⌘⌥4–5 Clear cache · ⌘[ Done"
             default:
@@ -403,7 +455,8 @@ enum PreviewPrefetch {
                                  "movie": "heroMore", "season": "heroMore"]
             var target = primary
             if (ids[primary] as? UI)?["focus"] as? Bool == false {
-                target = emptyFallback[view] ?? primary
+                target = view == "source" && (ids["sourceFilter"] as? UI)?["focus"] as? Bool == true
+                    ? "sourceFilter" : (emptyFallback[view] ?? primary)
                 var control = ids[target] as? UI ?? [:]
                 control["focus"] = true
                 ids[target] = control
@@ -1102,6 +1155,7 @@ enum PreviewPrefetch {
                         PreviewBrowseCache.clear()
                         PreviewDetailCache.clear()
                         PreviewPrefetch.clear()
+                        PreviewSourceSnapshot.clear()
                         message = "Metadata cache clear requested. Account and artwork kept."
                     } else if a[1] == "artwork" {
                         if let account = try? PreviewKeychain.load() {
@@ -1136,8 +1190,8 @@ enum PreviewPrefetch {
             return result
         }
         if command == "source-refresh" {
-            guard [6, 7].contains(a.count), a[0] == "source" else { return [:] }
-            let result = try await handle(["sources", a[1], a[2], a[3], "", a[4], a[5]], requestID: requestID)
+            guard [6, 7, 8].contains(a.count), a[0] == "source" else { return [:] }
+            let result = try await handle(["sources", a[1], a[2], a[3], "", a[4], a[5], a.count > 7 ? a[7] : ""], requestID: requestID)
             return restoreBrowseSelection(result, preferred: a.count > 6 ? a[6] : "", targets: ["sourceRows"])
         }
         if command == "source-native" {
@@ -1216,6 +1270,32 @@ enum PreviewPrefetch {
         if command == "init" {
             return update(["search": ["text": a.first ?? ""], "status": ["text": "Search or choose a library."]])
         }
+        if command == "source-filter" {
+            guard a.count == 8, a[0] == "source", a[1] != "1", a[2] != "1",
+                  PreviewRequest.current(a[3]) else { return [:] }
+            guard let snapshot = PreviewSourceSnapshot.load(a[4], itemID: a[5]) else {
+                return update(["status": ["text": "Source filter state unavailable. Refresh sources first."]])
+            }
+            let started = ProcessInfo.processInfo.systemUptime
+            let query = String(a[6].prefix(256)).trimmingCharacters(in: .whitespacesAndNewlines)
+            let matches = PreviewPresentation.filteredSources(snapshot.rows, query: query)
+            let selected = PreviewPresentation.restoredSelection(preferred: a[7], available: matches.compactMap { $0["uid"] }) ?? matches.first?["uid"]
+            let focus = matches.isEmpty ? "sourceFilter" : "sourceRows"
+            var rowUpdate: UI = ["focus": !matches.isEmpty, "data": ["type": "basic", "src": matches] as UI,
+                                 "placeholder": snapshot.rows.isEmpty ? "No playable versions." : "No matching sources. Clear or change the filter."]
+            if let selected { rowUpdate["select"] = selected }
+            let count = query.isEmpty ? "\(snapshot.rows.count) playable versions" : "\(matches.count) of \(snapshot.rows.count) versions"
+            let summary = count + snapshot.suffix
+            let elapsed = PreviewPresentation.latencyLabel(ProcessInfo.processInfo.systemUptime - started)
+            let ids: UI = ["sourceRows": rowUpdate,
+                           "sourceFilter": ["text": query, "focus": matches.isEmpty],
+                           "sourceSummary": ["text": summary, "tooltip": summary],
+                           "status": ["text": "Local filter · " + elapsed]]
+            guard PreviewRequest.current(a[3]) else { return [:] }
+            return ["variables": ["sourceFilterTerm": query, "focusZone": focus, "contentFocus": focus,
+                                  "clickArm": "", "clickBefore": ""],
+                    "update": ["relayout": false, "ids": ids]]
+        }
         if command == "copy-source-filename" {
             guard a.count == 4, a[0] == "source", a[1] != "1", a[2] != "1" else { return [:] }
             guard let filename = PreviewPresentation.safeSourceFilename(a[3]) else {
@@ -1243,7 +1323,8 @@ enum PreviewPrefetch {
             return ["variables": variables, "update": ["relayout": true, "ids": ids]]
         }
         if command == "focus-filter" {
-            let target = a.first == "catalogPicker" ? "catalogFilter" : "search"
+            guard a.count == 1 || (a.count == 3 && a[1] != "1" && a[2] != "1") else { return [:] }
+            let target = a.first == "catalogPicker" ? "catalogFilter" : (a.first == "source" ? "sourceFilter" : "search")
             return ["variables": ["focusZone": target, "helpOpen": "0"], "update": ["relayout": false, "ids": [
                 "shortcutOverlay": ["hidden": true], target: ["focus": true]
             ]]]
@@ -1452,7 +1533,7 @@ enum PreviewPrefetch {
                 } catch { sourceFailed = true }
                 let sourceElapsed = ProcessInfo.processInfo.systemUptime - sourceStarted
                 if let requestID, !PreviewRequest.current(requestID) { return [:] }
-                var rows: [UI] = []
+                var rows: [[String: String]] = []
                 var seenVersions = Set<String>()
                 var noticeCount = 0
                 for (index, source) in availableSources.enumerated() {
@@ -1460,7 +1541,8 @@ enum PreviewPrefetch {
                     guard let version = source.explicitVersionID(itemID: id), seenVersions.insert(version).inserted else { continue }
                     let columns = PreviewPresentation.sourceColumns(source)
                     let filename = PreviewPresentation.sourceFilename(source)
-                    var row: UI = ["uid": version, "itemID": id, "kind": "Source",
+                    var row: [String: String] = ["uid": version, "itemID": id, "kind": "Source",
+                                   "sourceCached": source.aiostreams?.cached == true ? "1" : "0",
                                    "resume": String(resume), "version": version, "filename": filename,
                                    "sourceName.text": PreviewPresentation.sourceTitle(source, index: index),
                                    "sourceFilename.text": filename, "sourceFilename.tooltip": filename,
@@ -1474,21 +1556,32 @@ enum PreviewPrefetch {
                 let count = "\(rows.count) playable " + (rows.count == 1 ? "version" : "versions")
                 let notices = noticeCount > 0 ? " · \(noticeCount) provider notices hidden" : ""
                 let resumeText = resume > 0 ? " · Resume from " + PreviewPresentation.durationLabel(resume) : ""
-                let status = sourceFailed ? "Could not retrieve sources. Retry or use Desktop selector." : count + notices + resumeText
+                let snapshot = PreviewSourceSnapshot.Value(itemID: id, rows: rows, suffix: notices + resumeText)
+                let snapshotID = sourceFailed ? "" : (requestID.map { PreviewSourceSnapshot.save(snapshot, requestID: $0) } ?? "")
+                let query = sourceFailed || snapshotID.isEmpty ? "" :
+                    String((a.count > 6 ? a[6] : "").prefix(256)).trimmingCharacters(in: .whitespacesAndNewlines)
+                let visible = PreviewPresentation.filteredSources(rows, query: query)
+                let filteredCount = query.isEmpty ? count : "\(visible.count) of \(rows.count) versions"
+                let status = sourceFailed ? "Could not retrieve sources. Retry or use Desktop selector." : filteredCount + notices + resumeText
                 let variables: UI = [
                     "activeView": "source", "sourceReturn": a.count > 4 ? a[4] : "",
-                    "sourceOriginID": id, "sourceKind": kind, "sourceResume": String(resume), "sourceTitle": context
+                    "sourceOriginID": id, "sourceKind": kind, "sourceResume": String(resume), "sourceTitle": context,
+                    "sourceSnapshot": snapshotID, "sourceFilterTerm": query
                 ]
-                let sourceRowsUpdate: UI = [
-                    "focus": !rows.isEmpty, "data": ["type": "basic", "src": rows] as UI,
-                    "placeholder": sourceFailed ? "Sources unavailable. Try Refresh or Desktop selector." : "No playable versions. Try Refresh or Desktop selector."
+                var sourceRowsUpdate: UI = [
+                    "focus": !visible.isEmpty, "data": ["type": "basic", "src": visible] as UI,
+                    "placeholder": sourceFailed ? "Sources unavailable. Try Refresh or Desktop selector." :
+                        (rows.isEmpty ? "No playable versions. Try Refresh or Desktop selector." : "No matching sources. Clear or change the filter.")
                 ]
+                if let first = visible.first?["uid"] { sourceRowsUpdate["select"] = first }
                 let ids: UI = [
                     "hero": ["hidden": true], "episodePanel": ["hidden": true], "infoPanel": ["hidden": true], "catalogPanel": ["hidden": true],
                     "windowBackdrop": ["hidden": true], "windowBackdropWash": ["hidden": true],
                     "details": ["hidden": true, "enabled": false], "desktop": ["hidden": true, "enabled": false], "sources": ["hidden": true, "enabled": false],
                     "heading": ["text": "Select Source · \(context)"],
-                    "sourceSummary": ["text": status], "status": ["text": (sourceFailed ? "Source request failed" : "Choose a version") + " · API " + PreviewPresentation.latencyLabel(sourceElapsed)],
+                    "sourceFilter": ["text": query, "enabled": !snapshotID.isEmpty, "focus": !rows.isEmpty && visible.isEmpty],
+                    "sourceFilterClear": ["enabled": !snapshotID.isEmpty],
+                    "sourceSummary": ["text": status, "tooltip": status], "status": ["text": (sourceFailed ? "Source request failed" : "Choose a version") + " · API " + PreviewPresentation.latencyLabel(sourceElapsed)],
                     "postersZone": ["hidden": true], "resultsZone": ["hidden": true],
                     "posters": ["hidden": true], "results": ["hidden": true],
                     "sourcePanel": ["hidden": false], "sourceRows": sourceRowsUpdate,
