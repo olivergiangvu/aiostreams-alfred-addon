@@ -389,6 +389,11 @@ enum PreviewPrefetch {
               (result["variables"] as? UI)?["activeView"] != nil else { return result }
         var output = result
         status["text"] = label + " · Handler " + PreviewPresentation.latencyLabel(elapsed)
+        var vars = output["variables"] as? UI ?? [:]
+        if vars["activeView"] as? String != "settings" {
+            vars["lastHandlerSeconds"] = String(elapsed)
+            output["variables"] = vars
+        }
         ids["status"] = status
         changes["ids"] = ids
         output["update"] = changes
@@ -442,7 +447,7 @@ enum PreviewPrefetch {
             case "source":
                 legend = "↵ Play · ⌘F Filter · ⌘⇧F Clear · ⌘R Refresh · ⌘⇧C Copy · ⌘[ Back"
             case "settings":
-                legend = "⌘⌥1–3 Preferences · ⌘⌥4–5 Clear cache · ⌘[ Done"
+                legend = "⌘⌥1–3 Preferences · ⌘⌥D Diagnostics · ⌘⌥C Copy report · ⌘[ Done"
             default:
                 legend = "⌘[ Back · ⌘L Search"
             }
@@ -1125,10 +1130,13 @@ enum PreviewPrefetch {
         ids["settingDetail"] = ["text": prefs.detailBackdrop ? "On" : "Off"]
         ids["settingPrefetch"] = ["text": prefs.prefetch ? "On" : "Off"]
         ids["settingsMessage"] = ["text": message]
+        ids["diagnosticSummary"] = ["text": "Run checks to inspect connection and local caches."]
+        ids["diagnosticTiming"] = ["text": ""]
+        ids["diagnosticCopy"] = ["enabled": false]
         ids["previousPage"] = ["enabled": false]
         ids["nextPage"] = ["enabled": false]
         ids["status"] = ["text": "Preferences stored locally"]
-        return ["variables": ["activeView": "settings"], "update": ["relayout": true, "ids": ids]]
+        return ["variables": ["activeView": "settings", "diagnosticReport": ""], "update": ["relayout": true, "ids": ids]]
     }
 
     static func handle(_ args: [String], requestID: String? = nil) async throws -> UI {
@@ -1136,6 +1144,59 @@ enum PreviewPrefetch {
         var command = args.first ?? ""
         let restoringBack = command == "back"
         var a = Array(args.dropFirst())
+        if command == "diagnostic-run" {
+            guard a.count == 4, a[0] == "settings", a[1] != "1" else { return [:] }
+            var connection = PreviewDiagnostics.Connection.notConnected
+            var elapsed: Double?
+            var catalogs: Int?
+            var artwork: PreviewDiagnostics.Cache?
+            let metadata = PreviewDiagnostics.cacheStats([PreviewBrowseCache.directory(), PreviewDetailCache.root(),
+                                                          PreviewPrefetch.root(), PreviewSourceSnapshot.directory()])
+            do {
+                if let account = try PreviewKeychain.load() {
+                    artwork = PreviewDiagnostics.cacheStats([PreviewArtwork.cacheDirectory(account: account)])
+                    let started = ProcessInfo.processInfo.systemUptime
+                    do {
+                        let client = try account.client()
+                        let views = try await client.views()
+                        catalogs = views.Items.count
+                        connection = .reachable
+                    } catch let error as AIOClientError {
+                        switch error {
+                        case .http(let status) where status == 401 || status == 403: connection = .unauthorized
+                        case .unauthenticated: connection = .unauthorized
+                        default: connection = .unavailable
+                        }
+                    } catch { connection = .unavailable }
+                    elapsed = ProcessInfo.processInfo.systemUptime - started
+                }
+            } catch { connection = .keychain }
+            if let requestID, !PreviewRequest.current(requestID) { return [:] }
+            let report = PreviewDiagnostics.report(connection: connection, elapsed: elapsed, catalogs: catalogs,
+                metadata: metadata, artwork: artwork, lastHandler: a[2], lastSource: a[3], prefs: PreviewPreferences.load())
+            let summary = connection.rawValue + " · Metadata: " + metadata.description
+                + " · Artwork: " + (artwork?.description ?? "Unavailable")
+            let timing = "Connection: " + (elapsed.map { PreviewDiagnostics.safeTiming(String($0)) } ?? "Not measured")
+                + " · Last handler: " + PreviewDiagnostics.safeTiming(a[2])
+                + " · Last source API: " + PreviewDiagnostics.safeTiming(a[3])
+            return ["variables": ["diagnosticReport": report, "focusZone": "diagnosticCopy"],
+                    "update": ["relayout": false, "ids": [
+                        "diagnosticSummary": ["text": summary, "tooltip": summary],
+                        "diagnosticTiming": ["text": timing, "tooltip": timing],
+                        "diagnosticCopy": ["enabled": true, "focus": true],
+                        "status": ["text": "Diagnostics complete · Local report ready"]
+                    ]]]
+        }
+        if command == "diagnostic-copy" {
+            guard a.count == 3, a[0] == "settings", a[1] != "1",
+                  a[2].hasPrefix("AIOStreams Add-on support report\n"), a[2].count <= 4096 else { return [:] }
+            let report = a[2]
+            let copied = await MainActor.run {
+                NSPasteboard.general.clearContents()
+                return NSPasteboard.general.setString(report, forType: .string)
+            }
+            return update(["status": ["text": copied ? "Support report copied." : "Could not copy report."]])
+        }
         if ["settings", "setting-toggle", "setting-clear"].contains(command) {
             var prefs = PreviewPreferences.load()
             var message = "Changes apply when you return to browsing."
@@ -1566,7 +1627,8 @@ enum PreviewPrefetch {
                 let variables: UI = [
                     "activeView": "source", "sourceReturn": a.count > 4 ? a[4] : "",
                     "sourceOriginID": id, "sourceKind": kind, "sourceResume": String(resume), "sourceTitle": context,
-                    "sourceSnapshot": snapshotID, "sourceFilterTerm": query
+                    "sourceSnapshot": snapshotID, "sourceFilterTerm": query,
+                    "lastSourceSeconds": String(sourceElapsed)
                 ]
                 var sourceRowsUpdate: UI = [
                     "focus": !visible.isEmpty, "data": ["type": "basic", "src": visible] as UI,
