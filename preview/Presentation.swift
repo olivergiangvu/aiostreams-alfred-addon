@@ -508,6 +508,20 @@ enum PreviewPresentation {
         return nil
     }
 
+    // Filename is provider-supplied release metadata, not the playback URL.
+    // Preserve spelling and internal spaces. Do not expose path directories,
+    // credentials, URLs, query strings or embedded control characters.
+    static func sourceFilename(_ source: JellyfinMediaSource) -> String {
+        guard let raw = source.aiostreams?.filename else { return "Filename not reported" }
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty, !value.contains("://"), !value.contains("?"), !value.contains("#"),
+              !value.lowercased().contains("token="), !value.lowercased().contains("api_key="),
+              value.rangeOfCharacter(from: .controlCharacters) == nil else { return "Filename not reported" }
+        let basename = value.replacingOccurrences(of: "\\", with: "/").components(separatedBy: "/").last ?? ""
+        guard !basename.isEmpty, basename != ".", basename != ".." else { return "Filename not reported" }
+        return String(basename.prefix(512))
+    }
+
     static func sourceTitle(_ source: JellyfinMediaSource, index: Int) -> String {
         sourceText(source.aiostreams?.name) ?? sourceText(source.Name) ?? "Version \(index + 1)"
     }
