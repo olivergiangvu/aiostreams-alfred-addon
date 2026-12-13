@@ -17,12 +17,12 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "0.1.0-beta.5.1"
+VERSION = "0.1.0-rc.1"
 
 # Shared inventory for button hints, shortcut help and binding validation.
 SHORTCUT_GROUPS = (
     ("Navigation", (
-        ("⌘L", "Focus search", ()), ("⌘1", "Search", ("find",)),
+        ("⌘L", "Focus search", ()), ("⌘1", "Submit search", ("find",)),
         ("⌘2", "Continue Watching", ("resume",)), ("⌘3", "Catalogs", ("catalogs",)),
         ("⌘4", "Favorites", ("watchlist",)), ("⌘5", "Pinned Catalogs", ("pinnedCatalogs",)),
         ("⌘↓", "Focus content", ()), ("⌘[", "Back / Done / Cancel", ("back", "settingsDone", "sourceCancel")),
@@ -122,7 +122,7 @@ def ui():
         return {**component, "constraints": {"size": size}}
     def icon_button(identifier, title, symbol, command, **props):
         # Alfred overlays button image and text. Use one or the other.
-        if identifier in ("details", "desktop", "sources", "settingsButton", "watchlist", "watchToggle", "pinnedCatalogs"):
+        if identifier in ("details", "desktop", "sources", "settingsButton", "watchlist", "watchToggle", "pinnedCatalogs", "find"):
             return button(identifier, "", command,
                           image={"type": "symbol", "src": symbol, "size": {"width": 16}},
                           constraints={"size": {"width": 36, "height": 28}},
@@ -171,10 +171,11 @@ def ui():
                       "{value:results.selected.sourceContext}", "{value:posters.selected.sourceContext}")
     def page(direction):
         return action("page", direction, "{var:browseMode}|{var:browseKey}", "{var:browseOffset}", "{var:browsePageSize}")
+    submit_search = action("submit-search", "{value:search.text}")
     search = {
         "type": "textfield", "id": "search", "focus": True,
-        "placeholder": "Search movies and series",
-        "font": {"size": 15}, "events": [event("actioned", action("search", "{value:search.text}"))],
+        "placeholder": "Search movies and series…",
+        "font": {"size": 15}, "events": [event("actioned", submit_search)],
         "constraints": {"size": {"height": 36}}
     }
     settings_action = action("settings", "{var:activeView}", "{value:posters.selected.uid}", "{value:results.selected.uid}", "{value:heroRows.selected.uid}", "{value:seasonGrid.selected.uid}", "{value:catalogRows.selected.uid}", "{value:sourceRows.selected.uid}")
@@ -182,7 +183,6 @@ def ui():
                           "{value:results.selected.itemID}", "{value:results.selected.kind}", "{var:heroID}", "{var:heroKind}",
                           "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}", "{var:sourceLoadingActive}", "{var:helpOpen}")
     toolbar = inline("horizontal", [
-        icon_button("find", "Search", "magnifyingglass", action("search", "{value:search.text}")),
         icon_button("resume", "Continue Watching", "play.circle", action("resume")),
         icon_button("catalogs", "Catalogs", "square.grid.2x2", action("catalogs", "")),
         icon_button("watchlist", "Favorites", "heart", action("watchlist")),
@@ -192,7 +192,7 @@ def ui():
         icon_button("sources", "Sources", "list.bullet.rectangle", dispatch("sources")),
         icon_button("watchToggle", "Add / remove Favorites", "plusminus.circle", watch_toggle, hidden=True),
         icon_button("settingsButton", "Settings", "gearshape", settings_action)
-    ], spacing=8, constraints={"size": {"height": 30}})
+    ], id="navigationToolbar", spacing=6, constraints={"size": {"height": 30}})
     row = view("border", [
         region(label("rowTitle", size=14, weight="semibold"), "top", {"height": 24}),
         region(label("rowSubtitle", size=12, secondary=True), "centre")
@@ -612,10 +612,13 @@ def ui():
     ], id="searchScopes", hidden=True, spacing=4)
     root = inline("vertical", [
         view("border", [
-            region(toolbar, "right", {"width": 574}, left=10),
-            region(view("stack", [search],
-                        shortcuts=[shortcut("↓", action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}")),
-                                   *tab_content(), *tab_content(backwards=True)]), "centre")
+            region(toolbar, "right", {"width": 506}, left=16),
+            region(view("border", [
+                region(icon_button("find", "Submit search", "magnifyingglass", submit_search), "right", {"width": 36}, left=4),
+                region(view("stack", [search],
+                            shortcuts=[shortcut("↓", action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}")),
+                                       *tab_content(), *tab_content(backwards=True)]), "centre")
+            ], id="searchGroup"), "centre")
         ], constraints={"size": {"height": 36}}),
         sized(view("border", [region(label("heading", NAME, size=19, weight="semibold"), "centre"),
                              region(search_scopes, "right", {"width": 224}, left=8)]), 24),
@@ -642,7 +645,7 @@ def ui():
                    shortcut("⌘→", page_key("next")),
                    shortcut("⌘[", back_action()),
                    shortcut("⌘⇧←", back_action()),
-                   shortcut("⌘1", action("search", "{value:search.text}")),
+                   shortcut("⌘1", submit_search),
                    shortcut("⌘2", action("resume")),
                    shortcut("⌘3", action("catalogs", "")),
                    shortcut("⌘4", action("watchlist")),
@@ -844,6 +847,12 @@ def validate_navigation_layout(document):
         scoped = {key["shortcut"] for key in components[identifier]["shortcuts"]}
         assert "⇥" in scoped and "⇧⇥" in scoped, identifier
     assert components["searchScopes"]["hidden"] is True
+    search_group_ids = {node.get("id") for node in walk(components["searchGroup"])}
+    toolbar_ids = {node.get("id") for node in walk(components["navigationToolbar"])}
+    assert {"search", "find"}.issubset(search_group_ids)
+    assert not {"search", "find"}.intersection(toolbar_ids)
+    assert components["search"]["events"][0]["action"] == components["find"]["events"][0]["action"] == global_keys["⌘1"]
+    assert global_keys["⌘1"][1]["args"][2:] == ["submit-search", "{value:search.text}"]
     for key, identifier in (("⌥1", "searchAll"), ("⌥2", "searchShows"), ("⌥3", "searchMovies")):
         assert components[identifier]["events"][0]["action"] == global_keys[key]
     assert components["watchlist"]["events"][0]["action"] == global_keys["⌘4"]
@@ -859,7 +868,35 @@ def validate_navigation_layout(document):
     print("Preview navigation/layout and keyboard inventory checks passed")
 
 
+def validate_inputs():
+    if not __debug__:
+        raise RuntimeError("Run validation without Python optimization (-O).")
+    if f'static let version = "{VERSION}"' not in (ROOT / "preview/Presentation.swift").read_text():
+        raise RuntimeError("Diagnostics and package version mismatch")
+    document = ui()
+    validate_navigation_layout(document)
+    workflow_metadata = metadata()
+    validate_workflow_metadata(workflow_metadata)
+    return document, workflow_metadata
+
+
+def package_assets():
+    directory = ROOT / "preview/assets"
+    files = [directory / "episode-placeholder.svg", directory / "browse-neutral.svg"]
+    files += sorted((directory / "ratings").glob("*.svg"))
+    if len(files) < 3 or any(not path.is_file() or path.is_symlink() for path in files):
+        raise RuntimeError("Missing or invalid workflow assets")
+    return {f"{PACKAGE}/assets/{path.relative_to(directory).as_posix()}": path for path in files}
+
+
 def main():
+    if sys.argv[1:] == ["--validate-only"]:
+        validate_inputs()
+        package_assets()
+        print(f"RC static validation passed: {VERSION}")
+        return
+    if sys.argv[1:]:
+        raise SystemExit("Usage: python3 preview/build.py [--validate-only]")
     if sys.platform != "darwin":
         raise SystemExit("Build on macOS with Xcode command line tools.")
     out = ROOT / ".build" / "aio-preview"
@@ -869,13 +906,9 @@ def main():
     # Never leave an installable stale package at the advertised output path.
     result.unlink(missing_ok=True)
     pending.unlink(missing_ok=True)
-    if f'static let version = "{VERSION}"' not in (ROOT / "preview/Presentation.swift").read_text():
-        raise RuntimeError("Diagnostics and package version mismatch")
-    document = ui()
-    validate_navigation_layout(document)
+    document, workflow_metadata = validate_inputs()
+    assets = package_assets()
     ui_json = json.dumps(document, ensure_ascii=False)
-    workflow_metadata = metadata()
-    validate_workflow_metadata(workflow_metadata)
     info_plist = plistlib.dumps(workflow_metadata, sort_keys=False)
     icon_png = workflow_icon_png()
     tests = out / "foundation-tests"
@@ -911,10 +944,8 @@ def main():
         z.writestr("icon.png", icon_png)
         z.write(binary, "aio-preview")
         z.writestr(f"{PACKAGE}/ui.json", ui_json)
-        z.write(ROOT / "preview/assets/episode-placeholder.svg", f"{PACKAGE}/assets/episode-placeholder.svg")
-        z.write(ROOT / "preview/assets/browse-neutral.svg", f"{PACKAGE}/assets/browse-neutral.svg")
-        for logo in sorted((ROOT / "preview/assets/ratings").glob("*.svg")):
-            z.write(logo, f"{PACKAGE}/assets/ratings/{logo.name}")
+        for name, path in assets.items():
+            z.write(path, name)
         run = ZipInfo(f"{PACKAGE}/run")
         run.create_system = 3
         run.external_attr = 0o100755 << 16
@@ -923,8 +954,12 @@ def main():
         if z.testzip() is not None:
             raise RuntimeError("Workflow archive verification failed")
         required = {"info.plist", "icon.png", "aio-preview", f"{PACKAGE}/ui.json", f"{PACKAGE}/run"}
-        if not required.issubset(z.namelist()) or len(z.namelist()) != len(set(z.namelist())):
-            raise RuntimeError("Workflow archive missing required entries or contains duplicates")
+        expected = required | set(assets)
+        if set(z.namelist()) != expected or len(z.namelist()) != len(expected):
+            raise RuntimeError("Workflow archive contains missing, unexpected or duplicate entries")
+        for name, path in assets.items():
+            if z.read(name) != path.read_bytes():
+                raise RuntimeError(f"Packaged asset differs from verified input: {name}")
         if plistlib.loads(z.read("info.plist"))["version"] != VERSION:
             raise RuntimeError("Packaged version mismatch")
         if not (z.getinfo(f"{PACKAGE}/run").external_attr >> 16) & 0o111:
