@@ -44,6 +44,10 @@ struct PreviewPreferences: Codable, Equatable {
     // Optional for backwards-compatible decoding of earlier preference files.
     var combineSearch: Bool? = nil
     var homeView: String? = nil
+    var showTimings: Bool? = nil
+    var favoritesFirst: Bool? = nil
+    var timingVisible: Bool { showTimings ?? true }
+    var pinFirst: Bool { favoritesFirst ?? true }
 
     var resolvedHomeView: String { Self.validHome(homeView) }
     static func validHome(_ value: String?) -> String {
@@ -77,6 +81,8 @@ struct PreviewPreferences: Codable, Equatable {
         case "detail": detailBackdrop.toggle()
         case "prefetch": prefetch.toggle()
         case "search": combineSearch = !(combineSearch ?? false)
+        case "timings": showTimings = !timingVisible
+        case "pin-order": favoritesFirst = !pinFirst
         case "home":
             let options = ["resume", "catalogs", "favorites"]
             homeView = options[((options.firstIndex(of: resolvedHomeView) ?? 0) + 1) % options.count]
@@ -87,10 +93,72 @@ struct PreviewPreferences: Codable, Equatable {
 }
 
 
+// Bounded samples contain only durations, coarse action categories and counts.
+enum PreviewPerformance {
+    static let limit = 64
+    enum Kind: String, Codable, CaseIterable {
+        case search, catalogs, browse, detail, sources, filter
+    }
+    struct Sample: Codable {
+        let kind: Kind
+        let seconds: Double
+        let sourceSeconds: Double?
+        let cacheHit: Bool?
+        let readyPosters: Int?
+        let totalPosters: Int?
+    }
+    static func validTime(_ value: Double?) -> Bool {
+        guard let value else { return false }
+        return value.isFinite && value >= 0 && value <= 3600
+    }
+    static func bounded(_ samples: [Sample]) -> [Sample] {
+        Array(samples.filter { validTime($0.seconds) }.suffix(limit))
+    }
+    static func timing(_ values: [Double]) -> String {
+        let sorted = values.filter { validTime($0) }.sorted()
+        guard !sorted.isEmpty else { return "Not measured" }
+        let mean = sorted.reduce(0, +) / Double(sorted.count)
+        let rank = max(0, Int(ceil(Double(sorted.count) * 0.95)) - 1)
+        return "\(sorted.count) samples · avg \(PreviewPresentation.latencyLabel(mean)) · p95 \(PreviewPresentation.latencyLabel(sorted[rank]))"
+    }
+    static func cacheSummary(_ values: [Sample]) -> String {
+        let outcomes = values.compactMap(\.cacheHit)
+        guard !outcomes.isEmpty else { return "Not measured" }
+        let hits = outcomes.filter { $0 }.count
+        let percent = Int((100 * Double(hits) / Double(outcomes.count)).rounded())
+        return "\(hits)/\(outcomes.count) hits (\(percent)%)"
+    }
+    static func posterSummary(_ values: [Sample]) -> String {
+        let pairs = values.compactMap { sample -> (Int, Int)? in
+            guard let ready = sample.readyPosters, let total = sample.totalPosters,
+                  total > 0, total <= 1000, ready >= 0, ready <= total else { return nil }
+            return (ready, total)
+        }
+        let total = pairs.reduce(0) { $0 + $1.1 }
+        guard total > 0 else { return "Not measured" }
+        let ready = pairs.reduce(0) { $0 + $1.0 }
+        return "\(ready)/\(total) ready at initial render"
+    }
+    static func report(_ input: [Sample]) -> String {
+        let samples = bounded(input)
+        var lines = ["Session performance (last \(limit) completed samples)",
+                     "Navigation handler: " + timing(samples.filter { $0.kind != .filter }.map(\.seconds)),
+                     "PlaybackInfo: " + timing(samples.compactMap(\.sourceSeconds)),
+                     "Local source filter: " + timing(samples.filter { $0.kind == .filter }.map(\.seconds)),
+                     "Search window cache: " + cacheSummary(samples.filter { $0.kind == .search }),
+                     "Catalog definitions cache: " + cacheSummary(samples.filter { $0.kind == .catalogs }),
+                     "Poster readiness: " + posterSummary(samples)]
+        for kind in [Kind.search, .catalogs, .browse, .detail, .sources] {
+            lines.append(kind.rawValue.capitalized + " handler: " + timing(samples.filter { $0.kind == kind }.map(\.seconds)))
+        }
+        return lines.joined(separator: "\n")
+    }
+}
+
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "0.1.0-beta.4"
+    static let version = "0.1.0-beta.5"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -149,7 +217,9 @@ enum PreviewDiagnostics {
             "Detail backdrop: " + (prefs.detailBackdrop ? "On" : "Off"),
             "Metadata prefetch: " + (prefs.prefetch ? "On" : "Off"),
             "Search grouping: " + (prefs.combineSearch == true ? "Combined" : "Separate movies and shows"),
-            "Default home: " + prefs.homeLabel
+            "Default home: " + prefs.homeLabel,
+            "Timing display: " + (prefs.timingVisible ? "On" : "Off"),
+            "Catalog order: " + (prefs.pinFirst ? "Favorites first" : "Provider order")
         ].joined(separator: "\n")
     }
 }
@@ -573,7 +643,7 @@ enum PreviewPresentation {
             "movie": ["heroPlay", "heroMore", "search"],
             "catalogPicker": ["catalogRows", "catalogFilter", "catalogFavorite"],
             "source": ["sourceRows", "sourceFilter", "sourceNative", "sourceRefresh", "sourceFilterClear"],
-            "settings": ["settingBrowse", "settingDetail", "settingPrefetch", "clearMetadata", "clearArtwork", "settingSearch", "settingHome", "diagnosticRun", "diagnosticCopy", "settingsDone"],
+            "settings": ["settingBrowse", "settingDetail", "settingPrefetch", "clearMetadata", "clearArtwork", "settingSearch", "settingHome", "settingTimings", "settingPinOrder", "diagnosticRun", "diagnosticCopy", "settingsDone"],
             "info": ["infoRows", "search"]
         ]
         let choices = targets[view] ?? ["search"]
