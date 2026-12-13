@@ -4,7 +4,7 @@
 
 A native, keyboard-first macOS companion for browsing AIOStreams and opening playback in AIOStreams Desktop. Independent project; not an official AIOStreams release. Based on the native UI foundation of [Popped by Emilio Ayala](https://github.com/ayala/popped); original attribution and history retained. The project owner confirmed permission to reuse and rebrand the original source.
 
-**Current candidate: 0.1.0-rc.1.2** · Private release candidate · Local macOS build
+**Current candidate: 0.1.0-rc.1.3** · Private release candidate · Local macOS build
 
 ## Features
 
