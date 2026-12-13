@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "0.1.0-beta.2"
+VERSION = "0.1.0-beta.3"
 
 # Shared inventory for button hints, shortcut help and binding validation.
 SHORTCUT_GROUPS = (
@@ -666,11 +666,21 @@ def metadata():
     keyword = str(uuid5(NAMESPACE_DNS, BUNDLE + "/keyword")).upper()
     browser = str(uuid5(NAMESPACE_DNS, BUNDLE + "/browser")).upper()
     launch = str(uuid5(NAMESPACE_DNS, BUNDLE + "/launch-hotkey")).upper()
+    connect_keyword = str(uuid5(NAMESPACE_DNS, BUNDLE + "/connect-keyword")).upper()
+    connect_script = str(uuid5(NAMESPACE_DNS, BUNDLE + "/connect-script")).upper()
     return {
         "name": NAME, "bundleid": BUNDLE, "version": VERSION, "category": "Entertainment",
         "description": "Native keyboard-first AIOStreams companion for Alfred 6.",
         "webaddress": "https://github.com/olivergiangvu/aiostreams-alfred-addon",
-        "readme": "Open with aiop or configure the optional Hotkey Trigger. Suggested: Control+Option+Command+M if free on your Mac. Clear source filter: Command+Shift+F. Same server/profile as AIOStreams Desktop.",
+        "readme": "First use: optionally configure server and username here, then run aiop-connect in Alfred. Password is prompted securely and session stored in Keychain. Open aiop or configure Double Option in the native Hotkey Trigger. Use the same server/profile as Desktop.",
+        "userconfigurationconfig": [
+            {"type": "textfield", "variable": "aio_server", "label": "AIOStreams Jellyfin server URL",
+             "description": "Optional HTTPS Jellyfin endpoint. Leave blank if the path contains private configuration credentials; enter it in aiop-connect instead.",
+             "config": {"default": "", "placeholder": "https://your-server.example/jellyfin", "required": False, "trim": True}},
+            {"type": "textfield", "variable": "aio_username", "label": "Username / profile",
+             "description": "Optional. Use the same profile as Desktop. After changing either field, run aiop-connect to sign in. Password and token are never workflow variables.",
+             "config": {"default": "", "placeholder": "Your username", "required": False, "trim": True}}
+        ],
         "createdby": "Truong Giang Vu (UI foundation inspired by Popped / Emilio Ayala)",
         "objects": [
             {"uid": keyword, "type": "alfred.workflow.input.keyword", "version": 1,
@@ -679,18 +689,29 @@ def metadata():
              "config": {"action": 0, "argument": 0, "hotkey": 0, "hotmod": 0, "hotstring": "",
                         "focusedappvariable": False, "focusedappvariablename": "", "leftcursor": False,
                         "modsmode": 0, "relatedAppsMode": 0}},
+            {"uid": connect_keyword, "type": "alfred.workflow.input.keyword", "version": 1,
+             "config": {"keyword": "aiop-connect", "text": "Connect AIOStreams", "subtext": "Sign in, switch account or disconnect", "argumenttype": 2, "withspace": False}},
+            {"uid": connect_script, "type": "alfred.workflow.action.script", "version": 2,
+             "config": {"type": 0, "scriptargtype": 1, "escaping": 0, "scriptfile": "",
+                        "script": 'exec ./aio-preview connect-dialog', "concurrently": False}},
             {"uid": browser, "type": "alfred.workflow.userinterface.alfredui", "version": 1,
              "config": {"path": PACKAGE, "launchmode": 0, "stackview": False}}
         ],
-        "connections": {source: [{"destinationuid": browser, "modifiers": 0, "modifiersubtext": "", "vitoclose": False}]
-                        for source in (keyword, launch)},
+        "connections": {
+            keyword: [{"destinationuid": browser, "modifiers": 0, "modifiersubtext": "", "vitoclose": False}],
+            launch: [{"destinationuid": browser, "modifiers": 0, "modifiersubtext": "", "vitoclose": False}],
+            connect_keyword: [{"destinationuid": connect_script, "modifiers": 0, "modifiersubtext": "", "vitoclose": False}]
+        },
         "uidata": {keyword: {"xpos": 55, "ypos": 62}, launch: {"xpos": 55, "ypos": 190},
-                   browser: {"xpos": 255, "ypos": 62}}
+                   browser: {"xpos": 255, "ypos": 62},
+                   connect_keyword: {"xpos": 55, "ypos": 320}, connect_script: {"xpos": 255, "ypos": 320}}
     }
 
 def validate_workflow_metadata(data):
-    objects = {obj["type"]: obj for obj in data["objects"]}
-    keyword = objects["alfred.workflow.input.keyword"]
+    objects = {obj["type"]: obj for obj in data["objects"] if obj["type"] != "alfred.workflow.input.keyword"}
+    keyword = next(obj for obj in data["objects"] if obj.get("config", {}).get("keyword") == "aiop")
+    connect = next(obj for obj in data["objects"] if obj.get("config", {}).get("keyword") == "aiop-connect")
+    script = objects["alfred.workflow.action.script"]
     launch = objects["alfred.workflow.trigger.hotkey"]
     browser = objects["alfred.workflow.userinterface.alfredui"]
     assert keyword["config"]["keyword"] == "aiop"
@@ -698,7 +719,12 @@ def validate_workflow_metadata(data):
     assert launch["config"]["action"] == 0 and launch["config"]["argument"] == 0
     for source in (keyword, launch):
         assert data["connections"][source["uid"]][0]["destinationuid"] == browser["uid"]
-    assert len({obj["uid"] for obj in data["objects"]}) == 3
+    assert len({obj["uid"] for obj in data["objects"]}) == 5
+    assert data["connections"][connect["uid"]][0]["destinationuid"] == script["uid"]
+    assert script["config"]["script"] == "exec ./aio-preview connect-dialog"
+    config = data["userconfigurationconfig"]
+    assert {field["variable"] for field in config} == {"aio_server", "aio_username"}
+    assert all(field["config"]["default"] == "" and not field["config"]["required"] for field in config)
     assert data["bundleid"] == BUNDLE and data["version"] == VERSION
     print("Workflow launch metadata checks passed")
 
