@@ -7,7 +7,7 @@ Accepted baseline: RC1.3 (ee30753), owner reported PASS. RC2 is repository clean
 - Baseline: 124 tracked files; 78 inherited files under Assets, Previews, Sources and the old root builder, poster_ui.py, episode-rail.html, test_workflow.py.
 - Native builder imports preview.ui_components and preview.icon; explicitly compiles foundation/JellyfinClient.swift and preview Swift files; packages only preview/assets SVG inputs. No active dependency found on removed legacy tree.
 - Legacy archive preserves complete baseline and Git history. Historical docs move under docs/history; root build.py delegates to current native builder.
-- Keep existing main branch until RC2 acceptance. No history rewrite, public visibility change or GitHub Release.
+- RC2 functional acceptance reported 8/9; screenshot capture still needs retest. Promote the verified cleanup to main to correct the stale default repository view, independently of screenshot acceptance. No history rewrite, public visibility change or GitHub Release.
 
 ## Verify from fresh checkout
 
@@ -24,7 +24,7 @@ First command is portable; second requires macOS. Both Swift suites, universal s
 - Actual RC screenshots and clean-machine installation, including Gatekeeper/Keychain prompts.
 - Confirm rights/license for code and distributed assets; include required notices. See THIRD-PARTY-NOTICES.md.
 - Review reachable Git history and archives for private data and rights before making repo public.
-- After RC2 owner acceptance, fast-forward main if ancestry and lease permit.
+- Retest timed screenshot capture and CleanShot import on macOS. Default branch promotion does not imply screenshot or public release acceptance.
 - RC3: final versioned prebuilt artifact, checksum, signing/notarization decision, release/update mechanism and install instructions.
 
 No claim of native tests, clean-machine or distribution gates passing without evidence.
