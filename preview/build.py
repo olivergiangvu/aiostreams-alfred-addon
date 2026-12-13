@@ -12,11 +12,12 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from poster_ui import view, inline, label, button as native_button, dataview, event, shortcut, region, tab_keys
+from preview.icon import workflow_icon_png
 
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
-NAME = "AIOStreams Add-on Preview"
-VERSION = "0.1.0-beta.1"
+NAME = "AIOStreams Add-on"
+VERSION = "0.1.0-beta.2"
 
 # Shared inventory for button hints, shortcut help and binding validation.
 SHORTCUT_GROUPS = (
@@ -36,7 +37,7 @@ SHORTCUT_GROUPS = (
         ("⌘⇧C", "Copy original filename (Sources)", ()),
     )),
     ("Catalogs", (
-        ("⌘F", "Focus source / catalog filter", ()), ("⌘⌥F", "Clear source filter", ("sourceFilterClear",)), ("⌥1", "All (Search / Catalogs)", ("cat-all", "searchAll")),
+        ("⌘F", "Focus source / catalog filter", ()), ("⌘⇧F", "Clear source filter", ("sourceFilterClear",)), ("⌥1", "All (Search / Catalogs)", ("cat-all", "searchAll")),
         ("⌥2", "Shows / Series", ("cat-series", "searchShows")), ("⌥3", "Movies", ("cat-movies", "searchMovies")),
         ("⌥4", "Collections", ("cat-collections",)), ("⌥5", "Other", ("cat-other",)),
     )),
@@ -608,7 +609,7 @@ def ui():
                 event("launched", action("search", "{var:query}"))],
         shortcuts=[shortcut("⌘L", focus("search")),
                    shortcut("⌘F", action("focus-filter", "{var:activeView}", "{var:sourceLoadingActive}", "{var:helpOpen}")),
-                   shortcut("⌘⌥F", source_filter_clear),
+                   shortcut("⌘⇧F", source_filter_clear),
                    shortcut("⌘K", help_action(True)),
                    shortcut("⌘⇧K", help_action(False)),
                    shortcut("⌘↓", action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}")),
@@ -664,19 +665,42 @@ def ui():
 def metadata():
     keyword = str(uuid5(NAMESPACE_DNS, BUNDLE + "/keyword")).upper()
     browser = str(uuid5(NAMESPACE_DNS, BUNDLE + "/browser")).upper()
+    launch = str(uuid5(NAMESPACE_DNS, BUNDLE + "/launch-hotkey")).upper()
     return {
         "name": NAME, "bundleid": BUNDLE, "version": VERSION, "category": "Entertainment",
-        "description": "Native Jellyfin-only AIOStreams integration preview.",
+        "description": "Native keyboard-first AIOStreams companion for Alfred 6.",
+        "webaddress": "https://github.com/olivergiangvu/aiostreams-alfred-addon",
+        "readme": "Open with aiop or configure the optional Hotkey Trigger. Suggested: Control+Option+Command+M if free on your Mac. Clear source filter: Command+Shift+F. Same server/profile as AIOStreams Desktop.",
         "createdby": "Truong Giang Vu (UI foundation inspired by Popped / Emilio Ayala)",
         "objects": [
             {"uid": keyword, "type": "alfred.workflow.input.keyword", "version": 1,
              "config": {"keyword": "aiop", "text": NAME, "subtext": "Browse AIOStreams", "argumenttype": 1, "withspace": True}},
+            {"uid": launch, "type": "alfred.workflow.trigger.hotkey", "version": 2,
+             "config": {"action": 0, "argument": 0, "hotkey": 0, "hotmod": 0, "hotstring": "",
+                        "focusedappvariable": False, "focusedappvariablename": "", "leftcursor": False,
+                        "modsmode": 0, "relatedAppsMode": 0}},
             {"uid": browser, "type": "alfred.workflow.userinterface.alfredui", "version": 1,
              "config": {"path": PACKAGE, "launchmode": 0, "stackview": False}}
         ],
-        "connections": {keyword: [{"destinationuid": browser, "modifiers": 0, "modifiersubtext": "", "vitoclose": False}]},
-        "uidata": {keyword: {"xpos": 55, "ypos": 62}, browser: {"xpos": 255, "ypos": 62}}
+        "connections": {source: [{"destinationuid": browser, "modifiers": 0, "modifiersubtext": "", "vitoclose": False}]
+                        for source in (keyword, launch)},
+        "uidata": {keyword: {"xpos": 55, "ypos": 62}, launch: {"xpos": 55, "ypos": 190},
+                   browser: {"xpos": 255, "ypos": 62}}
     }
+
+def validate_workflow_metadata(data):
+    objects = {obj["type"]: obj for obj in data["objects"]}
+    keyword = objects["alfred.workflow.input.keyword"]
+    launch = objects["alfred.workflow.trigger.hotkey"]
+    browser = objects["alfred.workflow.userinterface.alfredui"]
+    assert keyword["config"]["keyword"] == "aiop"
+    assert launch["config"]["hotmod"] == 0 and not launch["config"]["hotstring"]
+    assert launch["config"]["action"] == 0 and launch["config"]["argument"] == 0
+    for source in (keyword, launch):
+        assert data["connections"][source["uid"]][0]["destinationuid"] == browser["uid"]
+    assert len({obj["uid"] for obj in data["objects"]}) == 3
+    assert data["bundleid"] == BUNDLE and data["version"] == VERSION
+    print("Workflow launch metadata checks passed")
 
 def validate_navigation_layout(document):
     """Guard native selection/activation and episode layout structure."""
@@ -743,11 +767,11 @@ def validate_navigation_layout(document):
         assert "⌘" not in node.get("text", "") and "⌥" not in node.get("text", ""), identifier
     assert components["shortcutOverlay"]["hidden"] and components["sourceLoading"]["hidden"]
     assert global_keys["⌘F"]["args"][1] == "focus-filter"
-    assert "⌘⇧F" not in global_keys
-    assert global_keys["⌘⌥F"]["args"][1] == "source-filter"
+    assert "⌘⌥F" not in global_keys
+    assert global_keys["⌘⇧F"]["args"][1] == "source-filter"
     assert components["sourceFilter"]["events"][0]["action"]["args"][1] == "source-filter"
     assert components["sourceFilter"]["events"][0]["action"]["async"] is False
-    assert components["sourceFilterClear"]["events"][0]["action"] == global_keys["⌘⌥F"]
+    assert components["sourceFilterClear"]["events"][0]["action"] == global_keys["⌘⇧F"]
     assert components["sourceCancel"]["events"][0]["action"][1]["args"][-1] == "{var:sourceLoadingActive}"
     for identifier, direction in (("heroPrevious", "previous"), ("heroNext", "next")):
         assert components[identifier]["events"][0]["action"] == global_keys["⌘←" if direction == "previous" else "⌘→"]
@@ -785,7 +809,10 @@ def main():
     document = ui()
     validate_navigation_layout(document)
     ui_json = json.dumps(document, ensure_ascii=False)
-    info_plist = plistlib.dumps(metadata(), sort_keys=False)
+    workflow_metadata = metadata()
+    validate_workflow_metadata(workflow_metadata)
+    info_plist = plistlib.dumps(workflow_metadata, sort_keys=False)
+    icon_png = workflow_icon_png()
     tests = out / "foundation-tests"
     subprocess.run(["swiftc", str(ROOT / "foundation/JellyfinClient.swift"),
                     str(ROOT / "Tests/FoundationTests.swift"), "-o", str(tests)], check=True)
@@ -816,6 +843,7 @@ def main():
     subprocess.run(["/usr/bin/codesign", "--verify", "--strict", str(binary)], check=True)
     with ZipFile(pending, "w", ZIP_DEFLATED) as z:
         z.writestr("info.plist", info_plist)
+        z.writestr("icon.png", icon_png)
         z.write(binary, "aio-preview")
         z.writestr(f"{PACKAGE}/ui.json", ui_json)
         z.write(ROOT / "preview/assets/episode-placeholder.svg", f"{PACKAGE}/assets/episode-placeholder.svg")
@@ -829,7 +857,7 @@ def main():
     with ZipFile(pending) as z:
         if z.testzip() is not None:
             raise RuntimeError("Workflow archive verification failed")
-        required = {"info.plist", "aio-preview", f"{PACKAGE}/ui.json", f"{PACKAGE}/run"}
+        required = {"info.plist", "icon.png", "aio-preview", f"{PACKAGE}/ui.json", f"{PACKAGE}/run"}
         if not required.issubset(z.namelist()) or len(z.namelist()) != len(set(z.namelist())):
             raise RuntimeError("Workflow archive missing required entries or contains duplicates")
         if plistlib.loads(z.read("info.plist"))["version"] != VERSION:
@@ -838,6 +866,8 @@ def main():
             raise RuntimeError("Workflow launcher not executable")
         if not (z.getinfo("aio-preview").external_attr >> 16) & 0o111:
             raise RuntimeError("Packaged runtime not executable")
+        if z.read("icon.png") != icon_png or not icon_png.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise RuntimeError("Workflow icon verification failed")
         if z.read("aio-preview") != binary.read_bytes():
             raise RuntimeError("Packaged runtime differs from verified signed binary")
         if z.read(f"{PACKAGE}/ui.json") != ui_json.encode("utf-8"):
