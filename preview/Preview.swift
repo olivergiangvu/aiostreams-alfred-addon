@@ -463,6 +463,8 @@ enum PreviewPrefetch {
                 let cancel = PreviewPresentation.isSourceLoadingBack(command)
                 var ids: UI = [
                     "sourceLoading": ["hidden": !loading],
+                    "searchIndicator": ["hidden": true],
+                    "heading": ["hidden": false],
                     "shortcutOverlay": ["hidden": true],
                     "sourceLoadingTitle": ["text": title ?? "Selected title"],
                     "status": ["text": loading ? "Finding available sources…" : (cancel ? "Source search cancelled." : "Loading…")]
@@ -485,8 +487,8 @@ enum PreviewPrefetch {
                     let message = arguments.first == "return"
                         ? "No previous search. Type a title and press Return."
                         : "Enter at least two characters to search."
-                    emit(["variables": ["focusZone": "search"], "update": ["relayout": false,
-                          "ids": ["search": ["focus": true], "status": ["text": message]]]])
+                    emit(searchIndicatorFinished(["variables": ["focusZone": "search"], "update": ["relayout": false,
+                          "ids": ["search": ["focus": true], "status": ["text": message]]]]))
                     return
                 }
                 let id = try PreviewRequest.begin()
@@ -598,10 +600,12 @@ enum PreviewPrefetch {
             else if error is PreviewKeychain.Failure { message = "Keychain access failed. Check the macOS prompt or use aiop-connect." }
             else { message = "Request failed (network, decoding or local error)." }
             if args.first == "begin" {
-                emit(["variables": ["requestID": ""], "update": ["ids": ["status": ["text": message]]]])
+                emit(searchIndicatorFinished(["variables": ["requestID": ""], "update": ["ids": ["status": ["text": message]]]]))
             } else if args.first == "load" {
                 emit(args.count > 1 && PreviewRequest.current(args[1]) ? completed(update(["status": ["text": message]])) : [:])
-            } else if args.first == "search-action" || args.first == "ui" { emit(update(["status": ["text": message]])) }
+            } else if args.first == "search-action" {
+                emit(searchIndicatorFinished(update(["status": ["text": message]])))
+            } else if args.first == "ui" { emit(update(["status": ["text": message]])) }
             else { print(message); exit(1) }
         }
     }
@@ -640,9 +644,23 @@ enum PreviewPrefetch {
         return output
     }
 
+    // Hide only the transient indicator; preserve a new heading's text.
+    static func searchIndicatorFinished(_ result: UI) -> UI {
+        var output = result
+        var changes = output["update"] as? UI ?? [:]
+        var ids = changes["ids"] as? UI ?? [:]
+        var heading = ids["heading"] as? UI ?? [:]
+        heading["hidden"] = false
+        ids["heading"] = heading
+        ids["searchIndicator"] = ["hidden": true]
+        changes["ids"] = ids
+        output["update"] = changes
+        return output
+    }
+
     static func completed(_ result: UI) -> UI {
         if result["finish"] != nil { return result }
-        var output = result
+        var output = searchIndicatorFinished(result)
         var changes = output["update"] as? UI ?? [:]
         var ids = changes["ids"] as? UI ?? [:]
         ids["sourceLoading"] = ["hidden": true]
