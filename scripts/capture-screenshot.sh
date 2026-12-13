@@ -1,32 +1,40 @@
 #!/bin/bash
-# Run with bash from the local macOS checkout. Interactive window capture only.
+# Capture on the main display after a delay, or import a reviewed CleanShot image.
 set -euo pipefail
-if [[ "$(uname -s)" != Darwin ]]; then
-  echo "Capture on the Mac with the installed Alfred workflow." >&2
-  exit 1
-fi
+usage() {
+  echo "Usage: bash scripts/capture-screenshot.sh VIEW [--import IMAGE | --window]"
+  echo "Views: search searching sources details favorites pinned shortcuts settings continue-watching"
+}
+[[ "$(uname -s)" == Darwin ]] || { echo "Run on macOS." >&2; exit 1; }
 case "${1:-}" in
   search|searching|sources|details|favorites|pinned|shortcuts|settings|continue-watching) view="$1" ;;
-  *) echo "Usage: bash scripts/capture-screenshot.sh {search|searching|sources|details|favorites|pinned|shortcuts|settings|continue-watching}" >&2; exit 2 ;;
+  *) usage; exit 2 ;;
 esac
 root="$(cd "$(dirname "$0")/.." && pwd)"
 version="$(sed -n 's/^VERSION = "\(.*\)"$/\1/p' "$root/preview/build.py")"
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$ ]] || { echo "Invalid build version" >&2; exit 1; }
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$ ]] || { echo "Invalid source version." >&2; exit 1; }
 destination="$root/docs/screenshots/$version-$view.png"
-if [[ -e "$destination" ]]; then
-  echo "File exists: $destination. Move or remove it explicitly before recapturing." >&2
-  exit 1
-fi
+[[ ! -e "$destination" ]] || { echo "File exists: $destination. Rename it before recapturing." >&2; exit 1; }
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-echo "Open the installed workflow and prepare the screen. Capture begins in 5 seconds. Esc cancels."
-sleep 5
-/usr/sbin/screencapture -i -w -o -x "$tmp/capture.png"
-if [[ ! -s "$tmp/capture.png" ]]; then
-  echo "No screenshot captured." >&2
-  exit 1
+if [[ $# -eq 3 && "$2" == "--import" ]]; then
+  [[ -f "$3" ]] || { echo "Image not found: $3" >&2; exit 1; }
+  # sips converts supported formats such as PNG, JPEG and WebP to PNG.
+  /usr/bin/sips -s format png "$3" --out "$tmp/capture.png" >/dev/null
+elif [[ $# -eq 2 && "$2" == "--window" ]]; then
+  echo "In 5 seconds, select the workflow window. Esc cancels."
+  sleep 5
+  /usr/sbin/screencapture -i -w -o -x "$tmp/capture.png" || { echo "Capture failed or cancelled." >&2; exit 1; }
+elif [[ $# -eq 1 ]]; then
+  echo "Return to Alfred now. Main display will be captured in 7 seconds (no click required)."
+  /usr/sbin/screencapture -x -m -T 7 "$tmp/capture.png" || { echo "Capture failed. Check Screen Recording permission for Terminal." >&2; exit 1; }
+else
+  usage; exit 2
 fi
+[[ -s "$tmp/capture.png" ]] || { echo "No screenshot captured. Check Screen Recording permission or use --import." >&2; exit 1; }
+/usr/bin/sips -g pixelWidth -g pixelHeight "$tmp/capture.png"
 mkdir -p "$(dirname "$destination")"
-mv "$tmp/capture.png" "$destination"
+# Do not overwrite another capture.
+(set -o noclobber; cat "$tmp/capture.png" > "$destination")
 echo "Saved: $destination"
-echo "Review the PNG before git add/commit. No upload performed."
+echo "Review/crop the image and confirm the installed version. No upload or commit performed."
