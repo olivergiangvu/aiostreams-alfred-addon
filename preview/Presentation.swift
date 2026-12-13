@@ -43,6 +43,16 @@ struct PreviewPreferences: Codable, Equatable {
     var prefetch = true
     // Optional for backwards-compatible decoding of earlier preference files.
     var combineSearch: Bool? = nil
+    var homeView: String? = nil
+
+    var resolvedHomeView: String { Self.validHome(homeView) }
+    static func validHome(_ value: String?) -> String {
+        let allowed = ["resume", "catalogs", "favorites"]
+        return allowed.contains(value ?? "") ? (value ?? "resume") : "resume"
+    }
+    var homeLabel: String {
+        ["resume": "Continue Watching", "catalogs": "Catalogs", "favorites": "Favorites"][resolvedHomeView] ?? "Continue Watching"
+    }
 
     static var location: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -67,6 +77,9 @@ struct PreviewPreferences: Codable, Equatable {
         case "detail": detailBackdrop.toggle()
         case "prefetch": prefetch.toggle()
         case "search": combineSearch = !(combineSearch ?? false)
+        case "home":
+            let options = ["resume", "catalogs", "favorites"]
+            homeView = options[((options.firstIndex(of: resolvedHomeView) ?? 0) + 1) % options.count]
         default: return false
         }
         return true
@@ -77,7 +90,7 @@ struct PreviewPreferences: Codable, Equatable {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "0.1.0-beta.3"
+    static let version = "0.1.0-beta.4"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -135,7 +148,8 @@ enum PreviewDiagnostics {
             "Browse backdrop: " + (prefs.browseBackdrop ? "On" : "Off"),
             "Detail backdrop: " + (prefs.detailBackdrop ? "On" : "Off"),
             "Metadata prefetch: " + (prefs.prefetch ? "On" : "Off"),
-            "Search grouping: " + (prefs.combineSearch == true ? "Combined" : "Separate movies and shows")
+            "Search grouping: " + (prefs.combineSearch == true ? "Combined" : "Separate movies and shows"),
+            "Default home: " + prefs.homeLabel
         ].joined(separator: "\n")
     }
 }
@@ -249,16 +263,52 @@ enum PreviewPresentation {
         }
     }
 
-    static func filteredCatalogs(_ items: [JellyfinItem], group: String, term: String) -> [JellyfinItem] {
+    static func filteredCatalogs(_ items: [JellyfinItem], group: String, term: String, favorites: Set<String> = []) -> [JellyfinItem] {
         let words = term.split(whereSeparator: \.isWhitespace)
         var seen = Set<String>()
         return items.filter { item in
             let category = catalogGroup(item)
-            guard group == "all" || group == category else { return false }
+            guard group == "all" || group == category || (group == "favorites" && (try? AIOStreamsLink.normalizedID(item.Id)).map { favorites.contains($0) } == true) else { return false }
             let haystack = item.Name + " " + catalogGroupLabel(category) + " " + (item.CollectionType ?? "")
             guard words.allSatisfy({ haystack.localizedStandardContains(String($0)) }) else { return false }
             guard let id = try? AIOStreamsLink.normalizedID(item.Id) else { return false }
             return seen.insert(id).inserted
+        }
+    }
+
+    // IDs only. No server URLs, credentials, catalog names or media metadata.
+    // A separate stable hashed scope is supplied by the runtime.
+    static func favoriteIDs(_ raw: [String]) -> [String] {
+        var seen = Set<String>()
+        return Array(raw.compactMap { try? AIOStreamsLink.normalizedID($0) }
+            .filter { seen.insert($0).inserted }.prefix(256))
+    }
+
+    static func toggleFavorite(_ id: String, in current: [String]) -> [String]? {
+        guard let normalized = try? AIOStreamsLink.normalizedID(id) else { return nil }
+        var ids = favoriteIDs(current)
+        if let index = ids.firstIndex(of: normalized) { ids.remove(at: index) }
+        else {
+            guard ids.count < 256 else { return nil }
+            ids.append(normalized)
+        }
+        return ids
+    }
+
+    static func favoriteFirst(_ items: [JellyfinItem], favorites: Set<String>) -> [JellyfinItem] {
+        func pinned(_ item: JellyfinItem) -> Bool {
+            (try? AIOStreamsLink.normalizedID(item.Id)).map { favorites.contains($0) } ?? false
+        }
+        return items.filter(pinned) + items.filter { !pinned($0) }
+    }
+
+    static func launchCommand(query: String, home: String?) -> [String] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !term.isEmpty { return ["search", term] }
+        switch PreviewPreferences.validHome(home) {
+        case "catalogs": return ["catalogs", ""]
+        case "favorites": return ["catalogs", "", "favorites"]
+        default: return ["resume"]
         }
     }
 
@@ -521,9 +571,9 @@ enum PreviewPresentation {
             "hero": ["heroRows", "episodePlay", "search"],
             "season": ["seasonGrid", "heroMore", "search"],
             "movie": ["heroPlay", "heroMore", "search"],
-            "catalogPicker": ["catalogRows", "catalogFilter"],
+            "catalogPicker": ["catalogRows", "catalogFilter", "catalogFavorite"],
             "source": ["sourceRows", "sourceFilter", "sourceNative", "sourceRefresh", "sourceFilterClear"],
-            "settings": ["settingBrowse", "settingDetail", "settingPrefetch", "clearMetadata", "clearArtwork", "settingSearch", "diagnosticRun", "diagnosticCopy", "settingsDone"],
+            "settings": ["settingBrowse", "settingDetail", "settingPrefetch", "clearMetadata", "clearArtwork", "settingSearch", "settingHome", "diagnosticRun", "diagnosticCopy", "settingsDone"],
             "info": ["infoRows", "search"]
         ]
         let choices = targets[view] ?? ["search"]
