@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "0.1.0-rc.1.1"
+VERSION = "0.1.0-rc.1.2"
 
 # Shared inventory for button hints, shortcut help and binding validation.
 SHORTCUT_GROUPS = (
@@ -172,13 +172,20 @@ def ui():
                       "{value:results.selected.sourceContext}", "{value:posters.selected.sourceContext}")
     def page(direction):
         return action("page", direction, "{var:browseMode}|{var:browseKey}", "{var:browseOffset}", "{var:browsePageSize}")
-    # Single request owner, shared by scoped Return and the submit button.
-    submit_search = {"type": "script", "src": "run", "args": ["search-action", "submit", "{value:search.text}"], "async": True}
-    return_search = {"type": "script", "src": "run", "args": ["search-action", "return", "{var:lastSearchKey}", "{var:lastSearchOffset}"], "async": True}
+    # Native textfield actioned handles Return, including text composition.
+    # Immediate JSON feedback does not wait for a helper or network request.
+    def search_action(mode, *args):
+        return [
+            {"type": "json", "src": {"pulse": {"interval": 0},
+                "update": {"relayout": False, "ids": {"status": {"text": "Searching…" if mode == "submit" else "Opening search results…"}}}}},
+            {"type": "script", "src": "run", "args": ["search-action", mode, *args], "async": True}
+        ]
+    submit_search = search_action("submit", "{value:search.text}")
+    return_search = search_action("return", "{var:lastSearchKey}", "{var:lastSearchOffset}")
     search = {
         "type": "textfield", "id": "search", "focus": True,
         "placeholder": "Search movies and series…",
-        "font": {"size": 15},
+        "font": {"size": 15}, "events": [event("actioned", search_action("submit", "{value:self.text}"))],
         "constraints": {"size": {"height": 36}}
     }
     settings_action = action("settings", "{var:activeView}", "{value:posters.selected.uid}", "{value:results.selected.uid}", "{value:heroRows.selected.uid}", "{value:seasonGrid.selected.uid}", "{value:catalogRows.selected.uid}", "{value:sourceRows.selected.uid}")
@@ -619,8 +626,7 @@ def ui():
             region(view("border", [
                 region(icon_button("find", "Submit search", "magnifyingglass", submit_search), "right", {"width": 36}, left=4),
                 region(view("stack", [search],
-                            id="searchInputZone", shortcuts=[shortcut("↩", submit_search),
-                                       shortcut("↓", action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}")),
+                            id="searchInputZone", shortcuts=[shortcut("↓", action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}")),
                                        *tab_content(), *tab_content(backwards=True)]), "centre")
             ], id="searchGroup"), "centre")
         ], constraints={"size": {"height": 36}}),
@@ -856,13 +862,19 @@ def validate_navigation_layout(document):
     assert {"search", "find"}.issubset(search_group_ids)
     assert not {"search", "find"}.intersection(toolbar_ids)
     scoped = {entry["shortcut"]: entry["action"] for entry in components["searchInputZone"]["shortcuts"]}
-    assert scoped["↩"] == components["find"]["events"][0]["action"]
-    assert scoped["↩"]["args"] == ["search-action", "submit", "{value:search.text}"]
-    assert scoped["↩"]["async"] is True
-    assert not components["search"].get("events")  # single Return owner; no duplicate native dispatch
-    assert global_keys["⌘1"]["args"] == ["search-action", "return", "{var:lastSearchKey}", "{var:lastSearchOffset}"]
-    assert global_keys["⌘1"]["async"] is True
-    assert "↩" not in global_keys
+    assert "↩" not in scoped and "↩" not in global_keys
+    assert [e["triggers"] for e in components["search"]["events"]] == ["actioned"]
+    native_submit = components["search"]["events"][0]["action"]
+    button_submit = components["find"]["events"][0]["action"]
+    assert native_submit[0] == button_submit[0]
+    assert native_submit[1]["args"] == ["search-action", "submit", "{value:self.text}"]
+    assert button_submit[1]["args"] == ["search-action", "submit", "{value:search.text}"]
+    assert global_keys["⌘1"][1]["args"] == ["search-action", "return", "{var:lastSearchKey}", "{var:lastSearchOffset}"]
+    for steps in (native_submit, button_submit, global_keys["⌘1"]):
+        assert len(steps) == 2 and steps[0]["type"] == "json"
+        assert steps[0]["src"]["pulse"]["interval"] == 0
+        assert steps[0]["src"]["update"]["relayout"] is False
+        assert steps[1]["async"] is True
     for key, identifier in (("⌥1", "searchAll"), ("⌥2", "searchShows"), ("⌥3", "searchMovies")):
         assert components[identifier]["events"][0]["action"] == global_keys[key]
     assert components["watchlist"]["events"][0]["action"] == global_keys["⌘4"]
