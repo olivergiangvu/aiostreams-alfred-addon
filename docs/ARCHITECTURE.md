@@ -155,3 +155,7 @@ Scoped Next Up including resumable episodes resolves series playback without sca
 ### Aired episode semantics
 
 Season totals use AIOStreams aggregate watch percentage and remaining count, never total minus remaining unless the inferred aired count equals total. Future/virtual episodes are read-only in the episode browser. No changes to server watch state.
+
+### Back-only browse snapshots
+
+Cache rendered Search/Catalog pages with existing artwork jobs, keyed by hashed account identity, mode, key and offset. TTL 45 seconds; max 16; explicit browsing bypasses the cache. Back recreates request-scoped artwork jobs and restores original UID through existing selection logic. No raw API payloads, credentials or playback URLs. Continue Watching stays live.

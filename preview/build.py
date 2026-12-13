@@ -252,11 +252,12 @@ def ui():
         ]), "top", {"height": 150}),
         region(inline("vertical", [
             label("seasonName", size=12, weight="semibold", textalign="centre"),
-            label("seasonProgress", size=10, secondary=True, textalign="centre")
+            label("seasonProgress", size=10, secondary=True, textalign="centre"),
+            label("seasonExtra", size=10, secondary=True, textalign="centre")
         ], spacing=1), "centre")
     ], id="seasonCell", padding=3, cornerradius=7)
     season_activate = action("hero-season", "{var:heroID}", "{value:seasonGrid.selected.itemID}", "{var:heroTargetID}")
-    season_grid = dataview("seasonGrid", season_cell, 181, cols=6, spacing=5, hidden=True,
+    season_grid = dataview("seasonGrid", season_cell, 195, cols=6, spacing=5, hidden=True,
                           events=native_activation("seasonGrid", season_activate), behaviour=click_selection, accessibility={"label": "Seasons"})
     compact_focus(season_grid, "seasonCell", "seasonFrame")
     season_grid["cell"]["init"].update({"seasonCount.hidden": True, "seasonCountText.text": ""})

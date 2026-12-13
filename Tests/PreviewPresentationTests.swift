@@ -61,7 +61,7 @@ import Foundation
         assert(alias.explicitVersionID(itemID: "a1110100000001a1a0ffffffff000000") == "a1110100000001a1a0ffffffff000001")
         assert(PreviewPresentation.sourceFacts(alias).contains("1080p · HEVC · HDR · Atmos"))
         let resumeEpisode = try item("""
-        {"Id":"e1","Name":"Resume","Type":"Episode","SeriesId":"s1","UserData":{"LastPlayedDate":"2026-12-01T00:00:00Z","PlaybackPositionTicks":10000000}}
+        {"Id":"e1","Name":"Resume","Type":"Episode","SeriesId":"s1","UserData":{"LastPlayedDate":"2020-12-01T00:00:00Z","PlaybackPositionTicks":10000000}}
         """)
         let nextEpisode = try item("""
         {"Id":"e2","Name":"Next","Type":"Episode","SeriesId":"s1","aiostreams":{"showWatchedAt":"2026-12-12T00:00:00Z"}}
@@ -158,10 +158,10 @@ import Foundation
         """)
         assert(PreviewPresentation.artworkProgress(nearEndPosition) == 99)
         let epMetadata = try item("""
-        {"Id":"ep","Name":"Episode 2","Type":"Episode","ParentIndexNumber":1,"IndexNumber":2,"PremiereDate":"2026-12-01T00:00:00Z","Overview":"An episode synopsis.","RunTimeTicks":23400000000,"OfficialRating":"TV-MA","CommunityRating":8.5,"UserData":{"Played":false,"PlaybackPositionTicks":6000000000}}
+        {"Id":"ep","Name":"Episode 2","Type":"Episode","ParentIndexNumber":1,"IndexNumber":2,"PremiereDate":"2020-12-01T00:00:00Z","Overview":"An episode synopsis.","RunTimeTicks":23400000000,"OfficialRating":"TV-MA","CommunityRating":8.5,"UserData":{"Played":false,"PlaybackPositionTicks":6000000000}}
         """)
         let fixedNow = Date(timeIntervalSince1970: 1797120000)
-        assert(PreviewPresentation.episodeRelease(epMetadata, now: fixedNow) == "Aired 1 Dec 2026")
+        assert(PreviewPresentation.episodeRelease(epMetadata, now: fixedNow) == "Aired 1 Dec 2020")
         assert(PreviewPresentation.episodeOverview(epMetadata) == "An episode synopsis.")
         assert(PreviewPresentation.episodePreviewFacts(epMetadata).contains("TV-MA"))
         assert(!PreviewPresentation.episodePreviewFacts(epMetadata).contains("★"))

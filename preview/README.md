@@ -134,3 +134,7 @@ Series Detail opened from a series row requests scoped `/Shows/NextUp?SeriesId=.
 ## Preview 3.15 — aired-aware season counts
 
 AIOStreams ChildCount includes scheduled episodes, while UnplayedItemCount and PlayedPercentage count aired episodes. Infer the aired denominator only from a consistent integer ratio; otherwise show remaining/total separately, or All aired watched when the denominator is unknown. Episode list labels future/virtual entries Unaired, excludes them from page watch counts, and guards Play/Sources while retaining Desktop details. No per-season counting request. macOS/server verification pending.
+
+### Back-only browse snapshot cache
+
+Search and Catalog pages retain a private account-scoped UI snapshot for 45 seconds, up to 16 pages. Back restores rows, page and artwork jobs without another metadata request; missing/evicted artwork or expired data falls back to the usual fetch. Explicit Search/Catalog navigation and Continue Watching always use fresh metadata. Reconfiguration/disconnect clears snapshots. No raw responses or stream tokens are stored. Scroll restoration remains best-effort via selected UID; season/episode/info screens are not yet cached. Local build/runtime tests pending.

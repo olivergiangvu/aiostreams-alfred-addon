@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import CryptoKit
 
 typealias UI = [String: Any]
 
@@ -34,6 +35,69 @@ enum PreviewRequest {
     }
 }
 
+// Short-lived, account-scoped render snapshots for Back only. Never store
+// raw API responses, credentials, signed streams or playback information.
+enum PreviewBrowseCache {
+    static let ttl: TimeInterval = 45
+    static func directory() -> URL {
+        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("browse-cache-v1", isDirectory: true)
+    }
+    static func file(account: PreviewAccount, mode: String, key: String, offset: Int) -> URL {
+        let parts = [account.server, account.deviceID, account.login.User.Id, mode, key, String(offset)]
+        let bytes = (try? JSONSerialization.data(withJSONObject: parts)) ?? Data()
+        let hash = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        return directory().appendingPathComponent(hash + ".json")
+    }
+    static func clear() { try? FileManager.default.removeItem(at: directory()) }
+    static func save(_ result: UI, jobs: [UI], account: PreviewAccount, mode: String, key: String, offset: Int) {
+        guard ["search", "catalog"].contains(mode) else { return }
+        do {
+            let dir = directory()
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            let target = file(account: account, mode: mode, key: key, offset: offset)
+            let data = try JSONSerialization.data(withJSONObject: ["render": result, "jobs": jobs])
+            try data.write(to: target, options: .atomic)
+            let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+            let ranked = files.compactMap { url -> (URL, Date)? in
+                guard let values = try? url.resourceValues(forKeys: [.contentModificationDateKey]),
+                      let date = values.contentModificationDate else { return nil }
+                return (url, date)
+            }.sorted { $0.1 > $1.1 }
+            for (index, entry) in ranked.enumerated() where index >= 16 || Date().timeIntervalSince(entry.1) > ttl {
+                try? FileManager.default.removeItem(at: entry.0)
+            }
+        } catch { /* Cache is optional. */ }
+    }
+    static func restore(account: PreviewAccount, mode: String, key: String, offset: Int, requestID: String?) -> UI? {
+        guard ["search", "catalog"].contains(mode), let requestID, PreviewRequest.current(requestID) else { return nil }
+        let url = file(account: account, mode: mode, key: key, offset: offset)
+        guard let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
+              Date().timeIntervalSince(modified) >= 0, Date().timeIntervalSince(modified) <= ttl,
+              let bytes = try? Data(contentsOf: url),
+              let snapshot = (try? JSONSerialization.jsonObject(with: bytes)) as? UI,
+              var result = snapshot["render"] as? UI,
+              let jobs = snapshot["jobs"] as? [UI],
+              let update = result["update"] as? UI, let ids = update["ids"] as? UI,
+              let posters = ids["posters"] as? UI, let data = posters["data"] as? UI,
+              let rows = data["src"] as? [UI] else { return nil }
+        // Cached art may have been evicted; fall back to a normal fetch.
+        for row in rows {
+            if let image = row["posterImage.image"] as? UI, let path = image["src"] as? String,
+               !FileManager.default.fileExists(atPath: path) { return nil }
+        }
+        result["pulse"] = ["interval": 0]
+        if !jobs.isEmpty {
+            guard let jobFile = PreviewRequest.artworkJob(requestID),
+                  let encoded = try? JSONSerialization.data(withJSONObject: jobs),
+                  PreviewRequest.current(requestID),
+                  (try? encoded.write(to: jobFile, options: .atomic)) != nil else { return nil }
+            result["pulse"] = ["src": "run", "args": ["poster-artwork", "{var:requestID}"],
+                               "interval": 0.2, "intervalmode": "delay"]
+        }
+        return PreviewRequest.current(requestID) ? result : nil
+    }
+}
+
 @main struct Preview {
     static func main() async {
         let args = Array(CommandLine.arguments.dropFirst())
@@ -52,9 +116,11 @@ enum PreviewRequest {
                 try await client.authenticate(username: username, password: password)
                 guard let login = client.login else { throw AIOClientError.unauthenticated }
                 try PreviewKeychain.save(PreviewAccount(server: server, deviceID: deviceID, login: login))
+                PreviewBrowseCache.clear()
                 print("Connected. Session stored in macOS Keychain.")
             case "disconnect":
                 try PreviewKeychain.clear()
+                PreviewBrowseCache.clear()
                 print("Local session removed.")
             case "begin":
                 let id = try PreviewRequest.begin()
@@ -189,6 +255,9 @@ enum PreviewRequest {
                     "posters": grid ? data.merging(["hidden": false, "focus": !rows.isEmpty]) { _, n in n } : ["hidden": true],
                     "previousPage": ["enabled": offset > 0], "nextPage": ["enabled": more]
                 ]]]
+        if let requestID, progressive, PreviewRequest.current(requestID), !rows.isEmpty {
+            PreviewBrowseCache.save(result, jobs: jobs, account: account, mode: mode, key: key, offset: offset)
+        }
         if let requestID, progressive, !jobs.isEmpty,
            let file = PreviewRequest.artworkJob(requestID),
            let encoded = try? JSONSerialization.data(withJSONObject: jobs),
@@ -375,8 +444,10 @@ enum PreviewRequest {
             let seasonArt = images
             let seasons: [UI] = seasonItems.compactMap { season in
                 guard let sid = try? AIOStreamsLink.normalizedID(season.Id) else { return nil }
+                let facts = PreviewPresentation.seasonFacts(season).components(separatedBy: " · ")
                 var row: UI = ["uid": sid, "itemID": sid, "kind": "Season",
-                               "seasonName.text": season.Name, "seasonProgress.text": PreviewPresentation.seasonFacts(season),
+                               "seasonName.text": season.Name, "seasonProgress.text": facts.first ?? "",
+                               "seasonExtra.text": facts.dropFirst().joined(separator: " · "),
                                "seasonImage.hidden": seasonArt[season.Id] == nil,
                                "seasonPlaceholder.hidden": seasonArt[season.Id] != nil,
                                "seasonCount.hidden": PreviewPresentation.unwatchedBadge(season) == nil,
@@ -537,6 +608,7 @@ enum PreviewRequest {
     static func handle(_ args: [String], requestID: String? = nil) async throws -> UI {
         if let requestID, !PreviewRequest.current(requestID) { return [:] }
         var command = args.first ?? ""
+        let restoringBack = command == "back"
         var a = Array(args.dropFirst())
         if command == "dispatch" {
             guard a.count == 10, ["grid", "list"].contains(a[1]) else { return [:] }
@@ -571,6 +643,10 @@ enum PreviewRequest {
         }
         guard let account = try PreviewKeychain.load() else {
             return update(["status": ["text": "Not connected. Run bash preview/setup.sh on your Mac first."]])
+        }
+        if restoringBack, let key = a.first,
+           let cached = PreviewBrowseCache.restore(account: account, mode: command, key: key, offset: offset, requestID: requestID) {
+            return cached
         }
         let client = try account.client()
         switch command {
