@@ -401,6 +401,43 @@ enum PreviewPresentation {
                 languages.isEmpty ? "Not reported" : languages, subText, provider]
     }
 
+    // nil means the action does not actually request playable sources.
+    // Indexes match build.py's direct, dispatch and context-key action payloads.
+    static func sourceLoadingTitle(_ command: [String]) -> String? {
+        func title(_ id: String, _ kind: String, _ value: String) -> String? {
+            guard !id.isEmpty, ["Movie", "Episode"].contains(kind) else { return nil }
+            let clean = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            return clean.isEmpty ? (kind == "Episode" ? "Selected episode" : "Selected movie") : clean
+        }
+        switch command.first {
+        case "sources":
+            guard command.count == 7 else { return nil }
+            return title(command[1], command[2], command[6])
+        case "source-refresh":
+            guard command.count == 7, command[1] == "source" else { return nil }
+            return title(command[2], command[3], command[6])
+        case "dispatch":
+            guard command.count == 13, command[1] == "sources" else { return nil }
+            if command[2] == "grid" { return title(command[7], command[8], command[12]) }
+            if command[2] == "list" { return title(command[3], command[4], command[11]) }
+            return nil
+        case "context-key":
+            guard command.count == 29, command[1] == "sources" else { return nil }
+            switch command[2] {
+            case "grid": return title(command[8], command[9], command[12])
+            case "list": return title(command[3], command[4], command[7])
+            case "hero": return title(command[13], command[14], command[17])
+            case "season", "movie": return title(command[18], command[19], command[21])
+            default: return nil
+            }
+        default: return nil
+        }
+    }
+
+    static func isSourceLoadingBack(_ command: [String]) -> Bool {
+        command.count == 19 && command[0] == "navigate-back" && command[18] == "1"
+    }
+
     static func sourceContext(_ item: JellyfinItem) -> String {
         if item.Type == "Episode" {
             return [item.SeriesName, episodeCode(item), item.Name].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
