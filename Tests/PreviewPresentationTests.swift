@@ -13,6 +13,17 @@ import Foundation
         assert(PreviewPresentation.browseActivation(kind: "Series", mode: "catalog") == "open")
         assert(PreviewPresentation.browseActivation(kind: "Episode", mode: "resume") == "open")
         assert(PreviewPresentation.browseActivation(kind: "Folder", mode: "catalog") == "open")
+        let prefsDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: prefsDir) }
+        let prefsURL = prefsDir.appendingPathComponent("preferences.json")
+        var prefs = PreviewPreferences.load(from: prefsURL)
+        assert(prefs == PreviewPreferences())
+        assert(prefs.toggle("browse") && prefs.toggle("prefetch") && prefs.toggle("detail"))
+        assert(!prefs.toggle("unknown"))
+        try prefs.save(to: prefsURL)
+        assert(PreviewPreferences.load(from: prefsURL) == prefs)
+        try Data("invalid".utf8).write(to: prefsURL)
+        assert(PreviewPreferences.load(from: prefsURL) == PreviewPreferences())
         let stream = try JSONDecoder().decode(JellyfinMediaSource.self, from: Data("""
         {"Name":"Test","aiostreams":{"resolution":"2160p","quality":"WEB-DL","visualTags":["DV"],"audioTags":["Atmos"]},"MediaStreams":[{"Type":"Audio","Codec":"eac3","Channels":6,"Language":"eng"},{"Type":"Subtitle","Language":"vie"}]}
         """.utf8))

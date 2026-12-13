@@ -1,5 +1,40 @@
 import Foundation
 
+// Local UI preferences, deliberately separate from account credentials.
+struct PreviewPreferences: Codable, Equatable {
+    var browseBackdrop = true
+    var detailBackdrop = true
+    var prefetch = true
+
+    static var location: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("local.alfred.aiostreams-addon.preview", isDirectory: true)
+            .appendingPathComponent("preferences-v1.json")
+    }
+
+    static func load(from url: URL = location) -> Self {
+        guard let data = try? Data(contentsOf: url), let prefs = try? JSONDecoder().decode(Self.self, from: data) else { return Self() }
+        return prefs
+    }
+
+    func save(to url: URL = location) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        try JSONEncoder().encode(self).write(to: url, options: .atomic)
+    }
+
+    mutating func toggle(_ key: String) -> Bool {
+        switch key {
+        case "browse": browseBackdrop.toggle()
+        case "detail": detailBackdrop.toggle()
+        case "prefetch": prefetch.toggle()
+        default: return false
+        }
+        return true
+    }
+}
+
+
 /// Captions deliberately live outside the supplied artwork. AIOMetadata may
 /// already have drawn ratings and other badges into the poster image.
 enum PreviewPresentation {

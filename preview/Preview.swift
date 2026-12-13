@@ -161,12 +161,14 @@ enum PreviewPrefetch {
         })
     }
     static func samplePulse() -> UI {
-        ["src": "run", "args": ["prefetch-sample", "{var:requestID}", "{var:prefetchID}", "{var:prefetchKind}"],
+        guard PreviewPreferences.load().prefetch else { return ["interval": 0] }
+        return ["src": "run", "args": ["prefetch-sample", "{var:requestID}", "{var:prefetchID}", "{var:prefetchKind}"],
          "interval": 0.2, "intervalmode": "delay"]
     }
     static func sample(id: String, kind: String) -> UI {
         let stop: UI = ["pulse": ["interval": 0]]
-        guard let candidate = JellyfinPrefetchPolicy.candidate(id: id, kind: kind) else { return stop }
+        guard PreviewPreferences.load().prefetch,
+              let candidate = JellyfinPrefetchPolicy.candidate(id: id, kind: kind) else { return stop }
         let variables: UI = ["prefetchSampleID": candidate, "prefetchSampleKind": kind]
         let pulse: UI = ["src": "run", "args": ["prefetch-run", "{var:requestID}", "{var:prefetchID}", "{var:prefetchKind}",
                                                 "{var:prefetchSampleID}", "{var:prefetchSampleKind}"],
@@ -175,7 +177,7 @@ enum PreviewPrefetch {
     }
     static func run(requestID: String, id: String, kind: String, sampledID: String, sampledKind: String) async -> UI {
         let stop: UI = ["pulse": ["interval": 0]]
-        guard PreviewRequest.current(requestID),
+        guard PreviewPreferences.load().prefetch, PreviewRequest.current(requestID),
               let candidate = JellyfinPrefetchPolicy.stableCandidate(id: id, kind: kind, sampledID: sampledID, sampledKind: sampledKind),
               let account = try? PreviewKeychain.load(),
               var client = try? account.client() else { return stop }
@@ -343,8 +345,14 @@ enum PreviewPrefetch {
         if let variables = output["variables"] as? UI,
            let view = variables["activeView"] as? String,
            var changes = output["update"] as? UI, var ids = changes["ids"] as? UI {
-            if view != "grid" { ids["browseBackdropLayer"] = ["hidden": true] }
+            let prefs = PreviewPreferences.load()
+            if view != "grid" || !prefs.browseBackdrop { ids["browseBackdropLayer"] = ["hidden": true] }
+            if !prefs.detailBackdrop {
+                ids["windowBackdrop"] = ["hidden": true]
+                ids["windowBackdropWash"] = ["hidden": true]
+            }
             if view != "source" { ids["sourcePanel"] = ["hidden": true] }
+            if view != "settings" { ids["settingsPanel"] = ["hidden": true] }
             var vars = variables
             let browse = view == "grid" || view == "list"
             let previous = view == "hero" ? "heroPrevious" : "previousPage"
@@ -433,7 +441,7 @@ enum PreviewPrefetch {
             }
             return row
         }
-        let prefetch = progressive && ["search", "catalog"].contains(mode) && !rows.isEmpty
+        let prefetch = PreviewPreferences.load().prefetch && progressive && ["search", "catalog"].contains(mode) && !rows.isEmpty
         let total = page.TotalRecordCount.map { "/\($0)" } ?? ""
         let countLabel = mode == "resume" && !rows.isEmpty ? "\(offset + 1)–\(offset + rows.count)\(total)" : "\(rows.count)\(total)"
         let notice = diagnostics > 0 ? " · \(diagnostics) notice(s) hidden" : ""
@@ -589,7 +597,7 @@ enum PreviewPrefetch {
         var ids: UI = [:]
         var replacements: UI = [:]
         if mode == "detail-artwork", batch.first?["role"] as? String == "header", let item = items.first {
-            let images = await PreviewArtwork(client: client, account: account).heroAssets(for: item, seasons: [])
+            let images = await PreviewArtwork(client: client, account: account).heroAssets(for: item, seasons: [], includeBackdrop: PreviewPreferences.load().detailBackdrop)
             if let path = images[item.Id] { ids["heroImage"] = ["hidden": false, "image": ["type": "file", "src": path]] }
             if let path = images["hero-logo"] {
                 ids["heroLogo"] = ["hidden": false, "image": ["type": "file", "src": path]]
@@ -720,11 +728,12 @@ enum PreviewPrefetch {
         // No-season fallback keeps header handling synchronous; the episode
         // renderer owns the only pulse for that screen.
         let progressive = requestID.map(PreviewRequest.current) == true && (!series || !seasonItems.isEmpty)
-        let images = await PreviewArtwork(client: client, account: account).heroAssets(for: item, seasons: seasonItems, seasonProgress: seasonProgress, cacheOnly: progressive)
+        let showBackdrop = PreviewPreferences.load().detailBackdrop
+        let images = await PreviewArtwork(client: client, account: account).heroAssets(for: item, seasons: seasonItems, seasonProgress: seasonProgress, cacheOnly: progressive, includeBackdrop: showBackdrop)
         var jobs: [UI] = []
         if progressive && (images[item.Id] == nil ||
             (images["hero-logo"] == nil && (item.ImageTags?["Logo"] != nil || item.ParentLogoImageTag != nil)) ||
-            (images["hero-backdrop"] == nil && (item.BackdropImageTags?.first != nil || item.ParentBackdropImageTags?.first != nil))) {
+            (showBackdrop && images["hero-backdrop"] == nil && (item.BackdropImageTags?.first != nil || item.ParentBackdropImageTags?.first != nil))) {
             jobs.append(["role": "header", "item": posterArtworkDescriptor(item)])
         }
         let image: UI = images[item.Id].map { ["image": ["type": "file", "src": $0], "hidden": false] } ?? ["hidden": true]
@@ -966,11 +975,72 @@ enum PreviewPrefetch {
                 "update": ["relayout": true, "ids": ids]]
     }
 
+    static func settingsScreen(_ prefs: PreviewPreferences, message: String) -> UI {
+        var ids: UI = [:]
+        for key in ["hero", "episodePanel", "infoPanel", "catalogPanel", "postersZone", "resultsZone",
+                    "sourcePanel", "windowBackdrop", "windowBackdropWash", "browseBackdropLayer",
+                    "details", "desktop", "sources"] { ids[key] = ["hidden": true] }
+        ids["settingsPanel"] = ["hidden": false]
+        ids["heading"] = ["text": "Settings"]
+        ids["settingBrowse"] = ["text": prefs.browseBackdrop ? "On" : "Off"]
+        ids["settingDetail"] = ["text": prefs.detailBackdrop ? "On" : "Off"]
+        ids["settingPrefetch"] = ["text": prefs.prefetch ? "On" : "Off"]
+        ids["settingsMessage"] = ["text": message]
+        ids["previousPage"] = ["enabled": false]
+        ids["nextPage"] = ["enabled": false]
+        ids["status"] = ["text": "⌘[ Done · Preferences stored locally"]
+        return ["variables": ["activeView": "settings"], "update": ["relayout": true, "ids": ids]]
+    }
+
     static func handle(_ args: [String], requestID: String? = nil) async throws -> UI {
         if let requestID, !PreviewRequest.current(requestID) { return [:] }
         var command = args.first ?? ""
         let restoringBack = command == "back"
         var a = Array(args.dropFirst())
+        if ["settings", "setting-toggle", "setting-clear"].contains(command) {
+            var prefs = PreviewPreferences.load()
+            var message = "Changes apply when you return to browsing."
+            if command == "settings" {
+                guard a.count == 5, a[0] != "settings" else { return [:] }
+            } else {
+                guard a.count == 2, a[0] == "settings" else { return [:] }
+                if command == "setting-toggle", prefs.toggle(a[1]) {
+                    do {
+                        try prefs.save()
+                        PreviewBrowseCache.clear()
+                        if !prefs.prefetch { PreviewPrefetch.clear() }
+                        message = "Saved locally."
+                    } catch { prefs = PreviewPreferences.load(); message = "Could not save preferences." }
+                } else if command == "setting-clear" {
+                    if a[1] == "metadata" {
+                        PreviewBrowseCache.clear()
+                        PreviewDetailCache.clear()
+                        PreviewPrefetch.clear()
+                        message = "Metadata cache clear requested. Account and artwork kept."
+                    } else if a[1] == "artwork" {
+                        if let account = try? PreviewKeychain.load() {
+                            let directory = PreviewArtwork.cacheDirectory(account: account)
+                            do {
+                                if FileManager.default.fileExists(atPath: directory.path) {
+                                    try FileManager.default.removeItem(at: directory)
+                                }
+                                PreviewBrowseCache.clear()
+                                message = "Artwork cache cleared for this account. Account kept."
+                            } catch { message = "Could not clear artwork cache." }
+                        } else { message = "Connect an account before clearing artwork." }
+                    }
+                }
+            }
+            var result = settingsScreen(prefs, message: message)
+            if command == "settings" {
+                var vars = result["variables"] as? UI ?? [:]
+                vars["settingsOriginView"] = a[0]
+                let selection = ["grid": a[1], "list": a[2], "hero": a[3], "season": a[4]]
+                vars["settingsOriginUID"] = selection[a[0]] ?? ""
+                result["variables"] = vars
+            }
+            return result
+        }
         if command == "source-refresh" {
             guard a.count == 6, a[0] == "source" else { return [:] }
             return try await handle(["sources", a[1], a[2], a[3], "", a[4], a[5]], requestID: requestID)
@@ -1051,7 +1121,7 @@ enum PreviewPrefetch {
             return update(["search": ["text": a.first ?? ""], "status": ["text": "Search or choose a library."]])
         }
         if command == "focus-content" {
-            let targets = ["grid": "posters", "hero": "heroRows", "season": "seasonGrid", "info": "infoRows", "movie": "heroPlay", "catalogPicker": "catalogRows", "source": "sourceRows"]
+            let targets = ["grid": "posters", "hero": "heroRows", "season": "seasonGrid", "info": "infoRows", "movie": "heroPlay", "catalogPicker": "catalogRows", "source": "sourceRows", "settings": "settingBrowse"]
             let target = targets[a.first ?? ""] ?? "results"
             return ["update": ["relayout": false, "ids": [target: ["focus": true]]]]
         }
@@ -1065,7 +1135,7 @@ enum PreviewPrefetch {
         var client = try account.client(navigationCache: PreviewDetailCache.session(account: account, command: command, arguments: a, requestID: requestID))
         // Only a matching newly opened detail may consume the speculative item.
         // Continue Watching, playback, Sources and scoped Next Up remain live.
-        if let requestID, a.count >= 2,
+        if PreviewPreferences.load().prefetch, let requestID, a.count >= 2,
            command == "hero" || (command == "open" && a[1] == "Series"),
            let id = JellyfinPrefetchPolicy.candidate(id: a[0], kind: a[1]) {
             client.prefetchedItemCache = PreviewPrefetch.cache(account: account, requestID: requestID, writable: false)
@@ -1094,6 +1164,26 @@ enum PreviewPrefetch {
             }
             return try await detail(a[0], account: account, client: client, requestID: requestID)
         case "navigate-back":
+            if a.count >= 17, a[0] == "settings" {
+                let originView = a[12], selected = a[13]
+                switch originView {
+                case "catalogPicker":
+                    return try await catalogPicker(group: a[6], term: a[7], account: account, client: client)
+                case "season", "movie":
+                    return try await detail(a[5].isEmpty ? a[1] : a[5], account: account, client: client,
+                                            preferredSeasonID: selected, requestID: requestID)
+                case "hero":
+                    return try await heroEpisodes(seriesID: a[1], seasonID: a[8], offset: max(0, min(100_000, Int(a[9]) ?? 0)),
+                                                  account: account, client: client, preferredID: selected, requestID: requestID)
+                case "info":
+                    return try await handle(["hero-info", a[1]], requestID: requestID)
+                case "source":
+                    return try await handle(["sources", a[11], a[14], a[15], "", a[10], a[16]], requestID: requestID)
+                default:
+                    let result = try await handle(["back", a[2], a[3], a[4]], requestID: requestID)
+                    return restoreBrowseSelection(result, preferred: selected)
+                }
+            }
             if a.count >= 12, a[0] == "source", ["season", "movie"].contains(a[10]) {
                 return try await detail(a[5].isEmpty ? a[1] : a[5], account: account, client: client, requestID: requestID)
             }

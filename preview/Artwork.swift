@@ -89,7 +89,7 @@ struct PreviewArtwork {
 
     // All visible hero art, including season posters, shares the existing
     // two-second deadline and four-connection session. No request on keypress.
-    func heroAssets(for item: JellyfinItem, seasons: [JellyfinItem], seasonProgress: [String: Int] = [:], cacheOnly: Bool = false) async -> [String: String] {
+    func heroAssets(for item: JellyfinItem, seasons: [JellyfinItem], seasonProgress: [String: Int] = [:], cacheOnly: Bool = false, includeBackdrop: Bool = true) async -> [String: String] {
         defer { session.finishTasksAndInvalidate() }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                   attributes: [.posixPermissions: 0o700])
@@ -98,9 +98,11 @@ struct PreviewArtwork {
         else if let id = item.ParentLogoItemId, let tag = item.ParentLogoImageTag, !tag.isEmpty {
             jobs.append(.logo(id, tag))
         }
-        if let tag = item.BackdropImageTags?.first, !tag.isEmpty { jobs.append(.backdrop(item.Id, tag)) }
-        else if let id = item.ParentBackdropItemId, let tag = item.ParentBackdropImageTags?.first, !tag.isEmpty {
-            jobs.append(.backdrop(id, tag))
+        if includeBackdrop {
+            if let tag = item.BackdropImageTags?.first, !tag.isEmpty { jobs.append(.backdrop(item.Id, tag)) }
+            else if let id = item.ParentBackdropItemId, let tag = item.ParentBackdropImageTags?.first, !tag.isEmpty {
+                jobs.append(.backdrop(id, tag))
+            }
         }
         jobs += seasons.map { HeroJob.poster($0) }
         let result = await bounded(jobs) { job in

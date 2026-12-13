@@ -15,7 +15,7 @@ from poster_ui import view, inline, label, button, dataview, event, shortcut, re
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on Preview"
-VERSION = "0.1.0-preview.3.20"
+VERSION = "0.1.0-preview.3.20.1"
 
 def action(*args):
     if args[0] in ("init", "focus-content"):
@@ -64,10 +64,10 @@ def ui():
     def icon_button(identifier, title, symbol, command, **props):
         hints = {"find": "⌘1", "resume": "⌘2", "catalogs": "⌘3", "details": "⌘I",
                  "desktop": "⌘D", "sources": "⌘S", "heroPlay": "⌘P", "heroSources": "⌘S",
-                 "heroDesktop": "⌘D", "heroMore": "⌘I"}
+                 "heroDesktop": "⌘D", "heroMore": "⌘I", "settingsButton": "⌘,"}
         hint = title + (" · " + hints[identifier] if identifier in hints else "")
         # Alfred overlays button image and text. Use one or the other.
-        if identifier in ("details", "desktop", "sources"):
+        if identifier in ("details", "desktop", "sources", "settingsButton"):
             return button(identifier, "", command,
                           image={"type": "symbol", "src": symbol, "size": {"width": 16}},
                           constraints={"size": {"width": 36, "height": 28}},
@@ -99,7 +99,7 @@ def ui():
             label(key + "Value", size=12, weight="medium", colour="#FFFFFF")
         ], id=key, hidden=True, spacing=3)
     def back_action():
-        return action("navigate-back", "{var:activeView}", "{var:heroID}", "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}", "{var:heroOriginID}", "{var:catalogGroup}", "{var:catalogTerm}", "{var:heroSeasonID}", "{var:heroOffset}", "{var:sourceReturn}", "{var:sourceOriginID}")
+        return action("navigate-back", "{var:activeView}", "{var:heroID}", "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}", "{var:heroOriginID}", "{var:catalogGroup}", "{var:catalogTerm}", "{var:heroSeasonID}", "{var:heroOffset}", "{var:sourceReturn}", "{var:sourceOriginID}", "{var:settingsOriginView}", "{var:settingsOriginUID}", "{var:sourceKind}", "{var:sourceResume}", "{var:sourceTitle}")
     def selection(target):
         return tuple("{value:" + target + ".selected." + field + "}" for field in ("itemID", "kind", "resume", "version"))
     selected = selection("results")
@@ -116,13 +116,15 @@ def ui():
         "font": {"size": 15}, "events": [event("actioned", action("search", "{value:search.text}"))],
         "constraints": {"size": {"height": 36}}
     }
+    settings_action = action("settings", "{var:activeView}", "{value:posters.selected.uid}", "{value:results.selected.uid}", "{value:heroRows.selected.uid}", "{value:seasonGrid.selected.uid}")
     toolbar = inline("horizontal", [
         icon_button("find", "Search", "magnifyingglass", action("search", "{value:search.text}")),
         icon_button("resume", "Continue Watching", "play.circle", action("resume")),
         icon_button("catalogs", "Catalogs", "square.grid.2x2", action("catalogs", "")),
         icon_button("details", "Details", "info.circle", dispatch("hero")),
         icon_button("desktop", "Desktop", "display", dispatch("details")),
-        icon_button("sources", "Sources", "list.bullet.rectangle", dispatch("sources"))
+        icon_button("sources", "Sources", "list.bullet.rectangle", dispatch("sources")),
+        icon_button("settingsButton", "Settings", "gearshape", settings_action)
     ], spacing=8, constraints={"size": {"height": 30}})
     row = view("border", [
         region(label("rowTitle", size=14, weight="semibold"), "top", {"height": 24}),
@@ -406,7 +408,33 @@ def ui():
                       "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", "{var:heroSourceTitle}",
                       "{var:heroID}", "{var:heroKind}",
                       *source_selected[:3], "{var:heroOriginID}", "{var:heroSeasonID}")
-    content = view("stack", [results_zone, posters_zone, hero_panel, episode_panel, info_panel, catalog_panel, source_panel, loading_panel], constraints={"size": {"height": 445}})
+    def setting_action(key):
+        return action("setting-toggle", "{var:activeView}", key)
+    def clear_action(key):
+        return action("setting-clear", "{var:activeView}", key)
+    def preference_row(identifier, title, description, key, hint):
+        return sized(view("border", [
+            region(button(identifier, "On", setting_action(key), tooltip=hint), "right", {"width": 76}, left=10),
+            region(inline("vertical", [
+                label(identifier + "Title", title, size=14, weight="semibold"),
+                label(identifier + "Description", description, size=11, secondary=True)
+            ], spacing=3), "centre")
+        ], padding=5), 52)
+    settings_panel = inline("vertical", [
+        label("settingsAppearance", "Appearance", size=15, weight="semibold"),
+        preference_row("settingBrowse", "Dynamic browse backdrop", "Cached artwork behind the selected poster.", "browse", "⌘⌥1"),
+        preference_row("settingDetail", "Cinematic detail backdrop", "Show and fetch background art for title details.", "detail", "⌘⌥2"),
+        label("settingsPerformance", "Performance", size=15, weight="semibold"),
+        preference_row("settingPrefetch", "Intelligent metadata prefetch", "One bounded request after a stable selection.", "prefetch", "⌘⌥3"),
+        label("settingsCache", "Cache management", size=15, weight="semibold"),
+        inline("horizontal", [
+            button("clearMetadata", "Clear metadata cache", clear_action("metadata"), tooltip="⌘⌥4"),
+            button("clearArtwork", "Clear artwork cache", clear_action("artwork"), tooltip="⌘⌥5")
+        ], spacing=8),
+        label("settingsMessage", "", size=12, secondary=True, linebreak="wordwrap"),
+        button("settingsDone", "Done · ⌘[", back_action())
+    ], id="settingsPanel", hidden=True, spacing=7, padding=10)
+    content = view("stack", [results_zone, posters_zone, hero_panel, episode_panel, info_panel, catalog_panel, source_panel, settings_panel, loading_panel], constraints={"size": {"height": 445}})
     pager = inline("horizontal", [
         button("back", "⌘[ Back", back_action()),
         button("previousPage", "⌘← Prev", page("previous"), enabled=False),
@@ -416,7 +444,7 @@ def ui():
     ], spacing=8)
     root = inline("vertical", [
         view("border", [
-            region(toolbar, "right", {"width": 410}, left=10),
+            region(toolbar, "right", {"width": 450}, left=10),
             region(view("stack", [search],
                         shortcuts=[shortcut("↓", action("focus-content", "{var:activeView}"))]), "centre")
         ], constraints={"size": {"height": 36}}),
@@ -450,6 +478,12 @@ def ui():
                    shortcut("⌘↑", context_key("seasons")),
                    shortcut("⌘R", source_retry),
                    shortcut("⌘⇧D", source_native),
+                   shortcut("⌘,", settings_action),
+                   shortcut("⌘⌥1", setting_action("browse")),
+                   shortcut("⌘⌥2", setting_action("detail")),
+                   shortcut("⌘⌥3", setting_action("prefetch")),
+                   shortcut("⌘⌥4", clear_action("metadata")),
+                   shortcut("⌘⌥5", clear_action("artwork")),
                    *[shortcut("⌥" + str(i + 1), action("catalog-key", "{var:activeView}", group, "{value:catalogFilter.text}"))
                      for i, group in enumerate(("all", "series", "movies", "collections", "other"))]])
     return {"bundleid": BUNDLE, "variablesconfig": {"query": {"src": "args[0]", "default": ""},
@@ -464,7 +498,8 @@ def ui():
             "catalogGroup": {"default": "all"}, "catalogTerm": {"default": ""},
             "sourceReturn": {"default": ""}, "sourceOriginID": {"default": ""},
             "sourceTitle": {"default": ""}, "sourceKind": {"default": ""}, "sourceResume": {"default": "0"},
-            "heroSourceTitle": {"default": ""}, "canPrevious": {"default": "0"}, "canNext": {"default": "0"}},
+            "heroSourceTitle": {"default": ""}, "canPrevious": {"default": "0"}, "canNext": {"default": "0"},
+            "settingsOriginView": {"default": ""}, "settingsOriginUID": {"default": ""}},
             "window": {"title": NAME, "size": {"width": 900, "height": 600}, "padding": 0,
                        "blur": True, "borderless": True, "cornerradius": 18,
                        "movablebybackground": True, "root": root}}
@@ -536,6 +571,12 @@ def validate_navigation_layout(document):
     assert components["sourceRows"]["events"][0]["action"][-1]["args"][0] == "focused-click"
     for key in ("⌘1", "⌘2", "⌘3", "⌘I", "⌘D", "⌘S", "⌘P", "⌘↑", "⌘R", "⌘⇧D", "⌥1", "⌥2", "⌥3", "⌥4", "⌥5"):
         assert key in global_keys
+    assert components["settingsPanel"]["hidden"] is True
+    assert global_keys["⌘,"][1]["args"][2] == "settings"
+    for key, value in (("⌘⌥1", "browse"), ("⌘⌥2", "detail"), ("⌘⌥3", "prefetch")):
+        assert global_keys[key][1]["args"][2:] == ["setting-toggle", "{var:activeView}", value]
+    for key, value in (("⌘⌥4", "metadata"), ("⌘⌥5", "artwork")):
+        assert global_keys[key][1]["args"][2:] == ["setting-clear", "{var:activeView}", value]
     print("Preview navigation/layout checks passed")
 
 

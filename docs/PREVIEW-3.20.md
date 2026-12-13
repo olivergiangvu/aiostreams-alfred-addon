@@ -10,3 +10,7 @@
 - Source fields are from PlaybackInfo only; missing tracks are Not reported, not evidence of absent subtitles. Provider notices are counted separately and not selectable.
 - Source back restores episode selection or title details where appropriate.
 - Native Alfred runtime and full macOS builds remain to be validated.
+
+## 3.20.1 — local settings
+
+Cmd+comma opens Settings; Cmd+Option+1/2/3 toggles browse backdrop, detail backdrop and metadata prefetch. Cmd+Option+4/5 clears local metadata/current-account artwork cache, respectively. Done/Back reconstructs the previous screen, including season/episode selection when available. Source return re-fetches versions rather than persisting expiring stream IDs. Login and watched state are unaffected. Progressive artwork remains enabled to avoid the previous synchronous loading regression. Subtitles remain best-effort: missing PlaybackInfo tracks do not mean there are no subtitles. No full macOS build/runtime validation has been performed here.
