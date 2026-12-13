@@ -1,5 +1,17 @@
 # 0.1.0 beta — release notes
 
+## Beta 5.1 — Favorites and Pinned Catalogs
+
+- Restore the native AIOStreams meaning of Favorites: server-backed movies and series, heart icon, Cmd+4.
+- Rename local catalog shortcuts to Pinned Catalogs: pin icon, Cmd+5, Option+6 within Catalogs; pinned rows use a filled pin rather than a star.
+- Place the two navigation buttons after Catalogs, in keyboard order. Move the title mutation control to the action group and use plus/minus symbols rather than a second heart. Cmd+Shift+B remains the title favorite toggle; Cmd+Shift+P remains the catalog pin toggle.
+- Rename the catalog-order preference to Pinned first. Default home can now select server Favorites separately from Pinned Catalogs. Existing saved homeView=favorites continues opening the pinned catalog group; no migration of stored IDs or server state.
+- Preserve the installed bundle ID, account/session, server API, Double Option and existing playback behavior.
+
+Acceptance: confirm toolbar order and glyphs, Cmd+4 and Cmd+5 destinations, pin/unpin and add/remove independently, four default home choices and migration of previous pinned home. Check Settings and keyboard directory fit the native window. Static audit only; full Mac build and visual/runtime UAT remain pending.
+
+Earlier release sections below are historical; their shortcut mappings are superseded by Beta 5.1.
+
 ## Beta 5 — server Watchlist, customization and performance profiling
 
 Baseline: Beta 4 (63a1cb9), owner confirmed acceptance. The server Watchlist was added at the owner's request during Beta 5, separate from Beta 4 local catalog pins.
