@@ -1,0 +1,29 @@
+# Launch hotkeys and compatibility
+
+The package includes a native Alfred Hotkey Trigger wired directly to the same Alfred UI object as the keyword. The trigger is deliberately unset: the user controls which global key is registered, rather than a hardcoded package shortcut.
+
+## Recommended setup
+
+1. Import the built workflow as an update.
+2. Open Alfred Preferences → Workflows → AIOStreams Add-on.
+3. Double-click the Hotkey Trigger connected to the UI.
+4. Set a free shortcut. Suggested: Ctrl+Option+Cmd+M (media). If it is occupied, choose another; Ctrl+Option+Cmd+A is an alternative only if free.
+5. Action: Pass through to workflow; Argument: None. Save, close Preferences and test from Finder and an ordinary application.
+6. Verify it opens the same browser as `aiop`, not the Desktop application directly. Test after the next workflow update.
+
+The keyword remains available even if the trigger is left unassigned. Do not use the same global combination for another BTT or Alfred action. Alfred can show conflicting triggers in its own editor and supports Related Apps restrictions, but cannot guarantee detection of other apps' global shortcuts.
+
+## BetterTouchTool and macOS
+
+- Clear source filter is Cmd+Shift+F, restored at the owner's request after removing the conflicting BTT binding. This is an in-window shortcut, not a global launcher.
+- Check BTT's All Apps/global triggers and app-specific groups before assigning a new launcher; check System Settings → Keyboard → Keyboard Shortcuts. In particular, avoid consuming the standard Cmd+Space/Option+Space launchers, screenshot combinations, common window-management shortcuts and the add-on's own contextual keys.
+- Keep BTT running for acceptance. If a global combination launches another action, change it in Alfred or resolve the conflicting binding in BTT. Do not disable all BTT triggers just to run this workflow.
+- Do not add a separate event tap/daemon. Alfred already manages the global trigger. If BTT is later preferred as the only trigger owner, evaluate Alfred's External Trigger interface instead of registering the same combination twice.
+
+## References
+
+- [Alfred Hotkey Trigger](https://www.alfredapp.com/help/workflows/triggers/hotkey/)
+- [Alfred hotkey troubleshooting](https://www.alfredapp.com/help/troubleshooting/workflows/)
+- [BetterTouchTool global and app-specific triggers](https://docs.folivora.ai/docs/configuration/global-vs-app-specific/)
+
+Customizable per-action in-window shortcuts remain a separate feature; Beta 2 restores the requested default and exposes a configurable global launcher via Alfred.
