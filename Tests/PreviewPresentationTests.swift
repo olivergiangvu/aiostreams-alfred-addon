@@ -100,6 +100,9 @@ import Foundation
         assert(PreviewPresentation.latencyLabel(1.25) == "1.25 s")
         assert(PreviewPresentation.latencyLabel(-1) == "Timing unavailable")
         assert(PreviewPresentation.latencyLabel(.infinity) == "Timing unavailable")
+        assert(PreviewPresentation.safeSourceFilename("Filename not reported") == nil)
+        assert(PreviewPresentation.compactSourceField("Not reported") == "—")
+        assert(PreviewPresentation.compactSourceField("AAC") == "AAC")
 
         assert(PreviewPresentation.pageCommand(direction: "next", view: "grid", allowed: "1", mode: "catalog", key: "a|B", offset: "12", size: "12", series: "", season: "", episodeOffset: "0") == ["page","next","catalog|a|B","12","12"])
         assert(PreviewPresentation.pageCommand(direction: "previous", view: "grid", allowed: "0", mode: "catalog", key: "a", offset: "0", size: "12", series: "", season: "", episodeOffset: "0") == nil)
