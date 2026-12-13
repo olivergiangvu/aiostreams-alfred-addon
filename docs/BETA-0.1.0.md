@@ -1,5 +1,26 @@
 # 0.1.0 beta — release notes
 
+## Beta 4 — favorite catalogs and quick access
+
+Baseline: Beta 3 (5564e29), owner accepted all 16 UAT items.
+
+- Catalogs has Pin / Unpin (Cmd+Shift+P), star icons for favorites, favorites-first ordering within each group, and a Favorites category (Option+6). Cmd+4 opens the favorites group from anywhere. Favorite changes are local only; they do not modify server settings, server favorites, watch state or Trakt.
+- Pin/unpin validates the selected ID against the account's available catalog list (live or existing short-lived UserViews cache). Selection is restored if still present. Favorites filtering intersects stored IDs with the available catalog list. Unavailable IDs remain saved but are not displayed.
+- Favorite IDs are normalized, deduplicated, capped at 256 and stored atomically in the local Application Support directory. Storage is partitioned by a hash of normalized server and authenticated user ID rather than per-login device ID. Cache clearing and disconnect preserve preferences and favorites for a future reconnect. Different accounts do not share favorite lists. This is local personalization, not cross-device synchronization.
+- Settings gains Default home view (Cmd+Option+7), cycling Continue Watching, Catalogs and Favorites. Existing preferences default to Continue Watching. Explicit keyword queries override the home preference; other navigation keys retain existing behavior.
+- Double Option launcher, native onboarding, source filter and all established playback/session behavior are unchanged.
+
+### Acceptance
+
+1. Build/import, verify footer and diagnostic version 0.1.0-beta.4. Existing account, settings and Double Option remain working.
+2. Open Catalogs; pin two entries and check star, ordering and counter. Open a pinned catalog, Back, confirm selection. Filter catalog names; pin/unpin using mouse and shortcut.
+3. Cmd+4 and Option+6 show only current account favorites. Unpin the last one and verify the empty state. Cache clear, close and reopen Alfred; favorites persist.
+4. Cycle the home setting, reopen workflow with no query, and verify each view. Explicit aiop query still searches. Restore Continue Watching if desired.
+5. When a second test profile is available, verify no favorites leak between profiles and reconnecting the original profile restores its favorites.
+6. Verify source selector, native playback, resume, search grouping, diagnostics and existing hotkeys.
+
+Static inventory: 46 mapped buttons, 39 unique root shortcuts. Sixteen isolated Swift assertions passed on Linux using the extracted favorite/filter/home helpers and a minimal item DTO. New tests are in the repository suite; full macOS build, live persistence, keyboard and layout remain to be validated.
+
 ## Beta 3 — native account configuration and onboarding
 
 - Alfred Configure Workflow now has optional HTTPS Jellyfin server and username/profile fields, blank by default. Non-secret values only: if the server path contains a configuration credential, leave the field empty and enter it in the connection dialog. No password or access-token field in Alfred preferences.
