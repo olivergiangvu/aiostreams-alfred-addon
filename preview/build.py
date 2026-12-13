@@ -10,15 +10,52 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from poster_ui import view, inline, label, button, dataview, event, shortcut, region
+from poster_ui import view, inline, label, button as native_button, dataview, event, shortcut, region
 
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on Preview"
-VERSION = "0.1.0-preview.3.20.1"
+VERSION = "0.1.0-preview.3.21"
+
+# Shared inventory for button hints, shortcut help and binding validation.
+SHORTCUT_GROUPS = (
+    ("Navigation", (
+        ("⌘L", "Focus search", ()), ("⌘1", "Search", ("find",)),
+        ("⌘2", "Continue Watching", ("resume",)), ("⌘3", "Catalogs", ("catalogs",)),
+        ("⌘↓", "Focus content", ()), ("⌘[", "Back / Done / Cancel", ("back", "settingsDone", "sourceCancel")),
+        ("⌘⇧←", "Back (alternative)", ()), ("⌘←", "Previous page", ("previousPage", "heroPrevious")),
+        ("⌘→", "Next page", ("nextPage", "heroNext")), ("⌘K", "Keyboard shortcuts", ("shortcutHelp",)),
+        ("⌘⇧K", "Close shortcuts", ("shortcutDone",)),
+    )),
+    ("Title & Playback", (
+        ("⌘I", "Details / Info", ("details", "heroMore")), ("⌘D", "Open in Desktop", ("desktop", "heroDesktop", "episodeDesktop")),
+        ("⌘S", "Select source", ("sources", "heroSources", "heroEpisodeSources")),
+        ("⌘P", "Play / Resume", ("heroPlay", "episodePlay")), ("⌘↑", "Seasons", ("heroSeasonBack",)),
+        ("⌘R", "Refresh sources", ("sourceRefresh",)), ("⌘⇧D", "Desktop source selector", ("sourceNative",)),
+    )),
+    ("Catalogs", (
+        ("⌘F", "Focus catalog filter / search", ()), ("⌥1", "All", ("cat-all",)),
+        ("⌥2", "Series", ("cat-series",)), ("⌥3", "Movies", ("cat-movies",)),
+        ("⌥4", "Collections", ("cat-collections",)), ("⌥5", "Other", ("cat-other",)),
+    )),
+    ("Settings", (
+        ("⌘,", "Settings", ("settingsButton",)), ("⌘⌥1", "Browse backdrop", ("settingBrowse",)),
+        ("⌘⌥2", "Detail backdrop", ("settingDetail",)), ("⌘⌥3", "Metadata prefetch", ("settingPrefetch",)),
+        ("⌘⌥4", "Clear metadata cache", ("clearMetadata",)), ("⌘⌥5", "Clear artwork cache", ("clearArtwork",)),
+    )),
+)
+BUTTON_SHORTCUTS = {identifier: (title, key) for _, entries in SHORTCUT_GROUPS
+                    for key, title, identifiers in entries for identifier in identifiers}
+ROOT_SHORTCUTS = {key for _, entries in SHORTCUT_GROUPS for key, _, _ in entries}
+
+def button(identifier, title, command, **props):
+    name, key = BUTTON_SHORTCUTS[identifier]
+    props["tooltip"] = name + " · " + key
+    props.setdefault("accessibility", {"label": name})
+    return native_button(identifier, title, command, **props)
 
 def action(*args):
-    if args[0] in ("init", "focus-content"):
+    if args[0] in ("init", "focus-content", "focus-filter"):
         return {"type": "script", "src": "run", "args": ["ui", *args], "async": False}
     # Match Popped's short begin + asynchronous load pattern.
     return [
@@ -99,7 +136,7 @@ def ui():
             label(key + "Value", size=12, weight="medium", colour="#FFFFFF")
         ], id=key, hidden=True, spacing=3)
     def back_action():
-        return action("navigate-back", "{var:activeView}", "{var:heroID}", "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}", "{var:heroOriginID}", "{var:catalogGroup}", "{var:catalogTerm}", "{var:heroSeasonID}", "{var:heroOffset}", "{var:sourceReturn}", "{var:sourceOriginID}", "{var:settingsOriginView}", "{var:settingsOriginUID}", "{var:sourceKind}", "{var:sourceResume}", "{var:sourceTitle}")
+        return action("navigate-back", "{var:activeView}", "{var:heroID}", "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}", "{var:heroOriginID}", "{var:catalogGroup}", "{var:catalogTerm}", "{var:heroSeasonID}", "{var:heroOffset}", "{var:sourceReturn}", "{var:sourceOriginID}", "{var:settingsOriginView}", "{var:settingsOriginUID}", "{var:sourceKind}", "{var:sourceResume}", "{var:sourceTitle}", "{var:sourceLoadingActive}")
     def selection(target):
         return tuple("{value:" + target + ".selected." + field + "}" for field in ("itemID", "kind", "resume", "version"))
     selected = selection("results")
@@ -249,8 +286,8 @@ def ui():
             region(label("episodeListHeading", size=12, secondary=True), "top", {"height": 22}),
             region(inline("horizontal", [
                 button("heroSeasonBack", "‹ Seasons", action("hero-seasons", "{var:heroOriginID}", "{var:heroSeasonID}"), tooltip="⌘↑"),
-                button("heroPrevious", "⌘←", action("hero-episode-page", "{var:heroID}", "{var:heroSeasonID}", "{var:heroOffset}", "previous"), tooltip="Previous episode page"),
-                button("heroNext", "⌘→", action("hero-episode-page", "{var:heroID}", "{var:heroSeasonID}", "{var:heroOffset}", "next"), tooltip="Next episode page")
+                button("heroPrevious", "‹", action("hero-episode-page", "{var:heroID}", "{var:heroSeasonID}", "{var:heroOffset}", "previous"), tooltip="Previous episode page"),
+                button("heroNext", "›", action("hero-episode-page", "{var:heroID}", "{var:heroSeasonID}", "{var:heroOffset}", "next"), tooltip="Next episode page")
             ], spacing=5), "bottom", {"height": 28}, top=5),
             region(hero_rows_zone, "centre")
         ]), "left", {"width": 366}, right=12),
@@ -360,14 +397,21 @@ def ui():
         ])
     source_cell = view("border", [
         region(label("sourceName", size=14, weight="semibold"), "top", {"height": 19}),
-        region(label("sourceProvider", size=11, secondary=True), "bottom", {"height": 15}),
-        region(view("grid", [source_metric("sourceVideo", "tv"), source_metric("sourceAudio", "speaker.wave.2"),
-                            source_metric("sourceLanguages", "globe"), source_metric("sourceSubtitles", "captions.bubble")],
-                    cols=2, rows=2, spacing=3), "centre")
+        region(source_metric("sourceProvider", "externaldrive"), "bottom", {"height": 18}),
+        region(inline("vertical", [
+            sized(view("border", [
+                region(source_metric("sourceVideo", "tv"), "left", {"width": 405}, right=8),
+                region(source_metric("sourceAudio", "speaker.wave.2"), "centre")
+            ]), 20),
+            sized(view("border", [
+                region(source_metric("sourceLanguages", "globe"), "left", {"width": 405}, right=8),
+                region(source_metric("sourceSubtitles", "captions.bubble"), "centre")
+            ]), 20)
+        ], spacing=2), "centre")
     ], id="sourceCell", padding=8, cornerradius=7)
     source_selected = selection("sourceRows")
     source_activate = action("open", *source_selected)
-    source_rows = dataview("sourceRows", source_cell, 83, spacing=3,
+    source_rows = dataview("sourceRows", source_cell, 103, spacing=4,
                            events=native_activation("sourceRows", source_activate), behaviour=click_selection,
                            accessibility={"label": "Playable versions"})
     source_zone = view("stack", [source_rows], shortcuts=keys("sourceRows", source_activate))
@@ -376,7 +420,7 @@ def ui():
     source_native = action("source-native", "{var:activeView}", "{var:sourceOriginID}", "{var:sourceResume}")
     source_panel = view("border", [
         region(inline("vertical", [
-            sized(label("sourceHeading", size=19, weight="semibold"), 25),
+            sized(label("sourceHeading", size=18, weight="semibold", linebreak="truncatetail"), 26),
             sized(label("sourceSummary", size=11, secondary=True), 16),
             sized(inline("horizontal", [
                 button("sourceNative", "Desktop selector", source_native, tooltip="⌘⇧D"),
@@ -388,11 +432,13 @@ def ui():
     loading_panel = view("stack", [
         view("stack", [], background="#16161EF5"),
         inline("vertical", [
-            {"type": "imageview", "resize": "fit", "image": {"type": "symbol", "src": "hourglass", "size": {"width": 32}}},
+            {"type": "webkitview", "id": "sourceSpinner", "constraints": {"size": {"height": 36}},
+             "text": """<style>html{color-scheme:dark}body{margin:0;display:grid;height:100vh;place-items:center;overflow:hidden}span{width:22px;height:22px;border:3px solid #ffffff40;border-right-color:#b49aff;border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){span{animation:none}}</style><span role="status" aria-label="Loading sources"></span>"""},
             label("sourceLoadingTitle", "Selected title", size=20, weight="semibold", textalign="centre"),
-            label("sourceLoadingCaption", "Finding versions…", size=15, textalign="centre"),
-            label("sourceLoadingNote", "Waiting for AIOStreams · ⌘[ Back", size=12, secondary=True, textalign="centre")
-        ], spacing=12, constraints={"position": "centre", "size": {"width": 600, "height": 160}})
+            label("sourceLoadingCaption", "Finding available sources…", size=15, textalign="centre"),
+            label("sourceLoadingNote", "Waiting for AIOStreams · ⌘[ Cancel", size=12, secondary=True, textalign="centre"),
+            sized(button("sourceCancel", "Cancel", back_action()), 30, 100)
+        ], spacing=12, constraints={"position": "centre", "size": {"width": 720, "height": 205}})
     ], id="sourceLoading", hidden=True, cornerradius=9)
     def page_key(direction):
         allowed = "canPrevious" if direction == "previous" else "canNext"
@@ -432,16 +478,59 @@ def ui():
             button("clearArtwork", "Clear artwork cache", clear_action("artwork"), tooltip="⌘⌥5")
         ], spacing=8),
         label("settingsMessage", "", size=12, secondary=True, linebreak="wordwrap"),
-        button("settingsDone", "Done · ⌘[", back_action())
+        button("settingsDone", "Done", back_action())
     ], id="settingsPanel", hidden=True, spacing=7, padding=10)
-    content = view("stack", [results_zone, posters_zone, hero_panel, episode_panel, info_panel, catalog_panel, source_panel, settings_panel, loading_panel], constraints={"size": {"height": 445}})
-    pager = inline("horizontal", [
-        button("back", "⌘[ Back", back_action()),
-        button("previousPage", "⌘← Prev", page("previous"), enabled=False),
-        button("nextPage", "⌘→ Next", page("next"), enabled=False),
-        label("status", "Connecting…", size=11, secondary=True),
-        label("buildVersion", VERSION, size=10, secondary=True)
-    ], spacing=8)
+    def help_action(show):
+        ids = {"shortcutOverlay": {"hidden": not show}}
+        if show:
+            ids["shortcutDone"] = {"focus": True}
+        result = {"type": "json", "src": {"update": {"relayout": True, "ids": ids}}}
+        return result if show else [result, action("focus-content", "{var:activeView}")]
+    def help_column(index, groups):
+        rows = []
+        for group, entries in groups:
+            rows.append(sized(label("helpGroup" + str(index) + group.replace(" ", ""), group, size=13, weight="semibold"), 20))
+            for pos, (key, title, _) in enumerate(entries):
+                row_id = "help" + str(index) + group.replace(" ", "") + str(pos)
+                rows.append(sized(view("border", [
+                    region(label(row_id + "Name", title, size=11), "centre"),
+                    region(label(row_id + "Key", key, size=11, secondary=True, textalign="right"), "right", {"width": 78}, left=6)
+                ]), 15))
+        return inline("vertical", rows, spacing=1)
+    help_overlay = view("stack", [
+        view("stack", [], background="#19191FFB"),
+        view("border", [
+            region(view("border", [
+                region(label("helpTitle", "Keyboard Shortcuts", size=19, weight="semibold"), "centre"),
+                region(button("shortcutDone", "Done", help_action(False)), "right", {"width": 85})
+            ]), "top", {"height": 30}, bottom=7),
+            region(view("border", [
+                region(help_column(0, SHORTCUT_GROUPS[:1]), "left", {"width": 250}, right=12),
+                region(help_column(2, SHORTCUT_GROUPS[3:]), "right", {"width": 244}, left=12),
+                region(help_column(1, SHORTCUT_GROUPS[1:3]), "centre")
+            ]), "centre"),
+            region(label("helpNavigation", "↑ ↓ ← → Move selection    ·    ↵ Open / Play    ·    Shortcuts are contextual", size=11, secondary=True), "bottom", {"height": 20})
+        ], padding=15)
+    ], id="shortcutOverlay", hidden=True, cornerradius=9)
+    content = view("stack", [results_zone, posters_zone, hero_panel, episode_panel, info_panel, catalog_panel, source_panel, settings_panel, help_overlay, loading_panel], constraints={"size": {"height": 445}})
+    pager = inline("vertical", [
+        sized(view("border", [
+            region(inline("horizontal", [
+                button("back", "Back", back_action()),
+                button("previousPage", "‹", page_key("previous"), enabled=False),
+                button("nextPage", "›", page_key("next"), enabled=False),
+            ], spacing=5), "left", {"width": 166}, right=8),
+            region(inline("horizontal", [
+                label("buildVersion", VERSION, size=10, secondary=True),
+                button("shortcutHelp", "", help_action(True),
+                       image={"type": "symbol", "src": "keyboard", "size": {"width": 18}},
+                       constraints={"size": {"width": 32, "height": 25}})
+            ], spacing=6), "right", {"width": 162}, left=8),
+            region(label("status", "Connecting…", size=11, secondary=True, textalign="centre"), "centre")
+        ]), 28),
+        sized(label("keyboardLegend", "⌘L Search · ⌘2 Continue Watching · ⌘3 Catalogs · ⌘K Shortcuts", size=11,
+                    secondary=True, textalign="centre"), 15)
+    ], spacing=2)
     root = inline("vertical", [
         view("border", [
             region(toolbar, "right", {"width": 450}, left=10),
@@ -463,6 +552,9 @@ def ui():
         events=[event("preload", action("init", "{var:query}")),
                 event("launched", action("search", "{var:query}"))],
         shortcuts=[shortcut("⌘L", focus("search")),
+                   shortcut("⌘F", action("focus-filter", "{var:activeView}")),
+                   shortcut("⌘K", help_action(True)),
+                   shortcut("⌘⇧K", help_action(False)),
                    shortcut("⌘↓", action("focus-content", "{var:activeView}")),
                    shortcut("⌘←", page_key("previous")),
                    shortcut("⌘→", page_key("next")),
@@ -498,6 +590,7 @@ def ui():
             "catalogGroup": {"default": "all"}, "catalogTerm": {"default": ""},
             "sourceReturn": {"default": ""}, "sourceOriginID": {"default": ""},
             "sourceTitle": {"default": ""}, "sourceKind": {"default": ""}, "sourceResume": {"default": "0"},
+            "sourceLoadingActive": {"default": "0"},
             "heroSourceTitle": {"default": ""}, "canPrevious": {"default": "0"}, "canNext": {"default": "0"},
             "settingsOriginView": {"default": ""}, "settingsOriginUID": {"default": ""}},
             "window": {"title": NAME, "size": {"width": 900, "height": 600}, "padding": 0,
@@ -577,7 +670,17 @@ def validate_navigation_layout(document):
         assert global_keys[key][1]["args"][2:] == ["setting-toggle", "{var:activeView}", value]
     for key, value in (("⌘⌥4", "metadata"), ("⌘⌥5", "artwork")):
         assert global_keys[key][1]["args"][2:] == ["setting-clear", "{var:activeView}", value]
-    print("Preview navigation/layout checks passed")
+    assert set(global_keys) == ROOT_SHORTCUTS, (set(global_keys) ^ ROOT_SHORTCUTS)
+    rendered_buttons = {identifier for identifier, node in components.items() if node["type"] == "button"}
+    assert rendered_buttons == set(BUTTON_SHORTCUTS), (rendered_buttons ^ set(BUTTON_SHORTCUTS))
+    for identifier in rendered_buttons:
+        node = components[identifier]
+        assert BUTTON_SHORTCUTS[identifier][1] in node["tooltip"]
+        assert "⌘" not in node.get("text", "") and "⌥" not in node.get("text", ""), identifier
+    assert components["shortcutOverlay"]["hidden"] and components["sourceLoading"]["hidden"]
+    assert global_keys["⌘F"]["args"][1] == "focus-filter"
+    assert components["sourceCancel"]["events"][0]["action"][1]["args"][-1] == "{var:sourceLoadingActive}"
+    print("Preview navigation/layout and keyboard inventory checks passed")
 
 
 def main():
