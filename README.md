@@ -4,7 +4,7 @@
 
 A native, keyboard-first macOS companion for browsing AIOStreams and opening playback in AIOStreams Desktop. Independent project; not an official AIOStreams release. Based on the native UI foundation of [Popped by Emilio Ayala](https://github.com/ayala/popped); original attribution and history retained. The project owner confirmed permission to reuse and rebrand the original source.
 
-**Current candidate: 0.1.0-beta.5.1** · Personal-use beta · Local macOS build
+**Current candidate: 0.1.0-rc.1** · Private release candidate · Local macOS build
 
 ## Features
 
@@ -37,7 +37,9 @@ Open Alfred and type `aiop` or `aiop Toy Story`. The package includes an **unass
 
 | Shortcut | Action |
 | --- | --- |
-| Cmd+1 / 2 / 3 | Search / Continue Watching / Catalogs |
+| Return in search field / Cmd+1 | Submit search |
+| Cmd+L | Focus search |
+| Cmd+2 / 3 | Continue Watching / Catalogs |
 | Cmd+4 | Favorites (server movies/series) |
 | Cmd+5 | Pinned Catalogs (local catalog pins) |
 | Cmd+Shift+B | Add/remove selected movie or series from Favorites |
@@ -60,4 +62,4 @@ Open Alfred and type `aiop` or `aiop Toy Story`. The package includes an **unass
 - [Release notes, acceptance and rollback](docs/BETA-0.1.0.md)
 - [Historical preview milestones](docs/history/preview-milestones.md) and [original upstream documentation](docs/UPSTREAM-README.md)
 
-Use only `preview/build.py` to build this companion. Inherited upstream files remain for provenance and dependency audit. Generated artifacts are ignored. Local ad-hoc-signed builds are not notarized; this is not a public release.
+Use only `preview/build.py` to build this companion. Run `python3 preview/build.py --validate-only` for portable generated UI and package-input checks. The active build uses a small attributed UI helper module; inherited upstream files remain for provenance. See [release readiness](docs/RELEASE-CHECKLIST.md). Generated artifacts are ignored. Local ad-hoc-signed builds are not notarized; this is not a public release.
