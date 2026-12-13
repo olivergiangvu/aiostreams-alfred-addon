@@ -4,12 +4,13 @@
 
 A native, keyboard-first macOS companion for browsing AIOStreams and opening playback in AIOStreams Desktop. Independent project; not an official AIOStreams release. Based on the native UI foundation of [Popped by Emilio Ayala](https://github.com/ayala/popped); original attribution and history retained. The project owner confirmed permission to reuse and rebrand the original source.
 
-**Current candidate: 0.1.0-beta.3** · Personal-use beta · Local macOS build
+**Current candidate: 0.1.0-beta.4** · Personal-use beta · Local macOS build
 
 ## Features
 
 - Search Movies and Shows with Desktop-compatible query windows, 12-poster local pagination and category switches.
 - Continue Watching, Next Up, dynamic catalogs, artwork, title/episode details and server-backed resume.
+- Favorite catalogs, quick access with Cmd+4 and a selectable default home view.
 - Compact source selector, original release filename, local multi-keyword source filter, metadata and copy filename.
 - Native Desktop playback handoff; no direct media URL playback or direct Trakt client.
 - Contextual keyboard navigation, shortcut directory, local cache controls, read-only diagnostics.
@@ -35,6 +36,8 @@ Open Alfred and type `aiop` or `aiop Toy Story`. The package includes an **unass
 | Shortcut | Action |
 | --- | --- |
 | Cmd+1 / 2 / 3 | Search / Continue Watching / Catalogs |
+| Cmd+4 | Favorite catalogs |
+| Cmd+Shift+P | Pin/unpin selected catalog |
 | Cmd+K | Keyboard directory |
 | Cmd+F | Focus source/catalog filter |
 | Cmd+Shift+F | Clear source filter |
