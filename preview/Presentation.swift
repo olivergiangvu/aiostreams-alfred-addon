@@ -1,5 +1,41 @@
 import Foundation
 
+ // Non-secret optional Alfred settings. Blank values preserve the existing
+ // Keychain session and allow private endpoint paths to stay in Keychain.
+struct PreviewConnectionConfiguration {
+    let server: String
+    let username: String
+
+    init(environment: [String: String] = ProcessInfo.processInfo.environment) {
+        server = (environment["aio_server"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        username = (environment["aio_username"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func normalizedServer(_ raw: String) -> String? {
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard var url = URLComponents(string: value), url.scheme?.lowercased() == "https",
+              let host = url.host, !host.isEmpty, url.user == nil, url.password == nil,
+              url.query == nil, url.fragment == nil,
+              value.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
+        url.scheme = "https"
+        url.host = host.lowercased()
+        if url.port == 443 { url.port = nil }
+        while url.percentEncodedPath.hasSuffix("/") { url.percentEncodedPath.removeLast() }
+        return url.url?.absoluteString
+    }
+
+    func matches(server stored: String, username storedUser: String?) -> Bool {
+        if !server.isEmpty {
+            guard let target = Self.normalizedServer(server),
+                  target == Self.normalizedServer(stored) else { return false }
+        }
+        if !username.isEmpty {
+            guard let storedUser, username == storedUser else { return false }
+        }
+        return true
+    }
+}
+
 // Local UI preferences, deliberately separate from account credentials.
 struct PreviewPreferences: Codable, Equatable {
     var browseBackdrop = true
@@ -41,7 +77,7 @@ struct PreviewPreferences: Codable, Equatable {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "0.1.0-beta.2"
+    static let version = "0.1.0-beta.3"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
