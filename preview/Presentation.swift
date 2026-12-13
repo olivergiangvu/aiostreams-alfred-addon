@@ -35,6 +35,71 @@ struct PreviewPreferences: Codable, Equatable {
 }
 
 
+// Support reports are composed from typed values only. No arbitrary error
+// descriptions, filenames, server addresses, identifiers or query strings.
+enum PreviewDiagnostics {
+    static let version = "0.1.0-preview.3.24"
+    enum Connection: String {
+        case notConnected = "Not connected", keychain = "Keychain unavailable"
+        case reachable = "Connected", unauthorized = "Authentication rejected"
+        case unavailable = "Connection failed"
+    }
+    struct Cache {
+        var files = 0
+        var bytes: Int64 = 0
+        var limited = false
+        var description: String {
+            "\(files) files · " + ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+                + (limited ? " (partial)" : "")
+        }
+    }
+    static func cacheStats(_ roots: [URL], maxEntries: Int = 20000) -> Cache {
+        var result = Cache()
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]
+        var visited = 0
+        for root in roots {
+            guard let rootValues = try? root.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey]),
+                  rootValues.isDirectory == true, rootValues.isSymbolicLink != true,
+                  let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(keys),
+                  options: [.skipsHiddenFiles], errorHandler: { _, _ in true }) else { continue }
+            for case let file as URL in walker {
+                visited += 1
+                if visited > maxEntries { result.limited = true; return result }
+                guard let values = try? file.resourceValues(forKeys: keys) else { continue }
+                if values.isSymbolicLink == true { walker.skipDescendants(); continue }
+                guard values.isRegularFile == true else { continue }
+                result.files += 1
+                result.bytes += Int64(max(0, values.fileSize ?? 0))
+            }
+        }
+        return result
+    }
+    static func safeTiming(_ raw: String) -> String {
+        guard let seconds = Double(raw), seconds.isFinite, seconds >= 0, seconds <= 3600 else { return "Not measured" }
+        return PreviewPresentation.latencyLabel(seconds)
+    }
+    static func report(connection: Connection, elapsed: Double?, catalogs: Int?,
+                       metadata: Cache, artwork: Cache?, lastHandler: String, lastSource: String,
+                       prefs: PreviewPreferences) -> String {
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        let connectionTime = elapsed.map { safeTiming(String($0)) } ?? "Not measured"
+        let catalogCount = catalogs.map { String(max(0, $0)) } ?? "Unavailable"
+        return [
+            "AIOStreams Add-on support report", "Build: " + version,
+            "macOS version: \(os.majorVersion).\(os.minorVersion).\(os.patchVersion)",
+            "Connection: " + connection.rawValue,
+            "UserViews check: " + connectionTime, "Catalog count: " + catalogCount,
+            "Last navigation handler: " + safeTiming(lastHandler),
+            "Last PlaybackInfo: " + safeTiming(lastSource),
+            "Local metadata/display state: " + metadata.description,
+            "Account artwork cache: " + (artwork?.description ?? "Unavailable"),
+            "Browse backdrop: " + (prefs.browseBackdrop ? "On" : "Off"),
+            "Detail backdrop: " + (prefs.detailBackdrop ? "On" : "Off"),
+            "Metadata prefetch: " + (prefs.prefetch ? "On" : "Off")
+        ].joined(separator: "\n")
+    }
+}
+
 /// Captions deliberately live outside the supplied artwork. AIOMetadata may
 /// already have drawn ratings and other badges into the poster image.
 enum PreviewPresentation {
@@ -399,7 +464,7 @@ enum PreviewPresentation {
             "movie": ["heroPlay", "heroMore", "search"],
             "catalogPicker": ["catalogRows", "catalogFilter"],
             "source": ["sourceRows", "sourceFilter", "sourceNative", "sourceRefresh", "sourceFilterClear"],
-            "settings": ["settingBrowse", "settingDetail", "settingPrefetch", "clearMetadata", "clearArtwork", "settingsDone"],
+            "settings": ["settingBrowse", "settingDetail", "settingPrefetch", "clearMetadata", "clearArtwork", "diagnosticRun", "diagnosticCopy", "settingsDone"],
             "info": ["infoRows", "search"]
         ]
         let choices = targets[view] ?? ["search"]
