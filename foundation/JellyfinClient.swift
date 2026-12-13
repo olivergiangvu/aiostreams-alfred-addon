@@ -70,6 +70,7 @@ struct JellyfinMediaStream: Decodable {
 struct AIOSourceMetadata: Decodable {
     let id: String?
     let name: String?
+    let filename: String?
     let description: String?
     let type: String?
     let addon: String?
