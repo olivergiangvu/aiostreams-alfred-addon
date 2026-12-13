@@ -58,7 +58,7 @@ Configure Double Option directly in Alfred's optional Hotkey Trigger (or choose 
 
 ## Screenshots
 
-[Current screenshot gallery and capture guide](docs/screenshots/README.md). New actual RC captures pending; no inherited Popped image or generated mockup is presented as the current product.
+[Product screenshot gallery](docs/screenshots/README.md) — actual Alfred workflow captures from the Preview, Beta and RC development milestones. Earlier captures retain their original version labels where navigation has since changed.
 
 ## Documentation
 

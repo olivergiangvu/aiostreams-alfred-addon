@@ -1,38 +1,9 @@
-# Screenshot gallery — RC2
+# Product screenshots
 
-Actual installed RC2 screenshots are pending. Old Popped screenshots are archived; mockups are not product screenshots.
+The gallery uses real captures from the installed Alfred workflow, including earlier builds where the relevant UI is substantially unchanged. Earlier screenshots retain their original version labels.
 
-From the local Mac checkout:
-```sh
-bash scripts/capture-screenshot.sh search
-bash scripts/capture-screenshot.sh sources
-bash scripts/capture-screenshot.sh details
-bash scripts/capture-screenshot.sh favorites
-bash scripts/capture-screenshot.sh pinned
-bash scripts/capture-screenshot.sh shortcuts
-bash scripts/capture-screenshot.sh settings
-```
+Selected captures: Continue Watching and Settings (RC2), Search Results (RC1.2), server Favorites (Beta 5, previously labelled Watchlist), and Source Selector (Preview 3.23). Older captures document the development history. The screenshot image files have been prepared separately and are not yet committed.
 
-Return to Alfred immediately after running the command. The default captures the main display after seven seconds without interactive window selection; this avoids the extra selection click that can dismiss Alfred. Crop/review the full-display screenshot before staging. Grant Screen Recording permission to Terminal if needed (System Settings → Privacy & Security → Screen & System Audio Recording; names vary by macOS), then relaunch Terminal.
+No generated mockups or AIOStreams Desktop reference images are included in the product gallery.
 
-For the preferred CleanShot workflow, capture the Alfred window in CleanShot and import the reviewed image (PNG, JPEG or supported WebP):
-
-```sh
-bash scripts/capture-screenshot.sh settings --import "/path/to/your/CleanShot.webp"
-```
-
-The optional `--window` flag retains the interactive capture if desired. The script derives the filename from source version; verify the installed version matches. It refuses overwrites and never commits/uploads. The screenshots supplied during RC2 UAT confirm the version but have not been published to the repository.
-
-| Screen | Status |
-| --- | --- |
-| Search and scopes | Pending |
-| Searching indicator | Optional (timed capture) |
-| Movie/series details | Pending |
-| Sources and filter | Pending |
-| Favorites | Pending — demo profile |
-| Pinned Catalogs | Pending |
-| Keyboard directory | Pending |
-| Settings | Pending |
-| Continue Watching | Optional — demo profile |
-
-Review captures before staging. Do not include account details, private endpoints, signed source URLs, personal watch history or unrelated desktop contents. Caption each with the actual installed version.
+Review personal viewing history and any provider details before making this private repository public.
