@@ -149,11 +149,11 @@ struct JellyfinNavigationCache {
         return directory.appendingPathComponent(key + ".json")
     }
 
-    func load(_ key: String, now: Date = Date()) -> JellyfinPage? {
+    func load(_ key: String, now: Date = Date(), maxAge: TimeInterval = JellyfinNavigationCache.ttl) -> JellyfinPage? {
         guard allowRead, let url = file(key),
               let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
               let modified = values.contentModificationDate, let size = values.fileSize,
-              size <= Self.maxBytes, (0...Self.ttl).contains(now.timeIntervalSince(modified)),
+              size <= Self.maxBytes, maxAge >= 0, (0...min(Self.ttl, maxAge)).contains(now.timeIntervalSince(modified)),
               let data = try? Data(contentsOf: url) else { return nil }
         return try? JSONDecoder().decode(JellyfinPage.self, from: data)
     }
@@ -195,12 +195,29 @@ struct JellyfinNavigationCache {
     }
 }
 
+// Prefetch is restricted to a stable, valid movie/series selection.
+enum JellyfinPrefetchPolicy {
+    static let maxAge: TimeInterval = 8
+    static let timeout: TimeInterval = 2
+    static func candidate(id: String, kind: String) -> String? {
+        guard ["Movie", "Series"].contains(kind) else { return nil }
+        return try? AIOStreamsLink.normalizedID(id)
+    }
+    static func stableCandidate(id: String, kind: String, sampledID: String, sampledKind: String) -> String? {
+        guard kind == sampledKind, let current = candidate(id: id, kind: kind),
+              current == candidate(id: sampledID, kind: sampledKind) else { return nil }
+        return current
+    }
+}
+
 struct JellyfinClient {
     let base: URL
     let deviceID: String
     private let session: URLSession
     private(set) var login: JellyfinLogin?
     var navigationCache: JellyfinNavigationCache?
+    var prefetchedItemCache: JellyfinNavigationCache?
+    var prefetchedItemKey: String?
 
     init(server: String, deviceID: String, session: URLSession? = nil) throws {
         guard let c = URLComponents(string: server), let scheme = c.scheme?.lowercased(),
@@ -260,6 +277,11 @@ struct JellyfinClient {
 
     private func metadataPage(_ path: String, query: [URLQueryItem], key: String, timeout: TimeInterval? = nil) async throws -> JellyfinPage {
         if let cached = navigationCache?.load(key) { return cached }
+        if key == prefetchedItemKey,
+           let cached = prefetchedItemCache?.load(key, maxAge: JellyfinPrefetchPolicy.maxAge) {
+            // Do not refresh the timestamp of speculative watch state.
+            return cached
+        }
         let page: JellyfinPage = try await request(path, query: query, timeout: timeout)
         navigationCache?.save(page, key: key)
         return page
@@ -324,7 +346,7 @@ struct JellyfinClient {
         return try await request("Shows/NextUp", query: query, timeout: 8)
     }
 
-    func item(itemID: String) async throws -> JellyfinItem {
+    func item(itemID: String, timeout: TimeInterval? = nil) async throws -> JellyfinItem {
         let id = try AIOStreamsLink.normalizedID(itemID)
         // Match the Desktop item-page query. Do not use /Items/{id}, which
         // may resolve streams even when the user only wants metadata.
@@ -334,7 +356,7 @@ struct JellyfinClient {
             .init(name: "Ids", value: id),
             .init(name: "EnableUserData", value: "true"),
             .init(name: "Fields", value: "AirTime,Chapters,ExternalUrls,Genres,Overview,People,PrimaryImageAspectRatio,ProductionLocations,ProviderIds,RemoteTrailers,Studios,Taglines,Trickplay")
-        ], key: "item-" + id)
+        ], key: "item-" + id, timeout: timeout)
         guard let item = page.Items.first(where: { (try? AIOStreamsLink.normalizedID($0.Id)) == id }) else {
             throw AIOClientError.invalidResponse
         }

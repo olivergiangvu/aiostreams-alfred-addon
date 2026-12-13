@@ -154,3 +154,7 @@ Detail renders cached artwork and metadata first. Missing header art is fetched 
 ## Preview 3.17.1 — Swift compiler hotfix
 
 Split the nested episode artwork refresh JSON expression into explicitly typed UI dictionaries. Preserves the same payload, pulse continuation and selection behavior. The isolated replacement expression compiled with Swift -O on Linux and passed JSON shape checks for both queue-present and queue-empty cases. Full macOS universal build and Alfred runtime validation pending.
+
+## Preview 3.18 — bounded metadata prefetch
+
+Search/Catalog pages get one speculative item-details request after progressive poster jobs finish (or immediately if cached), sampling the selected movie/series and checking it again after 700 ms. Selection changes only set local UI variables; they do not spawn network requests. If selection changes between samples, prefetch is skipped. At most one request per rendered/restored page, no continuous polling, 2-second request timeout and 8-second reuse age. Matching fresh detail only may reuse it; season/Next Up, Continue Watching, Sources and playback remain live. Separate account-scoped cache, cleared on desktop handoff/reconfiguration/disconnect. Obsolete requests cannot intentionally write or update UI; already-started network transfers may finish. Dynamic backdrop deferred. Full macOS runtime validation pending.

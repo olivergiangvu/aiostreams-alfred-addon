@@ -167,3 +167,7 @@ JellyfinNavigationCache persists typed DTO pages, with bounded TTL/entries and p
 ### Progressive detail artwork (3.17)
 
 Cache-only initial hero/episode artwork pass; one request-scoped queue for header, seasons or episodes. Pulse consumes bounded batches and modifies row data by UID without selecting replacement rows. A separate episode refresh pulse reads the current selected previewImage after row replacement. Request ID checks reject obsolete output. Full-season progress is carried into season jobs explicitly. No playback or sync changes.
+
+### Bounded metadata prefetch (3.18)
+
+One-shot Pulse follows browse poster completion, samples the selected movie/series twice 700 ms apart, then optionally fetches only /Items?Ids metadata. Pulse arguments contain variables only. A separate hashed account cache reuses matching item data for up to 8 seconds, without promoting its timestamp. No prefetch of episode lists, source resolution or Continue Watching. Selection events are local, no hover activation or per-keystroke scripts.

@@ -98,6 +98,13 @@ import Foundation
         """.utf8))
         cache.save(unsafe, key: "unsafe", now: now)
         assert(cache.load("unsafe", now: now) == nil)
+        assert(cache.load("item-" + id, now: now.addingTimeInterval(7), maxAge: JellyfinPrefetchPolicy.maxAge) != nil)
+        assert(cache.load("item-" + id, now: now.addingTimeInterval(9), maxAge: JellyfinPrefetchPolicy.maxAge) == nil)
+        assert(JellyfinPrefetchPolicy.stableCandidate(id: id, kind: "Series", sampledID: id, sampledKind: "Series") == id)
+        assert(JellyfinPrefetchPolicy.stableCandidate(id: id, kind: "Series", sampledID: source, sampledKind: "Series") == nil)
+        assert(JellyfinPrefetchPolicy.stableCandidate(id: id, kind: "Movie", sampledID: id, sampledKind: "Series") == nil)
+        assert(JellyfinPrefetchPolicy.candidate(id: id, kind: "Episode") == nil)
+        assert(JellyfinPrefetchPolicy.candidate(id: "bad", kind: "Movie") == nil)
         print("Foundation tests passed")
     }
 }

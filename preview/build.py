@@ -15,7 +15,7 @@ from poster_ui import view, inline, label, button, dataview, event, shortcut, re
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on Preview"
-VERSION = "0.1.0-preview.3.17.1"
+VERSION = "0.1.0-preview.3.18"
 
 def action(*args):
     if args[0] in ("init", "focus-content"):
@@ -135,8 +135,11 @@ def ui():
         region(inline("vertical", [label("posterTitle", size=12, weight="semibold"),
                                     label("posterSubtitle", size=10, secondary=True)], spacing=1), "centre")
     ], id="posterRow", padding=3, cornerradius=8)
+    prefetch_selection = {"type": "json", "variables": {
+        "prefetchID": "{value:posters.selected.itemID}",
+        "prefetchKind": "{value:posters.selected.kind}"}, "src": {}}
     posters = dataview("posters", poster, 220, cols=6, spacing=5, hidden=True,
-                       events=native_activation("posters", action("open", *poster_selected)), behaviour=click_selection,
+                       events=native_activation("posters", action("open", *poster_selected), changed=prefetch_selection), behaviour=click_selection,
                        constraints={"size": {"height": 445}}, accessibility={"label": "Media poster grid"})
     compact_focus(posters, "posterRow", "posterFrame")
     posters["cell"]["init"].update({"posterCount.hidden": True, "posterCountText.text": ""})
@@ -367,6 +370,8 @@ def ui():
                    shortcut("⌘←", back_action())])
     return {"bundleid": BUNDLE, "variablesconfig": {"query": {"src": "args[0]", "default": ""},
             "requestID": {"default": ""}, "clickArm": {"default": ""}, "clickBefore": {"default": ""}, "activeView": {"default": "list"}, "browseMode": {"default": "resume"},
+            "prefetchID": {"default": ""}, "prefetchKind": {"default": ""},
+            "prefetchSampleID": {"default": ""}, "prefetchSampleKind": {"default": ""},
             "browseKey": {"default": ""}, "browseOffset": {"default": "0"}, "browsePageSize": {"default": "0"},
             "heroID": {"default": ""}, "heroKind": {"default": ""}, "heroResume": {"default": "0"},
             "heroSeasonID": {"default": ""}, "heroOffset": {"default": "0"},
@@ -408,13 +413,16 @@ def validate_navigation_layout(document):
     components = {n["id"]: n for n in nodes if "id" in n and "type" in n}
     for identifier in ("results", "posters", "heroRows", "seasonGrid", "catalogRows"):
         triggers = [e["triggers"] for e in components[identifier]["events"]]
-        assert triggers == (["changed", "actioned"] if identifier == "heroRows" else ["actioned"]), identifier
+        assert triggers == (["changed", "actioned"] if identifier in ("heroRows", "posters") else ["actioned"]), identifier
         assert components[identifier]["behaviour"]["selection"]["hover"] is False
         activation = components[identifier]["events"][-1]["action"]
         assert activation[0]["variables"]["clickBefore"] == "{var:clickArm}"
         assert activation[1]["variables"]["clickArm"] == identifier + "|{value:" + identifier + ".selected.uid}"
         assert activation[-1]["async"] is True and activation[-1]["args"][0] == "focused-click", identifier
     assert components["posters"]["events"][-1]["action"][-1]["args"][5] == "open"
+    prefetch_event = components["posters"]["events"][0]["action"]
+    assert prefetch_event["type"] == "json" and prefetch_event["src"] == {}
+    assert prefetch_event["variables"]["prefetchID"] == "{value:posters.selected.itemID}"
     assert "posterCount" in components and "seasonCount" in components
     episode_nodes = list(walk(components["episodePanel"]))
     assert not any(n.get("id") in ("heroRowImage", "heroRowDate") for n in episode_nodes)

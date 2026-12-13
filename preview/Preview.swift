@@ -85,13 +85,13 @@ enum PreviewBrowseCache {
             if let image = row["posterImage.image"] as? UI, let path = image["src"] as? String,
                !FileManager.default.fileExists(atPath: path) { return nil }
         }
-        result["pulse"] = ["interval": 0]
+        result["pulse"] = PreviewPrefetch.samplePulse()
         if !jobs.isEmpty {
             guard let jobFile = PreviewRequest.artworkJob(requestID),
                   let encoded = try? JSONSerialization.data(withJSONObject: jobs),
                   PreviewRequest.current(requestID),
                   (try? encoded.write(to: jobFile, options: .atomic)) != nil else { return nil }
-            result["pulse"] = ["src": "run", "args": ["poster-artwork", "{var:requestID}"],
+            result["pulse"] = ["src": "run", "args": ["poster-artwork", "{var:requestID}", "1"],
                                "interval": 0.2, "intervalmode": "delay"]
         }
         return PreviewRequest.current(requestID) ? result : nil
@@ -108,7 +108,10 @@ enum PreviewDetailCache {
         let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         return root().appendingPathComponent(hash, isDirectory: true)
     }
-    static func clear() { try? FileManager.default.removeItem(at: root()) }
+    static func clear() {
+        try? FileManager.default.removeItem(at: root())
+        PreviewPrefetch.clear()
+    }
     static func session(account: PreviewAccount, command: String, arguments: [String], requestID: String?) -> JellyfinNavigationCache? {
         guard let requestID, PreviewRequest.current(requestID) else { return nil }
         let fresh = command == "hero" || (command == "open" && arguments.count >= 2 && arguments[1] == "Series")
@@ -119,6 +122,50 @@ enum PreviewDetailCache {
         return JellyfinNavigationCache(directory: dir, allowRead: internalNavigation, canWrite: {
             PreviewRequest.current(requestID)
         })
+    }
+}
+
+// A bounded, one-shot speculative request per browse page. Pulse receives
+// session variables, not UI value placeholders (Alfred Pulse restriction).
+enum PreviewPrefetch {
+    static func root() -> URL {
+        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("prefetch-cache-v1", isDirectory: true)
+    }
+    static func clear() { try? FileManager.default.removeItem(at: root()) }
+    static func cache(account: PreviewAccount, requestID: String, writable: Bool) -> JellyfinNavigationCache {
+        let dir = root().appendingPathComponent(PreviewDetailCache.directory(account).lastPathComponent, isDirectory: true)
+        return JellyfinNavigationCache(directory: dir, allowRead: true, canWrite: {
+            writable && PreviewRequest.current(requestID)
+        })
+    }
+    static func samplePulse() -> UI {
+        ["src": "run", "args": ["prefetch-sample", "{var:requestID}", "{var:prefetchID}", "{var:prefetchKind}"],
+         "interval": 0.2, "intervalmode": "delay"]
+    }
+    static func sample(id: String, kind: String) -> UI {
+        let stop: UI = ["pulse": ["interval": 0]]
+        guard let candidate = JellyfinPrefetchPolicy.candidate(id: id, kind: kind) else { return stop }
+        let variables: UI = ["prefetchSampleID": candidate, "prefetchSampleKind": kind]
+        let pulse: UI = ["src": "run", "args": ["prefetch-run", "{var:requestID}", "{var:prefetchID}", "{var:prefetchKind}",
+                                                "{var:prefetchSampleID}", "{var:prefetchSampleKind}"],
+                         "interval": 0.7, "intervalmode": "delay"]
+        return ["variables": variables, "pulse": pulse]
+    }
+    static func run(requestID: String, id: String, kind: String, sampledID: String, sampledKind: String) async -> UI {
+        let stop: UI = ["pulse": ["interval": 0]]
+        guard PreviewRequest.current(requestID),
+              let candidate = JellyfinPrefetchPolicy.stableCandidate(id: id, kind: kind, sampledID: sampledID, sampledKind: sampledKind),
+              let account = try? PreviewKeychain.load(),
+              var client = try? account.client() else { return stop }
+        let store = cache(account: account, requestID: requestID, writable: true)
+        let key = "item-" + candidate
+        if store.load(key, maxAge: JellyfinPrefetchPolicy.maxAge) == nil {
+            // No navigation-cache reads here: an old entry must not suppress
+            // a fresh speculative fetch. Persist only under the current request.
+            client.navigationCache = JellyfinNavigationCache(directory: store.directory, allowRead: false, canWrite: store.canWrite)
+            _ = try? await client.item(itemID: candidate, timeout: JellyfinPrefetchPolicy.timeout)
+        }
+        return PreviewRequest.current(requestID) ? stop : [:]
     }
 }
 
@@ -179,9 +226,17 @@ enum PreviewDetailCache {
                 guard args.count == 2, PreviewRequest.current(args[1]) else { emit([:]); return }
                 let result = await completeDetailArtwork(requestID: args[1], mode: args[0])
                 emit(PreviewRequest.current(args[1]) ? result : [:])
+            case "prefetch-sample":
+                guard args.count == 4, PreviewRequest.current(args[1]) else { emit([:]); return }
+                emit(PreviewPrefetch.sample(id: args[2], kind: args[3]))
+            case "prefetch-run":
+                guard args.count == 6, PreviewRequest.current(args[1]) else { emit([:]); return }
+                let result = await PreviewPrefetch.run(requestID: args[1], id: args[2], kind: args[3],
+                                                       sampledID: args[4], sampledKind: args[5])
+                emit(PreviewRequest.current(args[1]) ? result : [:])
             case "poster-artwork":
-                guard args.count == 2, PreviewRequest.current(args[1]) else { emit([:]); return }
-                let result = await completePosterArtwork(requestID: args[1])
+                guard (2...3).contains(args.count), PreviewRequest.current(args[1]) else { emit([:]); return }
+                let result = await completePosterArtwork(requestID: args[1], prefetch: args.count == 3 && args[2] == "1")
                 emit(PreviewRequest.current(args[1]) ? result : [:])
             case "load":
                 guard args.count >= 3, PreviewRequest.current(args[1]) else { emit([:]); return }
@@ -268,6 +323,7 @@ enum PreviewDetailCache {
             }
             return row
         }
+        let prefetch = progressive && ["search", "catalog"].contains(mode) && !rows.isEmpty
         let total = page.TotalRecordCount.map { "/\($0)" } ?? ""
         let countLabel = mode == "resume" && !rows.isEmpty ? "\(offset + 1)–\(offset + rows.count)\(total)" : "\(rows.count)\(total)"
         let notice = diagnostics > 0 ? " · \(diagnostics) notice(s) hidden" : ""
@@ -276,7 +332,9 @@ enum PreviewDetailCache {
             (page.TotalRecordCount.map { offset + page.Items.count < $0 } ?? true)
         let data: UI = ["data": ["type": "basic", "src": rows], "placeholder": "No items"]
         var result: UI = ["variables": ["activeView": grid ? "grid" : "list", "browseMode": mode, "browseKey": key,
-                              "browseOffset": String(offset), "browsePageSize": String(pageSize)],
+                              "browseOffset": String(offset), "browsePageSize": String(pageSize),
+                              "prefetchID": rows.first?["itemID"] as? String ?? "",
+                              "prefetchKind": rows.first?["kind"] as? String ?? ""],
                 "update": ["relayout": true, "ids": [
                     "windowBackdrop": ["hidden": true], "windowBackdropWash": ["hidden": true],
                     "hero": ["hidden": true], "episodePanel": ["hidden": true], "infoPanel": ["hidden": true], "catalogPanel": ["hidden": true], "details": ["hidden": false, "enabled": true], "desktop": ["hidden": false, "enabled": true], "sources": ["hidden": false, "enabled": true], "heading": ["text": title], "status": ["text": "\(countLabel)\(watchedSummary)\(notice) · ↵ Open"],
@@ -288,12 +346,13 @@ enum PreviewDetailCache {
         if let requestID, progressive, PreviewRequest.current(requestID), !rows.isEmpty {
             PreviewBrowseCache.save(result, jobs: jobs, account: account, mode: mode, key: key, offset: offset)
         }
+        if prefetch { result["pulse"] = PreviewPrefetch.samplePulse() }
         if let requestID, progressive, !jobs.isEmpty,
            let file = PreviewRequest.artworkJob(requestID),
            let encoded = try? JSONSerialization.data(withJSONObject: jobs),
            PreviewRequest.current(requestID),
            (try? encoded.write(to: file, options: .atomic)) != nil {
-            result["pulse"] = ["src": "run", "args": ["poster-artwork", "{var:requestID}"],
+            result["pulse"] = ["src": "run", "args": ["poster-artwork", "{var:requestID}", prefetch ? "1" : "0"],
                                "interval": 0.2, "intervalmode": "delay"]
         }
         return result
@@ -326,7 +385,7 @@ enum PreviewDetailCache {
         return data
     }
 
-    static func completePosterArtwork(requestID: String) async -> UI {
+    static func completePosterArtwork(requestID: String, prefetch: Bool = false) async -> UI {
         let stop: UI = ["pulse": ["interval": 0]]
         guard PreviewRequest.current(requestID), let file = PreviewRequest.artworkJob(requestID),
               let bytes = try? Data(contentsOf: file),
@@ -359,6 +418,7 @@ enum PreviewDetailCache {
             replacements[uid] = row
         }
         var result: UI = rest.isEmpty ? stop : [:]
+        if rest.isEmpty && prefetch { result["pulse"] = PreviewPrefetch.samplePulse() }
         if !replacements.isEmpty {
             result["update"] = ["relayout": false, "ids": ["posters": [
                 "data": ["type": "basic", "modify": ["replace": ["autoselect": false, "srcmap": replacements]]]
@@ -482,6 +542,12 @@ enum PreviewDetailCache {
             ids[target] = component
             changes["ids"] = ids
             restored["update"] = changes
+            if let row = rows.first(where: { $0["uid"] as? String == uid }) {
+                var variables = restored["variables"] as? UI ?? [:]
+                variables["prefetchID"] = row["itemID"] as? String ?? ""
+                variables["prefetchKind"] = row["kind"] as? String ?? ""
+                restored["variables"] = variables
+            }
             return restored
         }
         return result
@@ -827,7 +893,15 @@ enum PreviewDetailCache {
            let cached = PreviewBrowseCache.restore(account: account, mode: command, key: key, offset: offset, requestID: requestID) {
             return cached
         }
-        let client = try account.client(navigationCache: PreviewDetailCache.session(account: account, command: command, arguments: a, requestID: requestID))
+        var client = try account.client(navigationCache: PreviewDetailCache.session(account: account, command: command, arguments: a, requestID: requestID))
+        // Only a matching newly opened detail may consume the speculative item.
+        // Continue Watching, playback, Sources and scoped Next Up remain live.
+        if let requestID, a.count >= 2,
+           command == "hero" || (command == "open" && a[1] == "Series"),
+           let id = JellyfinPrefetchPolicy.candidate(id: a[0], kind: a[1]) {
+            client.prefetchedItemCache = PreviewPrefetch.cache(account: account, requestID: requestID, writable: false)
+            client.prefetchedItemKey = "item-" + id
+        }
         switch command {
         case "search":
             let term = (a.first ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
