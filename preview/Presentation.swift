@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "0.1.0-beta.5.1"
+    static let version = "0.1.0-rc.1"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -382,6 +382,11 @@ enum PreviewPresentation {
             (try? AIOStreamsLink.normalizedID(item.Id)).map { favorites.contains($0) } ?? false
         }
         return items.filter(pinned) + items.filter { !pinned($0) }
+    }
+
+    static func submittedSearch(_ raw: String) -> String? {
+        let term = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return term.count >= 2 ? term : nil
     }
 
     static func launchCommand(query: String, home: String?) -> [String] {
