@@ -121,9 +121,9 @@ struct PreviewArtwork {
         let useSeries = seriesPoster || seasonFallback
         let id = useSeries ? (item.SeriesId ?? item.Id) : item.Id
         let tag = useSeries ? item.SeriesPrimaryImageTag : ownTag
-        if let path = await fetch(id: id, tag: tag, watched: PreviewPresentation.isWatched(item)) { return path }
+        if let path = await fetch(id: id, tag: tag, watched: PreviewPresentation.artworkComplete(item)) { return path }
         if item.Type == "Season", !useSeries, let sid = item.SeriesId, let stag = item.SeriesPrimaryImageTag {
-            return await fetch(id: sid, tag: stag, watched: PreviewPresentation.isWatched(item))
+            return await fetch(id: sid, tag: stag, watched: PreviewPresentation.artworkComplete(item))
         }
         return nil
     }
@@ -183,10 +183,10 @@ struct PreviewArtwork {
     // tick if applicable), then generate a small derivative locally.
     // Separate cache prevents playback changes evicting downloaded artwork.
     private func progressPath(_ original: String?, for item: JellyfinItem) -> String? {
-        guard let original, let percent = PreviewPresentation.progressPercent(item),
+        guard let original, let percent = PreviewPresentation.artworkProgress(item),
               !Task.isCancelled else { return original }
         let folder = directory.appendingPathComponent("progress-v1", isDirectory: true)
-        let identity = URL(fileURLWithPath: original).lastPathComponent + "|" + String(percent)
+        let identity = "v2|" + URL(fileURLWithPath: original).lastPathComponent + "|" + String(percent)
         let file = folder.appendingPathComponent(Self.digest(identity) + ".jpg")
         let fm = FileManager.default
         if fm.fileExists(atPath: file.path) { return file.path }
@@ -197,15 +197,28 @@ struct PreviewArtwork {
                                   bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return original }
         let w = CGFloat(width), h = CGFloat(height)
-        ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
-        // Roughly 3pt on a poster or episode thumbnail. Match Desktop's
-        // dark track, purple fill and minimum visible 2% width.
-        let bar = max(3, min(w, h) * 0.025)
-        ctx.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 0.60))
-        ctx.fill(CGRect(x: 0, y: 0, width: w, height: bar))
-        ctx.setFillColor(CGColor(red: 0.44, green: 0.32, blue: 0.82, alpha: 1))
-        let fill = w * CGFloat(max(2, percent)) / 100
-        ctx.fill(CGRect(x: 0, y: 0, width: fill, height: bar))
+        // Thicker inset rounded track, roughly 5–7pt on the poster and
+        // 4pt on a landscape thumbnail. Keep provider ratings intact by
+        // reserving the bottom strip, rather than painting across them.
+        let bar = max(4, min(w, h) * 0.055)
+        let inset = max(2, min(w, h) * 0.012)
+        let strip = bar + inset * 2
+        guard h > strip, w > inset * 2 else { return original }
+        // Fit original artwork into the remaining rectangle without distortion.
+        let scale = (h - strip) / h
+        let scaledW = w * scale
+        ctx.setFillColor(CGColor(red: 0.07, green: 0.07, blue: 0.08, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        ctx.draw(image, in: CGRect(x: (w - scaledW) / 2, y: strip, width: scaledW, height: h - strip))
+        let track = CGRect(x: inset, y: inset, width: w - inset * 2, height: bar)
+        ctx.setFillColor(CGColor(red: 0.28, green: 0.28, blue: 0.30, alpha: 1))
+        ctx.addPath(CGPath(roundedRect: track, cornerWidth: bar / 2, cornerHeight: bar / 2, transform: nil))
+        ctx.fillPath()
+        let fillWidth = min(track.width, max(bar / 2, track.width * CGFloat(percent) / 100))
+        let fill = CGRect(x: track.minX, y: track.minY, width: fillWidth, height: bar)
+        ctx.setFillColor(CGColor(red: 0.58, green: 0.36, blue: 0.93, alpha: 1))
+        ctx.addPath(CGPath(roundedRect: fill, cornerWidth: min(bar / 2, fillWidth / 2), cornerHeight: min(bar / 2, fillWidth / 2), transform: nil))
+        ctx.fillPath()
         guard let rendered = ctx.makeImage(), !Task.isCancelled else { return original }
         let output = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(output as CFMutableData, "public.jpeg" as CFString, 1, nil) else { return original }

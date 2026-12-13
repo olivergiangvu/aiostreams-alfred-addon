@@ -271,7 +271,8 @@ enum PreviewRequest {
             var row: UI = ["uid": id, "itemID": id, "kind": "Episode",
                            "resume": String(PreviewPresentation.resumeMS(item)),
                            "heroRowTitle.text": title, "heroRowSubtitle.text": PreviewPresentation.episodeFacts(item, hasArtwork: artwork[item.Id] != nil),
-                           "heroRowImage.hidden": artwork[item.Id] == nil]
+                           "heroRowImage.hidden": artwork[item.Id] == nil,
+                           "heroRowPlaceholder.hidden": artwork[item.Id] != nil]
             if let path = artwork[item.Id] { row["heroRowImage.image"] = ["type": "file", "src": path] }
             return row
         }
@@ -285,6 +286,7 @@ enum PreviewRequest {
                     "heroSection": ["hidden": false, "text": "Episodes · \(watched)/\(items.count) watched (page)"],
                     "heroRows": ["hidden": false, "focus": !rows.isEmpty, "data": ["type": "basic", "src": rows]],
                     "heroSeasonBack": ["hidden": seasonID.isEmpty], "heroEpisodeSources": ["hidden": rows.isEmpty],
+                    "heroSources": ["hidden": true],
                     "heroPrevious": ["hidden": false, "enabled": offset > 0],
                     "heroNext": ["hidden": false, "enabled": more],
                     "status": ["text": "\(range) · ↵ Play · Sources"]

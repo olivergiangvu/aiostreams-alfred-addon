@@ -136,6 +136,27 @@ import Foundation
         {"Id":"movie","Name":"Movie","Type":"Movie","RunTimeTicks":0,"UserData":{"PlaybackPositionTicks":10}}
         """)
         assert(PreviewPresentation.progressPercent(noRuntime) == nil)
+        assert(PreviewPresentation.artworkComplete(watchedProgress))
+        assert(PreviewPresentation.artworkProgress(watchedProgress) == nil)
+        assert(PreviewPresentation.artworkComplete(overflowProgress))
+        assert(PreviewPresentation.artworkProgress(overflowProgress) == nil)
+        assert(PreviewPresentation.artworkProgress(aggregate) == 75)
+        assert(PreviewPresentation.artworkProgress(nextProgress) == nil)
+        let nearlyComplete = try item("""
+        {"Id":"movie","Name":"Movie","Type":"Movie","UserData":{"Played":false,"PlayedPercentage":99.8}}
+        """)
+        assert(PreviewPresentation.progressPercent(nearlyComplete) == 99)
+        assert(!PreviewPresentation.artworkComplete(nearlyComplete))
+        assert(PreviewPresentation.artworkProgress(nearlyComplete) == 99)
+        let endPosition = try item("""
+        {"Id":"episode","Name":"Episode","Type":"Episode","RunTimeTicks":1000,"UserData":{"PlaybackPositionTicks":1000}}
+        """)
+        assert(PreviewPresentation.artworkComplete(endPosition))
+        assert(PreviewPresentation.artworkProgress(endPosition) == nil)
+        let nearEndPosition = try item("""
+        {"Id":"episode","Name":"Episode","Type":"Episode","RunTimeTicks":1000,"UserData":{"PlaybackPositionTicks":999}}
+        """)
+        assert(PreviewPresentation.artworkProgress(nearEndPosition) == 99)
         print("Preview presentation tests passed")
     }
 }

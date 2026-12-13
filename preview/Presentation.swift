@@ -121,13 +121,23 @@ enum PreviewPresentation {
         guard ["Movie", "Episode", "Series", "Season"].contains(kind) else { return nil }
         if isWatched(item) { return 100 }
         if let pct = item.UserData?.PlayedPercentage, pct.isFinite, pct > 0 {
-            return max(1, Int(min(100, pct).rounded()))
+            return pct >= 100 ? 100 : min(99, max(1, Int(pct.rounded())))
         }
         guard ["Movie", "Episode"].contains(kind),
               let pos = item.UserData?.PlaybackPositionTicks, pos > 0,
               let runtime = item.RunTimeTicks, runtime > 0 else { return nil }
         let pct = min(100, Double(pos) / Double(runtime) * 100)
-        return max(1, Int(pct.rounded()))
+        return pos >= runtime ? 100 : min(99, max(1, Int(pct.rounded())))
+    }
+
+    // Presentation-only completion; never writes or changes Jellyfin watch state.
+    static func artworkComplete(_ item: JellyfinItem) -> Bool {
+        progressPercent(item) == 100
+    }
+
+    static func artworkProgress(_ item: JellyfinItem) -> Int? {
+        guard let percent = progressPercent(item), percent < 100 else { return nil }
+        return percent
     }
 
     static func resumeMS(_ item: JellyfinItem) -> Int64 {

@@ -115,3 +115,7 @@ Separate detail identity from playable identity: resolve episode SeriesId throug
 ## Preview 3.7 progress
 
 AIOStreams server aggregate percentage and playback percentage are distinct by item type. The existing bounded artwork task builds a local progress derivative after base cache lookup, with separate cache keys and pruning. No API fan-out or per-keypress work. Completed state uses 100%; unknown hides progress. Hero main poster stays clean. Runtime validation pending.
+
+## Preview 3.8 UI refinements
+
+Artwork-only completion can display a tick for exact 100% even if Played has not yet propagated; watch state is not written. Never round incomplete progress to 100. Partial progress derivative reserves a dark footer, with v2 cache key, existing pruning and no extra request. Larger 16:9 episode rows and fixed primary action width. Existing episode paging and selection remain unchanged.

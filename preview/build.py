@@ -15,7 +15,7 @@ from poster_ui import view, inline, label, button, dataview, event, shortcut, re
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on Preview"
-VERSION = "0.1.0-preview.3.7"
+VERSION = "0.1.0-preview.3.8"
 
 def action(*args):
     if args[0] in ("init", "focus-content"):
@@ -115,12 +115,13 @@ def ui():
     hero_image = {"type": "imageview", "id": "heroImage", "resize": "fit", "cornerradius": 7,
                   "constraints": {"position": "centre", "size": {"width": 120, "height": 180}}}
     hero_buttons = inline("horizontal", [
-        icon_button("heroPlay", "Play", "play.fill", action("open", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", "")),
+        icon_button("heroPlay", "Play", "play.fill", action("open", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", ""),
+                    constraints={"size": {"width": 150, "height": 28}}),
         icon_button("heroSources", "Sources", "list.bullet.rectangle", action("sources", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", "")),
         icon_button("heroDesktop", "Desktop", "display", action("details", "{var:heroID}", "{var:heroKind}", "{var:heroResume}", "")),
         icon_button("heroMore", "Info", "info.circle", action("hero-info", "{var:heroID}")),
-        icon_button("heroSeasonBack", "Title / Seasons", "chevron.backward", action("hero-seasons", "{var:heroOriginID}"), hidden=True),
-        icon_button("heroEpisodeSources", "Sources", "list.bullet.rectangle", action("sources", *hero_selected, ""), hidden=True)
+        icon_button("heroSeasonBack", "Seasons", "chevron.backward", action("hero-seasons", "{var:heroOriginID}"), hidden=True),
+        icon_button("heroEpisodeSources", "Episode sources", "list.bullet.rectangle", action("sources", *hero_selected, ""), hidden=True)
     ], spacing=6)
     hero_text = inline("vertical", [
         sized(view("stack", [
@@ -148,15 +149,19 @@ def ui():
         ], padding=10)
     ], background="#24242B", cornerradius=10, cliptobounds=True)
     hero_row = view("border", [
-        region({"type": "imageview", "id": "heroRowImage", "resize": "fit", "cornerradius": 4, "hidden": True},
-               "left", {"width": 82}, right=8),
+        region(view("stack", [
+            {"type": "imageview", "id": "heroRowPlaceholder", "resize": "centre",
+             "image": {"type": "symbol", "src": "film", "size": {"width": 25}}},
+            {"type": "imageview", "id": "heroRowImage", "resize": "fit", "cornerradius": 5, "hidden": True,
+             "constraints": {"position": "centre", "size": {"width": 128, "height": 72}}}
+        ], background="#202024", cornerradius=5), "left", {"width": 128}, right=12),
         region(view("border", [
             region(label("heroRowTitle", size=13, weight="semibold"), "top", {"height": 19}),
             region(label("heroRowSubtitle", size=11, secondary=True, linebreak="wordwrap"), "centre")
         ]), "centre")
-    ], id="heroRow", padding=5, cornerradius=6)
+    ], id="heroRow", padding=4, cornerradius=6)
     hero_activate = action("hero-row", "{var:heroID}", *hero_selected)
-    hero_rows = dataview("heroRows", hero_row, 60, events=[event("actioned", hero_activate)],
+    hero_rows = dataview("heroRows", hero_row, 80, events=[event("actioned", hero_activate)],
                          accessibility={"label": "Seasons, episodes and metadata"})
     hero_rows_zone = view("stack", [hero_rows], id="heroRowsZone", hidden=True, shortcuts=keys("heroRows", hero_activate))
     season_cell = view("border", [
