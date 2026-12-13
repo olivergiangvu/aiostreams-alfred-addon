@@ -171,6 +171,30 @@ enum PreviewBrowseCache {
 }
 
 // Durable, account-scoped user choices, independent of temporary metadata.
+// Session-only profile: no account identifiers, titles, URLs or queries.
+enum PreviewProfileStore {
+    static var file: URL {
+        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("performance-v1.json")
+    }
+    static func clear() { try? FileManager.default.removeItem(at: file) }
+    static func load() -> [PreviewPerformance.Sample] {
+        guard let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize,
+              size <= 65536, let data = try? Data(contentsOf: file),
+              let samples = try? JSONDecoder().decode([PreviewPerformance.Sample].self, from: data) else { return [] }
+        return PreviewPerformance.bounded(samples)
+    }
+    static func append(_ sample: PreviewPerformance.Sample, requestID: String) {
+        guard PreviewRequest.current(requestID), PreviewPerformance.validTime(sample.seconds) else { return }
+        let samples = PreviewPerformance.bounded(load() + [sample])
+        guard let data = try? JSONEncoder().encode(samples), PreviewRequest.current(requestID) else { return }
+        // Existing request directory is private. Profiling must never block navigation on failure.
+        do {
+            try data.write(to: file, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        } catch { }
+    }
+}
+
 enum PreviewFavorites {
     static func file(_ account: PreviewAccount) -> URL {
         let server = PreviewConnectionConfiguration.normalizedServer(account.server) ?? account.server
@@ -339,6 +363,7 @@ enum PreviewPrefetch {
         PreviewDetailCache.clear()
         PreviewPrefetch.clear()
         PreviewSourceSnapshot.clear()
+        PreviewProfileStore.clear()
     }
 
     private static func connectDialog() async {
@@ -464,7 +489,7 @@ enum PreviewPrefetch {
                     vars["clickBefore"] = ""
                     result["variables"] = vars
                     if result["pulse"] == nil { result["pulse"] = ["interval": 0] }
-                    emit(completed(timed(result, elapsed: ProcessInfo.processInfo.systemUptime - started)))
+                    emit(completed(timed(result, elapsed: ProcessInfo.processInfo.systemUptime - started, requestID: id)))
                 } catch {
                     guard PreviewRequest.current(id) else { emit([:]); return }
                     emit(completed(["variables": ["requestID": id, "clickArm": "", "clickBefore": ""],
@@ -487,7 +512,7 @@ enum PreviewPrefetch {
                     variables["clickBefore"] = ""
                     result["variables"] = variables
                     if result["pulse"] == nil { result["pulse"] = ["interval": 0] }
-                    emit(timed(result, elapsed: ProcessInfo.processInfo.systemUptime - started))
+                    emit(timed(result, elapsed: ProcessInfo.processInfo.systemUptime - started, requestID: id))
                 } catch {
                     emit(PreviewRequest.current(id) ? ["variables": ["requestID": id, "clickArm": "", "clickBefore": ""],
                         "pulse": ["interval": 0],
@@ -515,7 +540,7 @@ enum PreviewPrefetch {
                 let started = ProcessInfo.processInfo.systemUptime
                 let result = try await handle(Array(args.dropFirst(2)), requestID: requestID)
                 let elapsed = ProcessInfo.processInfo.systemUptime - started
-                emit(PreviewRequest.current(requestID) ? completed(timed(result, elapsed: elapsed)) : [:])
+                emit(PreviewRequest.current(requestID) ? completed(timed(result, elapsed: elapsed, requestID: requestID)) : [:])
             case "ui":
                 let result = try await handle(Array(args.dropFirst()))
                 emit(result)
@@ -539,17 +564,32 @@ enum PreviewPrefetch {
 
     // Only display coarse handler latency. Never record URLs, query terms,
     // filenames, credentials, item IDs or per-user telemetry.
-    static func timed(_ result: UI, elapsed: TimeInterval) -> UI {
-        guard var changes = result["update"] as? UI, var ids = changes["ids"] as? UI,
-              var status = ids["status"] as? UI, let label = status["text"] as? String,
-              (result["variables"] as? UI)?["activeView"] != nil else { return result }
+    static func timed(_ result: UI, elapsed: TimeInterval, requestID: String) -> UI {
         var output = result
-        status["text"] = label + " · Handler " + PreviewPresentation.latencyLabel(elapsed)
-        var vars = output["variables"] as? UI ?? [:]
-        if vars["activeView"] as? String != "settings" {
-            vars["lastHandlerSeconds"] = String(elapsed)
-            output["variables"] = vars
+        let cache = output.removeValue(forKey: "_profileCache") as? Bool
+        let ready = output.removeValue(forKey: "_profileReadyPosters") as? Int
+        let total = output.removeValue(forKey: "_profileTotalPosters") as? Int
+        guard var changes = output["update"] as? UI, var ids = changes["ids"] as? UI,
+              var status = ids["status"] as? UI, let label = status["text"] as? String,
+              var vars = output["variables"] as? UI, let view = vars["activeView"] as? String else { return output }
+        if PreviewPreferences.load().timingVisible {
+            status["text"] = label + " · Handler " + PreviewPresentation.latencyLabel(elapsed)
         }
+        if view != "settings" {
+            vars["lastHandlerSeconds"] = String(elapsed)
+            let kind: PreviewPerformance.Kind
+            switch view {
+            case "source": kind = .sources
+            case "catalogPicker": kind = .catalogs
+            case "grid", "list": kind = vars["browseMode"] as? String == "search" ? .search : .browse
+            default: kind = .detail
+            }
+            let source = (vars["lastSourceSeconds"] as? String).flatMap(Double.init)
+            PreviewProfileStore.append(.init(kind: kind, seconds: elapsed,
+                sourceSeconds: PreviewPerformance.validTime(source) ? source : nil,
+                cacheHit: cache, readyPosters: ready, totalPosters: total), requestID: requestID)
+        }
+        output["variables"] = vars
         ids["status"] = status
         changes["ids"] = ids
         output["update"] = changes
@@ -574,6 +614,7 @@ enum PreviewPrefetch {
 
     static func emit(_ value: UI) {
         var output = value
+        for key in ["_profileCache", "_profileReadyPosters", "_profileTotalPosters"] { output.removeValue(forKey: key) }
         // Browse background is independent of the detail/episode background.
         // A selection update can never replace the cinematic detail artwork.
         if let variables = output["variables"] as? UI,
@@ -770,6 +811,10 @@ enum PreviewPrefetch {
            (try? encoded.write(to: file, options: .atomic)) != nil {
             result["pulse"] = ["src": "run", "args": ["poster-artwork", "{var:requestID}", prefetch ? "1" : "0"],
                                "interval": 0.2, "intervalmode": "delay"]
+        }
+        if progressive {
+            result["_profileReadyPosters"] = rows.filter { $0["posterImage.hidden"] as? Bool == false }.count
+            result["_profileTotalPosters"] = rows.count
         }
         return result
     }
@@ -1272,9 +1317,9 @@ enum PreviewPrefetch {
             } else { feedback = "Choose a valid catalog (maximum 256 favorites)" }
         }
         let favorites = Set(saved)
-        let items = PreviewPresentation.favoriteFirst(
-            PreviewPresentation.filteredCatalogs(all.Items, group: category, term: term, favorites: favorites),
-            favorites: favorites)
+        let filtered = PreviewPresentation.filteredCatalogs(all.Items, group: category, term: term, favorites: favorites)
+        let items = PreviewPreferences.load().pinFirst
+            ? PreviewPresentation.favoriteFirst(filtered, favorites: favorites) : filtered
         let availableFavorites = PreviewPresentation.filteredCatalogs(all.Items, group: "favorites", term: "", favorites: favorites).count
         var rows: [UI] = []
         for item in items {
@@ -1306,7 +1351,7 @@ enum PreviewPrefetch {
             let name = key == "all" ? "All" : (key == "favorites" ? "Favorites" : PreviewPresentation.catalogGroupLabel(key))
             ids["cat-" + key] = ["text": (key == category ? "✓ " : "") + name + "  ·  \(count)"]
         }
-        return ["variables": ["activeView": "catalogPicker", "browseMode": "catalogs",
+        return ["_profileCache": cacheHit, "variables": ["activeView": "catalogPicker", "browseMode": "catalogs",
                               "browseKey": term, "browseOffset": "0", "browsePageSize": "0",
                               "catalogGroup": category, "catalogTerm": term],
                 "update": ["relayout": true, "ids": ids]]
@@ -1324,9 +1369,12 @@ enum PreviewPrefetch {
         ids["settingPrefetch"] = ["text": prefs.prefetch ? "On" : "Off"]
         ids["settingSearch"] = ["text": prefs.combineSearch == true ? "On" : "Off"]
         ids["settingHome"] = ["text": prefs.homeLabel]
+        ids["settingTimings"] = ["text": prefs.timingVisible ? "On" : "Off"]
+        ids["settingPinOrder"] = ["text": prefs.pinFirst ? "On" : "Off"]
         ids["settingsMessage"] = ["text": message + " · Account: aiop-connect"]
         ids["diagnosticSummary"] = ["text": "Run checks to inspect connection and local caches."]
         ids["diagnosticTiming"] = ["text": ""]
+        ids["diagnosticProfile"] = ["text": "Session profile: run checks for statistics."]
         ids["diagnosticCopy"] = ["enabled": false]
         ids["previousPage"] = ["enabled": false]
         ids["nextPage"] = ["enabled": false]
@@ -1341,6 +1389,7 @@ enum PreviewPrefetch {
         let pagingSearch = command == "page"
         var a = Array(args.dropFirst())
         if command == "launch" {
+            PreviewProfileStore.clear()
             return try await handle(PreviewPresentation.launchCommand(query: a.first ?? "", home: PreviewPreferences.load().homeView), requestID: requestID)
         }
         if command == "diagnostic-run" {
@@ -1371,8 +1420,14 @@ enum PreviewPrefetch {
                 }
             } catch { connection = .keychain }
             if let requestID, !PreviewRequest.current(requestID) { return [:] }
+            let samples = PreviewProfileStore.load()
             let report = PreviewDiagnostics.report(connection: connection, elapsed: elapsed, catalogs: catalogs,
                 metadata: metadata, artwork: artwork, lastHandler: a[2], lastSource: a[3], prefs: PreviewPreferences.load())
+                + "\n\n" + PreviewPerformance.report(samples)
+            let profile = "Session · " + PreviewPerformance.timing(samples.filter { $0.kind != .filter }.map(\.seconds))
+                + " · Search cache " + PreviewPerformance.cacheSummary(samples.filter { $0.kind == .search })
+                + "\nCatalog cache " + PreviewPerformance.cacheSummary(samples.filter { $0.kind == .catalogs })
+                + " · Posters " + PreviewPerformance.posterSummary(samples)
             let summary = connection.rawValue + " · Metadata: " + metadata.description
                 + " · Artwork: " + (artwork?.description ?? "Unavailable")
             let timing = "Connection: " + (elapsed.map { PreviewDiagnostics.safeTiming(String($0)) } ?? "Not measured")
@@ -1382,6 +1437,7 @@ enum PreviewPrefetch {
                     "update": ["relayout": false, "ids": [
                         "diagnosticSummary": ["text": summary, "tooltip": summary],
                         "diagnosticTiming": ["text": timing, "tooltip": timing],
+                        "diagnosticProfile": ["text": profile, "tooltip": profile],
                         "diagnosticCopy": ["enabled": true, "focus": true],
                         "status": ["text": "Diagnostics complete · Local report ready"]
                     ]]]
@@ -1434,7 +1490,8 @@ enum PreviewPrefetch {
             var result = settingsScreen(prefs, message: message)
             if command != "settings" {
                 var vars = result["variables"] as? UI ?? [:]
-                let controls = ["browse": "settingBrowse", "detail": "settingDetail", "prefetch": "settingPrefetch", "search": "settingSearch", "home": "settingHome"]
+                let controls = ["browse": "settingBrowse", "detail": "settingDetail", "prefetch": "settingPrefetch", "search": "settingSearch", "home": "settingHome",
+                                "timings": "settingTimings", "pin-order": "settingPinOrder"]
                 vars["focusZone"] = command == "setting-toggle" ? (controls[a[1]] ?? "settingBrowse") :
                     (a[1] == "artwork" ? "clearArtwork" : "clearMetadata")
                 result["variables"] = vars
@@ -1558,12 +1615,15 @@ enum PreviewPrefetch {
             if let selected { rowUpdate["select"] = selected }
             let count = query.isEmpty ? "\(snapshot.rows.count) playable versions" : "\(matches.count) of \(snapshot.rows.count) versions"
             let summary = count + snapshot.suffix
-            let elapsed = PreviewPresentation.latencyLabel(ProcessInfo.processInfo.systemUptime - started)
+            let seconds = ProcessInfo.processInfo.systemUptime - started
+            let elapsed = PreviewPresentation.latencyLabel(seconds)
             let ids: UI = ["sourceRows": rowUpdate,
                            "sourceFilter": ["text": query, "focus": matches.isEmpty],
                            "sourceSummary": ["text": summary, "tooltip": summary],
-                           "status": ["text": "Local filter · " + elapsed]]
+                           "status": ["text": PreviewPreferences.load().timingVisible ? "Local filter · " + elapsed : "Local filter"]]
             guard PreviewRequest.current(a[3]) else { return [:] }
+            PreviewProfileStore.append(.init(kind: .filter, seconds: seconds, sourceSeconds: nil,
+                cacheHit: nil, readyPosters: nil, totalPosters: nil), requestID: a[3])
             return ["variables": ["sourceFilterTerm": query, "focusZone": focus, "contentFocus": focus,
                                   "clickArm": "", "clickBefore": ""],
                     "update": ["relayout": false, "ids": ids]]
@@ -1657,8 +1717,10 @@ enum PreviewPrefetch {
             })
             let full: JellyfinPage
             var partial = false
+            var cacheHit = false
             if let requestID, PreviewRequest.current(requestID), let saved = store.load(hash) {
                 full = saved
+                cacheHit = true
             } else if combined {
                 let found = try await client.search(term, limit: PreviewPresentation.desktopSearchLimit)
                 full = PreviewPresentation.searchResults([found])
@@ -1685,8 +1747,10 @@ enum PreviewPrefetch {
             let movieCount = moviesOnly.count
             let showCount = showsOnly.count
             let heading = "Search · \(movieCount) movies · \(showCount) shows" + (partial ? " · Partial results" : "")
-            return await render(page, title: heading, account: account, client: client, grid: true, mode: "search",
+            var result = await render(page, title: heading, account: account, client: client, grid: true, mode: "search",
                                 key: scope + "|" + term, offset: pageOffset, pageSize: 12, requestID: requestID)
+            if !partial { result["_profileCache"] = cacheHit }
+            return result
         case "resume", "next": return try await continuePage(offset: offset, account: account, client: client, requestID: requestID)
         case "catalog":
             guard let key = a.first else { return [:] }
@@ -1910,7 +1974,7 @@ enum PreviewPrefetch {
                     "heading": ["text": "Select Source · \(context)"],
                     "sourceFilter": ["text": query, "enabled": !snapshotID.isEmpty, "focus": !rows.isEmpty && visible.isEmpty],
                     "sourceFilterClear": ["enabled": !snapshotID.isEmpty],
-                    "sourceSummary": ["text": status, "tooltip": status], "status": ["text": (sourceFailed ? "Source request failed" : "Choose a version") + " · API " + PreviewPresentation.latencyLabel(sourceElapsed)],
+                    "sourceSummary": ["text": status, "tooltip": status], "status": ["text": (sourceFailed ? "Source request failed" : "Choose a version") + (PreviewPreferences.load().timingVisible ? " · API " + PreviewPresentation.latencyLabel(sourceElapsed) : "")],
                     "postersZone": ["hidden": true], "resultsZone": ["hidden": true],
                     "posters": ["hidden": true], "results": ["hidden": true],
                     "sourcePanel": ["hidden": false], "sourceRows": sourceRowsUpdate,
