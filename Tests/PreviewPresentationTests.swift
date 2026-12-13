@@ -122,6 +122,33 @@ import Foundation
         assert(report.contains("Last PlaybackInfo: 6.60 s"))
         assert(!report.contains("secret.invalid") && !report.contains("token=abc") && !report.contains("private-filename"))
         assert(PreviewPresentation.contentFocusTarget(view: "settings", preferred: "diagnosticCopy") == "diagnosticCopy")
+        let legacyPrefs = try JSONDecoder().decode(PreviewPreferences.self,
+            from: Data("{\"browseBackdrop\":true,\"detailBackdrop\":false,\"prefetch\":true}".utf8))
+        assert(legacyPrefs.combineSearch != true && !legacyPrefs.detailBackdrop)
+        var searchPrefs = legacyPrefs
+        assert(searchPrefs.toggle("search") && searchPrefs.combineSearch == true)
+        assert(searchPrefs.toggle("search") && searchPrefs.combineSearch == false)
+        let testMovies = try (1...48).map { n in
+            try item("{\"Id\":\"\(String(format: "%032x", n))\",\"Name\":\"Movie \(n)\",\"Type\":\"Movie\"}")
+        }
+        let testShows = try (49...96).map { n in
+            try item("{\"Id\":\"\(String(format: "%032x", n))\",\"Name\":\"Show \(n)\",\"Type\":\"Series\"}")
+        }
+        let fixedSearch = PreviewPresentation.searchResults([
+            JellyfinPage(Items: testMovies, TotalRecordCount: 999),
+            JellyfinPage(Items: testShows, TotalRecordCount: 999)])
+        assert(fixedSearch.Items.count == 96 && fixedSearch.TotalRecordCount == 96)
+        assert(PreviewPresentation.searchSlice(fixedSearch, offset: 0).Items.map(\.Id) == testMovies.prefix(12).map(\.Id))
+        assert(PreviewPresentation.searchSlice(fixedSearch, offset: 48).Items.map(\.Id) == testShows.prefix(12).map(\.Id))
+        assert(PreviewPresentation.searchSlice(fixedSearch, offset: 84).Items.count == 12)
+        assert(PreviewPresentation.searchSlice(fixedSearch, offset: 96).Items.isEmpty)
+        let mixedSearch = PreviewPresentation.searchResults([JellyfinPage(Items: testMovies + testShows, TotalRecordCount: 96)])
+        assert(mixedSearch.Items.count == 48)
+        let deduplicatedSearch = PreviewPresentation.searchResults([
+            JellyfinPage(Items: [testMovies[0], testMovies[0]], TotalRecordCount: 2),
+            JellyfinPage(Items: [testShows[0]], TotalRecordCount: 1)])
+        assert(deduplicatedSearch.Items.map(\.Id) == [testMovies[0].Id, testShows[0].Id])
+
 
         // Local filtering preserves the full source row and provider ordering.
         let sourceList: [[String: String]] = [
