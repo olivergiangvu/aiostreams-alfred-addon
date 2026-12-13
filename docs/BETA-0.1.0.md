@@ -1,5 +1,15 @@
 # 0.1.0 beta — release notes
 
+## RC1.1 — search submission and return to results
+
+- Reported regression: pressing Return after typing did not display results reliably on the owner's Mac, while Cmd+1 did. Exact native event failure has not been reproduced in this environment.
+- Return is scoped to the search input zone (not the global window); the magnifier uses the same single asynchronous script. One search request owner validates the query, creates the request UUID and renders the result. No duplicate textfield actioned event. Other controls keep their contextual Return behavior.
+- Cmd+1 is now Return to search results: restore the last rendered search key, scope and page via the existing account-scoped Back cache or live refresh. With no earlier search, focus the search field. The search field is restored to the rendered query. Cmd+L only focuses search.
+- Empty/short submissions do not begin a request. Last-search state is session-local. No persistent query history added. Existing account, global hotkey, Favorites, Pinned Catalogs and playback paths unchanged.
+- Added 12 route/validation assertions and generated UI binding checks. Static source audit only; full macOS test/build and actual Return dispatch need UAT.
+
+Earlier RC1 shortcut semantics below are historical.
+
 ## RC1 — search submission and build isolation
 
 Beta 5 and Beta 5.1 accepted by the owner.
