@@ -21,7 +21,7 @@ First command is portable; second requires macOS. Both Swift suites, universal s
 
 ## Remaining before public release
 
-- Commit the selected real screenshot assets, verify captions and review private viewing history before public release. Test clean-machine installation, including Gatekeeper/Keychain prompts.
+- Review the committed real screenshot assets, captions, and private viewing history before public release. Test clean-machine installation, including Gatekeeper/Keychain prompts.
 - Confirm rights/license for code and distributed assets; include required notices. See THIRD-PARTY-NOTICES.md.
 - Review reachable Git history and archives for private data and rights before making repo public.
 - RC3: final versioned prebuilt artifact, checksum, signing/notarization decision, release/update mechanism and install instructions.

@@ -6,6 +6,10 @@ A native keyboard-first media companion for AIOStreams Desktop. Browse your serv
 
 **0.1.0-rc.2 — private release candidate.** Independent project, not an official AIOStreams or Alfred release.
 
+![Continue Watching — RC2](docs/screenshots/rc2-continue-watching.webp)
+
+*Continue Watching · 0.1.0-rc.2*
+
 ## Features
 
 - Movie and series search, scopes, pagination and previous search results.
@@ -58,7 +62,11 @@ Configure Double Option directly in Alfred's optional Hotkey Trigger (or choose 
 
 ## Screenshots
 
-[Product screenshot gallery](docs/screenshots/README.md) — actual Alfred workflow captures from the Preview, Beta and RC development milestones. Earlier captures retain their original version labels where navigation has since changed.
+![Search results — RC1.2](docs/screenshots/rc1.2-search.webp)
+
+*Search results · 0.1.0-rc.1.2*
+
+See the [full screenshot gallery](docs/screenshots/README.md) for Sources, Favorites, Settings and development history. All images are actual workflow captures; older builds retain their original version labels.
 
 ## Documentation
 

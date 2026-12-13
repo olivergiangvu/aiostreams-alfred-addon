@@ -1,9 +1,44 @@
 # Product screenshots
 
-The gallery uses real captures from the installed Alfred workflow, including earlier builds where the relevant UI is substantially unchanged. Earlier screenshots retain their original version labels.
+Real captures from the installed workflow. The current release candidate is RC2; earlier captures retain their original version labels and may show older navigation.
 
-Selected captures: Continue Watching and Settings (RC2), Search Results (RC1.2), server Favorites (Beta 5, previously labelled Watchlist), and Source Selector (Preview 3.23). Older captures document the development history. The screenshot image files have been prepared separately and are not yet committed.
+## Continue Watching
 
-No generated mockups or AIOStreams Desktop reference images are included in the product gallery.
+![Continue Watching — 0.1.0-rc.2](rc2-continue-watching.webp)
 
-Review personal viewing history and any provider details before making this private repository public.
+*0.1.0-rc.2* — Poster grid, episode progress, resume and navigation.
+
+## Search Results
+
+![Search Results — 0.1.0-rc.1.2](rc1.2-search.webp)
+
+*0.1.0-rc.1.2* — Movie/show scopes, poster ratings and result pagination.
+
+## Server Favorites
+
+![Server Favorites — 0.1.0-beta.5](beta5-favorites.webp)
+
+*0.1.0-beta.5* — Server-backed Favorites, labelled Watchlist in this build. The current navigation uses Cmd+4 and the heart icon.
+
+## Source Selector
+
+![Source Selector — 0.1.0-preview.3.23](preview3.23-sources.webp)
+
+*0.1.0-preview.3.23* — Compact source rows, release filenames and technical metadata. The current build has refined navigation and local source filtering.
+
+## Settings and Diagnostics
+
+![Settings and Diagnostics — 0.1.0-rc.2](rc2-settings.webp)
+
+*0.1.0-rc.2* — Appearance, navigation, performance, cache management and local diagnostic checks.
+
+## Development history
+
+| Version | Screen | Capture |
+| --- | --- | --- |
+| 0.1.0-preview.3.20.1 | Continue Watching | [View screenshot](history/preview3.20.1-continue-watching.webp) |
+| 0.1.0-preview.3.21 | Source Selector | [View screenshot](history/preview3.21-sources.webp) |
+| 0.1.0-preview.3.22 | Source Selector | [View screenshot](history/preview3.22-sources.webp) |
+| 0.1.0-preview.3.23.1 | Search Results | [View screenshot](history/preview3.23.1-search.webp) |
+
+No generated mockups or Desktop reference screenshots are included. Review personal viewing history and provider details before public distribution.
