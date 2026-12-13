@@ -353,6 +353,34 @@ def metadata():
         "uidata": {keyword: {"xpos": 55, "ypos": 62}, browser: {"xpos": 255, "ypos": 62}}
     }
 
+def validate_navigation_layout(document):
+    """Fail the build if single-click activation or overlapping episode UI returns."""
+    def walk(value):
+        if isinstance(value, dict):
+            yield value
+            for child in value.values():
+                yield from walk(child)
+        elif isinstance(value, list):
+            for child in value:
+                yield from walk(child)
+    nodes = list(walk(document["window"]["root"]))
+    components = {n["id"]: n for n in nodes if "id" in n and "type" in n}
+    for identifier in ("results", "posters", "heroRows", "seasonGrid", "catalogRows"):
+        triggers = [e["triggers"] for e in components[identifier]["events"]]
+        assert "doubleclicked" in triggers and "actioned" not in triggers and "clicked" not in triggers, identifier
+    episode_nodes = list(walk(components["episodePanel"]))
+    assert not any(n.get("id") in ("heroRowImage", "heroRowDate") for n in episode_nodes)
+    assert sum(n.get("id") == "episodeImage" for n in episode_nodes) == 1
+    for node in episode_nodes:
+        if node.get("layout") == "border":
+            regions = [c.get("constraints", {}).get("region") for c in node["components"]]
+            assert None not in regions and len(regions) == len(set(regions)), regions
+    changed = next(e["action"] for e in components["heroRows"]["events"] if e["triggers"] == "changed")
+    assert changed["type"] == "json" and not changed["src"]["update"]["relayout"]
+    assert components["episodePlay"]["events"][0]["triggers"] == "actioned"
+    print("Preview navigation/layout checks passed")
+
+
 def main():
     if sys.platform != "darwin":
         raise SystemExit("Build on macOS with Xcode command line tools.")
@@ -363,7 +391,9 @@ def main():
     # Never leave an installable stale package at the advertised output path.
     result.unlink(missing_ok=True)
     pending.unlink(missing_ok=True)
-    ui_json = json.dumps(ui(), ensure_ascii=False)
+    document = ui()
+    validate_navigation_layout(document)
+    ui_json = json.dumps(document, ensure_ascii=False)
     info_plist = plistlib.dumps(metadata(), sort_keys=False)
     tests = out / "foundation-tests"
     subprocess.run(["swiftc", str(ROOT / "foundation/JellyfinClient.swift"),
