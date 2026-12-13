@@ -1,5 +1,16 @@
 # 0.1.0 beta — release notes
 
+## RC1 — search submission and build isolation
+
+Beta 5 and Beta 5.1 accepted by the owner.
+
+- Search magnifier lives in the search group, not navigation. Return in the field, magnifier and Cmd+1 submit the same action; Cmd+L focuses search. Blank or one-character submissions show guidance without switching to Continue Watching. Keyword launch and default home routing are unchanged.
+- Extract nine unchanged UI helper primitives into preview/ui_components.py with original attribution; active build no longer imports legacy poster_ui.py. Preserve inherited source/history pending full dependency and rights review.
+- Add portable --validate-only mode for generated UI, metadata and asset inputs. Build verifies exact archive entry inventory and packaged asset bytes in addition to existing tests and integrity checks.
+- Retain Favorites Cmd+4, Pinned Catalogs Cmd+5, session, preferences and package filename. No public distribution or default branch change.
+
+See [release readiness](RELEASE-CHECKLIST.md) for dependency inventory, actual Mac acceptance and remaining publication gates. Full build and visual UAT are pending.
+
 ## Beta 5.1 — Favorites and Pinned Catalogs
 
 - Restore the native AIOStreams meaning of Favorites: server-backed movies and series, heart icon, Cmd+4.
