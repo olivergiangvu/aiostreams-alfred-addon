@@ -18,7 +18,15 @@ enum PreviewRequest {
                                                 attributes: [.posixPermissions: 0o700])
         let id = UUID().uuidString
         try Data(id.utf8).write(to: file, options: .atomic)
+        for path in (try? FileManager.default.contentsOfDirectory(at: file.deletingLastPathComponent(), includingPropertiesForKeys: nil)) ?? []
+            where path.lastPathComponent.hasPrefix("artwork-") && path.pathExtension == "json" {
+            try? FileManager.default.removeItem(at: path)
+        }
         return id
+    }
+    static func artworkJob(_ id: String) -> URL? {
+        guard UUID(uuidString: id) != nil else { return nil }
+        return marker().deletingLastPathComponent().appendingPathComponent("artwork-" + id + ".json")
     }
     static func current(_ id: String) -> Bool {
         guard UUID(uuidString: id) != nil else { return false }
@@ -51,6 +59,7 @@ enum PreviewRequest {
             case "begin":
                 let id = try PreviewRequest.begin()
                 emit(["variables": ["requestID": id, "clickArm": "", "clickBefore": ""],
+                      "pulse": ["interval": 0],
                       "update": ["relayout": false, "ids": ["status": ["text": "Loading…"]]]])
             case "focused-click":
                 // Selection-only click does not begin a request or access Keychain.
@@ -65,11 +74,17 @@ enum PreviewRequest {
                     variables["clickArm"] = ""
                     variables["clickBefore"] = ""
                     result["variables"] = variables
+                    if result["pulse"] == nil { result["pulse"] = ["interval": 0] }
                     emit(result)
                 } catch {
                     emit(PreviewRequest.current(id) ? ["variables": ["requestID": id, "clickArm": "", "clickBefore": ""],
+                        "pulse": ["interval": 0],
                         "update": ["ids": ["status": ["text": "Request failed. Try again."]]]] : [:])
                 }
+            case "poster-artwork":
+                guard args.count == 2, PreviewRequest.current(args[1]) else { emit([:]); return }
+                let result = await completePosterArtwork(requestID: args[1])
+                emit(PreviewRequest.current(args[1]) ? result : [:])
             case "load":
                 guard args.count >= 3, PreviewRequest.current(args[1]) else { emit([:]); return }
                 let requestID = args[1]
@@ -113,10 +128,12 @@ enum PreviewRequest {
 
     static func render(_ page: JellyfinPage, title: String, account: PreviewAccount,
                        client: JellyfinClient, grid: Bool = false, mode: String = "", key: String = "",
-                       offset: Int = 0, pageSize: Int = 0, nextIDs: Set<String> = []) async -> UI {
+                       offset: Int = 0, pageSize: Int = 0, nextIDs: Set<String> = [], requestID: String? = nil) async -> UI {
         let diagnostics = page.Items.filter(diagnostic).count
         let media = page.Items.filter { !diagnostic($0) }
-        let artwork = grid ? await PreviewArtwork(client: client, account: account).paths(for: media) : [:]
+        let progressive = grid && requestID.map(PreviewRequest.current) == true
+        let artwork = grid ? await PreviewArtwork(client: client, account: account).paths(for: media, cacheOnly: progressive) : [:]
+        var jobs: [UI] = []
         var seen = Set<String>()
         var watchedCount = 0
         let rows: [UI] = media.compactMap { item in
@@ -143,7 +160,14 @@ enum PreviewRequest {
                            "posterCount.hidden": PreviewPresentation.unwatchedBadge(item) == nil,
                            "posterCountText.text": PreviewPresentation.unwatchedBadge(item) ?? ""]
             if let path = artwork[item.Id] { row["posterImage.image"] = ["type": "file", "src": path] }
-            else { row["posterImage.image"] = NSNull() }
+            else {
+                row["posterImage.image"] = NSNull()
+                if progressive {
+                    var updated = row
+                    updated["posterSubtitle.text"] = PreviewPresentation.compactPosterSubtitle(item, hasArtwork: true) + (nextIDs.contains(item.Id) && resume == 0 && !PreviewPresentation.isWatched(item) ? " · Next" : "")
+                    jobs.append(["item": posterArtworkDescriptor(item), "row": updated])
+                }
+            }
             return row
         }
         let total = page.TotalRecordCount.map { "/\($0)" } ?? ""
@@ -153,7 +177,7 @@ enum PreviewRequest {
         let more = pageSize > 0 && page.Items.count >= pageSize &&
             (page.TotalRecordCount.map { offset + page.Items.count < $0 } ?? true)
         let data: UI = ["data": ["type": "basic", "src": rows], "placeholder": "No items"]
-        return ["variables": ["activeView": grid ? "grid" : "list", "browseMode": mode, "browseKey": key,
+        var result: UI = ["variables": ["activeView": grid ? "grid" : "list", "browseMode": mode, "browseKey": key,
                               "browseOffset": String(offset), "browsePageSize": String(pageSize)],
                 "update": ["relayout": true, "ids": [
                     "windowBackdrop": ["hidden": true], "windowBackdropWash": ["hidden": true],
@@ -163,9 +187,79 @@ enum PreviewRequest {
                     "posters": grid ? data.merging(["hidden": false, "focus": !rows.isEmpty]) { _, n in n } : ["hidden": true],
                     "previousPage": ["enabled": offset > 0], "nextPage": ["enabled": more]
                 ]]]
-
+        if let requestID, progressive, !jobs.isEmpty,
+           let file = PreviewRequest.artworkJob(requestID),
+           let encoded = try? JSONSerialization.data(withJSONObject: jobs),
+           PreviewRequest.current(requestID),
+           (try? encoded.write(to: file, options: .atomic)) != nil {
+            result["pulse"] = ["src": "run", "args": ["poster-artwork", "{var:requestID}"],
+                               "interval": 0.2, "intervalmode": "delay"]
+        }
+        return result
     }
 
+
+    // Persist only the fields required to retrieve/decorate an image.
+    // No server address, credentials, URLs or full metadata are stored.
+    static func posterArtworkDescriptor(_ item: JellyfinItem) -> UI {
+        var data: UI = ["Id": item.Id, "Name": item.Name]
+        if let v = item.Type { data["Type"] = v }
+        if let v = item.SeriesId { data["SeriesId"] = v }
+        if let v = item.SeriesPrimaryImageTag { data["SeriesPrimaryImageTag"] = v }
+        if let v = item.ImageTags { data["ImageTags"] = v }
+        if let v = item.ChildCount { data["ChildCount"] = v }
+        if let v = item.RunTimeTicks { data["RunTimeTicks"] = v }
+        if let state = item.UserData {
+            var user: UI = [:]
+            if let v = state.Played { user["Played"] = v }
+            if let v = state.PlaybackPositionTicks { user["PlaybackPositionTicks"] = v }
+            if let v = state.PlayedPercentage, v.isFinite { user["PlayedPercentage"] = v }
+            if let v = state.UnplayedItemCount { user["UnplayedItemCount"] = v }
+            data["UserData"] = user
+        }
+        return data
+    }
+
+    static func completePosterArtwork(requestID: String) async -> UI {
+        let stop: UI = ["pulse": ["interval": 0]]
+        guard PreviewRequest.current(requestID), let file = PreviewRequest.artworkJob(requestID),
+              let bytes = try? Data(contentsOf: file),
+              let jobs = (try? JSONSerialization.jsonObject(with: bytes)) as? [UI], !jobs.isEmpty else { return stop }
+        let batch = Array(jobs.prefix(4))
+        let rest = Array(jobs.dropFirst(batch.count))
+        if rest.isEmpty {
+            try? FileManager.default.removeItem(at: file)
+        } else {
+            guard let bytes = try? JSONSerialization.data(withJSONObject: rest),
+                  PreviewRequest.current(requestID),
+                  (try? bytes.write(to: file, options: .atomic)) != nil else { return stop }
+        }
+        guard let account = try? PreviewKeychain.load(), let client = try? account.client() else {
+            try? FileManager.default.removeItem(at: file)
+            return stop
+        }
+        let items: [JellyfinItem] = batch.compactMap { job in
+            guard let item = job["item"], let bytes = try? JSONSerialization.data(withJSONObject: item) else { return nil }
+            return try? JSONDecoder().decode(JellyfinItem.self, from: bytes)
+        }
+        let images = await PreviewArtwork(client: client, account: account).paths(for: items)
+        guard PreviewRequest.current(requestID) else { return [:] }
+        var replacements: UI = [:]
+        for job in batch {
+            guard let descriptor = job["item"] as? UI, let id = descriptor["Id"] as? String,
+                  let path = images[id], var row = job["row"] as? UI, let uid = row["uid"] as? String else { continue }
+            row["posterImage.hidden"] = false
+            row["posterImage.image"] = ["type": "file", "src": path]
+            replacements[uid] = row
+        }
+        var result: UI = rest.isEmpty ? stop : [:]
+        if !replacements.isEmpty {
+            result["update"] = ["relayout": false, "ids": ["posters": [
+                "data": ["type": "basic", "modify": ["replace": ["autoselect": false, "srcmap": replacements]]]
+            ]]]
+        }
+        return result
+    }
 
     static func detail(_ id: String, account: PreviewAccount, client: JellyfinClient) async throws -> UI {
         let selected = try await client.item(itemID: id)
@@ -343,7 +437,7 @@ enum PreviewRequest {
                 "update": ["relayout": true, "ids": ids]]
     }
 
-    static func continuePage(offset: Int, account: PreviewAccount, client: JellyfinClient) async throws -> UI {
+    static func continuePage(offset: Int, account: PreviewAccount, client: JellyfinClient, requestID: String? = nil) async throws -> UI {
         async let resume = try? client.resume(limit: 12)
         async let next = try? client.nextUp(limit: 12)
         let (r, n) = await (resume, next)
@@ -355,7 +449,7 @@ enum PreviewRequest {
         let page = Array(merged.dropFirst(start).prefix(12))
         var result = await render(JellyfinPage(Items: page, TotalRecordCount: merged.count), title: "Continue Watching",
                                   account: account, client: client, grid: true, mode: "resume", offset: start, pageSize: 12,
-                                  nextIDs: Set(nextItems.map(\.Id)).subtracting(Set(resumeItems.map(\.Id))))
+                                  nextIDs: Set(nextItems.map(\.Id)).subtracting(Set(resumeItems.map(\.Id))), requestID: requestID)
         if r == nil || n == nil,
            var changes = result["update"] as? UI, var ids = changes["ids"] as? UI,
            var status = ids["status"] as? UI, let caption = status["text"] as? String {
@@ -447,16 +541,16 @@ enum PreviewRequest {
         switch command {
         case "search":
             let term = (a.first ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if term.isEmpty { return try await continuePage(offset: 0, account: account, client: client) }
-            return await render(try await client.search(term, start: offset, limit: 12), title: "Search results", account: account, client: client, grid: true, mode: "search", key: term, offset: offset, pageSize: 12)
-        case "resume", "next": return try await continuePage(offset: offset, account: account, client: client)
+            if term.isEmpty { return try await continuePage(offset: 0, account: account, client: client, requestID: requestID) }
+            return await render(try await client.search(term, start: offset, limit: 12), title: "Search results", account: account, client: client, grid: true, mode: "search", key: term, offset: offset, pageSize: 12, requestID: requestID)
+        case "resume", "next": return try await continuePage(offset: offset, account: account, client: client, requestID: requestID)
         case "catalog":
             guard let key = a.first else { return [:] }
             let parts = key.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
             guard let first = parts.first else { return [:] }
             let id = String(first)
             let name = parts.count == 2 ? String(parts[1]) : (a.count > 1 ? a[1] : "Catalog")
-            return await render(try await client.catalog(viewID: id, start: offset, limit: 12), title: name, account: account, client: client, grid: true, mode: "catalog", key: id + "|" + name, offset: offset, pageSize: 12)
+            return await render(try await client.catalog(viewID: id, start: offset, limit: 12), title: name, account: account, client: client, grid: true, mode: "catalog", key: id + "|" + name, offset: offset, pageSize: 12, requestID: requestID)
         case "catalogs":
             return try await catalogPicker(group: a.count > 1 ? a[1] : "all", term: a.first ?? "", account: account, client: client)
         case "catalog-filter":
@@ -480,7 +574,7 @@ enum PreviewRequest {
                 return try await detail(a[5].isEmpty ? a[1] : a[5], account: account, client: client)
             }
             if a.count >= 8, a[0] == "catalogPicker" {
-                return try await continuePage(offset: 0, account: account, client: client)
+                return try await continuePage(offset: 0, account: account, client: client, requestID: requestID)
             }
             if a.count >= 8, a[2] == "catalog", ["grid", "list"].contains(a[0]) {
                 return try await catalogPicker(group: a[6], term: a[7], account: account, client: client)
@@ -549,7 +643,7 @@ enum PreviewRequest {
             guard a.count >= 2, let id = try? AIOStreamsLink.normalizedID(a[0]) else { return [:] }
             let kind = a[1]
             if command == "open" && kind == "Folder" {
-                return await render(try await client.catalog(viewID: id, limit: 12), title: "Catalog", account: account, client: client, grid: true, mode: "catalog", key: id, pageSize: 12)
+                return await render(try await client.catalog(viewID: id, limit: 12), title: "Catalog", account: account, client: client, grid: true, mode: "catalog", key: id, pageSize: 12, requestID: requestID)
             }
             if command == "open" && kind == "Series" {
                 return try await detail(id, account: account, client: client)

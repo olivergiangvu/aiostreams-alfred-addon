@@ -118,3 +118,7 @@ Removes the unreliable mouse-down guard. DataViews use native actioned with hove
 ## Preview 3.13 — selection without hover
 
 Native actioned event uses a two-step click gate keyed by DataView and row UID. First activation arms the row, second on the same UID opens the original route; a different row or explicit arrow movement disarms. Return and explicit buttons are direct. No mouse-down or doubleclick event; hover disabled. Live Alfred event delivery needs testing (if actioned is not delivered on the first physical click, another click may be necessary). No forced movie detail route.
+
+### Progressive browse artwork
+
+Search, Continue Watching and catalog pages render with cached artwork only, showing a film placeholder for misses. A request-scoped Alfred Pulse downloads missing images in batches of four and patches rows by UID using basic provider modify/replace with autoselect false. No catalog refetch; no network on focus. Each batch retains the existing artwork timeout; failed images remain placeholders until next navigation. Request marker prevents stale responses; new navigation stops Pulse and removes abandoned manifests. Temporary manifests only contain artwork fields and browse row display fields, never login credentials or stream URLs. Hero/season/episode artwork remains on the existing path. macOS runtime validation pending.

@@ -120,7 +120,10 @@ def ui():
     results_zone = view("stack", [results], id="resultsZone",
                         shortcuts=keys("results", action("open", *selected)))
     poster = view("border", [
-        region(view("stack", [picture_frame("posterFrame", "posterImage", 120, 180, badge="posterCount")]),
+        region(view("stack", [picture_frame("posterFrame", "posterImage", 120, 180, {
+            "type": "imageview", "id": "posterPlaceholder", "resize": "centre",
+            "image": {"type": "symbol", "src": "film", "size": {"width": 32}}
+        }, badge="posterCount")]),
                "top", {"height": 186}),
         region(inline("vertical", [label("posterTitle", size=12, weight="semibold"),
                                     label("posterSubtitle", size=10, secondary=True)], spacing=1), "centre")

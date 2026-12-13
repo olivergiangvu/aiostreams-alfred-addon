@@ -139,3 +139,7 @@ Native DataView hover + actioned replaces mouse-down click snapshot. Poster mous
 ## Preview 3.13 click state
 
 Click arm is UI-local and scoped to view and UID. Native actioned snapshots and remembers selection; async Swift gate rejects first activation before authentication. Navigation requests reset the arm. Return retains direct activation.
+
+### Progressive browse artwork
+
+Metadata and cached artwork first; one request-scoped pulse processes missing artwork in four-item batches and patches current DataView UID rows without relayout or autoselect. Existing request marker invalidates stale work. No catalog refresh or cache schema change. Temporary manifest is removed on completion or next navigation.

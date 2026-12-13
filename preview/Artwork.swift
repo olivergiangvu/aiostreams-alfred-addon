@@ -42,15 +42,15 @@ struct PreviewArtwork {
         session = URLSession(configuration: cfg, delegate: ArtworkRedirects(), delegateQueue: nil)
     }
 
-    func paths(for items: [JellyfinItem], preferSeriesPoster: Bool = true, decorated: Bool = true) async -> [String: String] {
+    func paths(for items: [JellyfinItem], preferSeriesPoster: Bool = true, decorated: Bool = true, cacheOnly: Bool = false) async -> [String: String] {
         defer { session.finishTasksAndInvalidate() }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                   attributes: [.posixPermissions: 0o700])
         let result = await bounded(items) { item in
-            let original = await path(for: item, preferSeriesPoster: preferSeriesPoster, decorated: decorated)
+            let original = await path(for: item, preferSeriesPoster: preferSeriesPoster, decorated: decorated, cacheOnly: cacheOnly)
             return (item.Id, decorated ? progressPath(original, for: item) : original)
         }
-        prune()
+        if !cacheOnly { prune() }
         return result
     }
 
@@ -113,7 +113,7 @@ struct PreviewArtwork {
         }
     }
 
-    private func path(for item: JellyfinItem, preferSeriesPoster: Bool, decorated: Bool = true) async -> String? {
+    private func path(for item: JellyfinItem, preferSeriesPoster: Bool, decorated: Bool = true, cacheOnly: Bool = false) async -> String? {
         let seriesPoster = preferSeriesPoster && item.Type == "Episode" && item.SeriesId != nil && item.SeriesPrimaryImageTag != nil
         let ownTag = item.ImageTags?["Primary"]
         let seasonFallback = item.Type == "Season" && item.SeriesId != nil &&
@@ -121,9 +121,9 @@ struct PreviewArtwork {
         let useSeries = seriesPoster || seasonFallback
         let id = useSeries ? (item.SeriesId ?? item.Id) : item.Id
         let tag = useSeries ? item.SeriesPrimaryImageTag : ownTag
-        if let path = await fetch(id: id, tag: tag, watched: decorated && PreviewPresentation.artworkComplete(item)) { return path }
+        if let path = await fetch(id: id, tag: tag, watched: decorated && PreviewPresentation.artworkComplete(item), cacheOnly: cacheOnly) { return path }
         if item.Type == "Season", !useSeries, let sid = item.SeriesId, let stag = item.SeriesPrimaryImageTag {
-            return await fetch(id: sid, tag: stag, watched: decorated && PreviewPresentation.artworkComplete(item))
+            return await fetch(id: sid, tag: stag, watched: decorated && PreviewPresentation.artworkComplete(item), cacheOnly: cacheOnly)
         }
         return nil
     }
@@ -141,7 +141,7 @@ struct PreviewArtwork {
         return result
     }
 
-    private func fetch(id: String, tag: String?, watched: Bool, kind: String = "Primary") async -> String? {
+    private func fetch(id: String, tag: String?, watched: Bool, kind: String = "Primary", cacheOnly: Bool = false) async -> String? {
         // Keep old primary keys so the existing cache survives upgrade.
         let identity = id + "|" + (tag ?? "") + (watched ? "|watched-v1" : "")
         let key = kind == "Primary" ? identity : identity + "|" + kind + "|v1"
@@ -157,7 +157,7 @@ struct PreviewArtwork {
         // Decorated variants are derived from the clean cached original.
         // A watch-state transition must not download the same artwork again.
         if watched && kind == "Primary" {
-            guard let original = await fetch(id: id, tag: tag, watched: false, kind: kind),
+            guard let original = await fetch(id: id, tag: tag, watched: false, kind: kind, cacheOnly: cacheOnly),
                   !Task.isCancelled,
                   let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: original) as CFURL, nil),
                   let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
@@ -170,6 +170,7 @@ struct PreviewArtwork {
                 return file.path
             } catch { return nil }
         }
+        guard !cacheOnly else { return nil }
         do {
             let maxWidth = kind == "Backdrop" ? 960 : (kind == "Logo" ? 480 : 342)
             let request = try client.artworkRequest(itemID: id, kind: kind, tag: tag, maxWidth: maxWidth)
