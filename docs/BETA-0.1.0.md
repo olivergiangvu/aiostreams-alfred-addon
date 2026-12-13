@@ -1,5 +1,27 @@
 # 0.1.0 beta — release notes
 
+## Beta 3 — native account configuration and onboarding
+
+- Alfred Configure Workflow now has optional HTTPS Jellyfin server and username/profile fields, blank by default. Non-secret values only: if the server path contains a configuration credential, leave the field empty and enter it in the connection dialog. No password or access-token field in Alfred preferences.
+- New `aiop-connect` keyword opens a native macOS dialog with a secure password field; login and UserViews validation complete before replacing the existing Keychain session. Cancel and unsuccessful connection leave the old session intact. Disconnect requires explicit confirmation and clears local display/metadata state without changing server watch history.
+- The current workflow settings are checked against the stored account before network-backed browsing, artwork, prefetch or diagnostics. When server/profile changes, sign in again. Empty settings preserve older sessions; legacy Keychain entries remain compatible. A single active account is supported.
+- Double Option in Alfred is the preferred optional global launcher, confirmed by the owner; no BTT dependency, no shipped global assignment. Clear Source Filter remains Cmd+Shift+F.
+- Existing installer path, bundle identifier, keyword and preferences are unchanged. Local developer setup script remains available.
+
+### First use
+
+Import the workflow; in Configure Workflow fill the optional server/profile fields (or leave both blank to enter them privately at sign-in), save, run `aiop-connect`, enter the password, and open `aiop`. Desktop must use the same profile. The password is not passed as a script argument or workflow variable and is not persisted; the authenticated session is stored in Keychain.
+
+### Acceptance
+
+- Existing session with blank configuration still browses; configure a matching server/profile and repeat.
+- A clean installation displays fields and the connect keyword. Valid login enables browsing. Cancel, wrong password, invalid URL and unavailable server do not overwrite a good session. Changed configuration requires reconnect; no silent use of old account.
+- Disconnect and reconnect, verify no stale source rows and correct server watch state. Keep artwork cache partitioned by account.
+- Verify no credentials in workflow defaults, command arguments, diagnostics or published screenshots; no Terminal needed for account setup of the installed package.
+- Build/package, Alfred native dialog and environment propagation, Keychain permission prompts and Double Option after import require Mac UAT.
+
+14 isolated Swift configuration assertions passed on Linux; full repository Swift tests and macOS build not executed here. Public distribution still requires clean-machine tests, asset/permission review and release packaging. Private beta remains the scope.
+
 ## Beta 2 — workflow identity, documentation and launch
 
 Baseline: Beta 1 (efc905f), with 3.24 accepted by owner. Personal-use candidate, not a public release.
