@@ -176,11 +176,11 @@ def ui():
     compact_focus(season_grid, "seasonCell", "seasonFrame")
     season_zone = view("stack", [season_grid], id="seasonZone", hidden=True, shortcuts=keys("seasonGrid", season_activate, grid=True))
     movie_summary = inline("vertical", [
-        sized(label("movieTagline", size=16, weight="semibold", linebreak="wordwrap"), 40),
+        sized(label("movieTagline", size=15, weight="semibold", linebreak="wordwrap"), 30),
         label("movieCreditsHeading", "Cast", size=12, secondary=True),
-        sized(label("movieCredits", size=14, linebreak="wordwrap"), 36),
+        sized(label("movieCredits", size=13, linebreak="wordwrap"), 25),
         label("movieStudioHeading", "Production", size=12, secondary=True),
-        sized(label("movieStudio", size=13, linebreak="wordwrap"), 34),
+        sized(label("movieStudio", size=13, linebreak="wordwrap"), 25),
         label("movieRelease", size=12, secondary=True)
     ], id="movieSummary", hidden=True, spacing=3, padding=8)
     hero_content = view("stack", [hero_rows_zone, season_zone,
@@ -250,7 +250,7 @@ def ui():
         region(inline("vertical", [
             sized(view("border", [
                 region(label("catalogSummary", size=11, secondary=True, textalign="right"), "right", {"width": 155}, left=8),
-                region(catalog_filter, "centre")
+                region(view("stack", [catalog_filter], shortcuts=[shortcut("↓", focus("catalogRows"))]), "centre")
             ]), 30),
             sized(catalog_filters, 28)
         ], spacing=4), "top", {"height": 66}, bottom=6),

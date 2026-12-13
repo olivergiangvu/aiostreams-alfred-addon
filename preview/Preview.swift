@@ -149,16 +149,11 @@ enum PreviewRequest {
     static func detail(_ id: String, account: PreviewAccount, client: JellyfinClient) async throws -> UI {
         let selected = try await client.item(itemID: id)
         let canonical = PreviewPresentation.detailID(selected)
-        if selected.Type == "Episode", canonical != selected.Id {
-            do {
-                let parent = try await client.item(itemID: canonical)
-                if parent.Type == "Series" {
-                    return try await hero(parent, account: account, client: client, episode: selected)
-                }
-            } catch {
-                // Preserve access to the selected episode if parent is unavailable.
-            }
+        if selected.Type == "Episode", canonical != selected.Id,
+           let parent = try? await client.item(itemID: canonical), parent.Type == "Series" {
+            return try await hero(parent, account: account, client: client, episode: selected)
         }
+        // Preserve access to the selected episode if parent is unavailable.
         return try await hero(selected, account: account, client: client)
     }
 
@@ -194,8 +189,10 @@ enum PreviewRequest {
             "movieCreditsHeading": ["hidden": PreviewPresentation.cast(item).isEmpty],
             "movieStudioHeading": ["hidden": (item.Studios ?? []).compactMap(\.Name).isEmpty],
             "movieTagline": ["text": (item.Taglines ?? []).first ?? "", "hidden": (item.Taglines ?? []).first?.isEmpty != false],
-            "movieCredits": ["text": PreviewPresentation.cast(item).compactMap(\.Name).joined(separator: " · ")],
-            "movieStudio": ["text": (item.Studios ?? []).compactMap(\.Name).joined(separator: " · ")],
+            "movieCredits": ["text": PreviewPresentation.cast(item).compactMap(\.Name).joined(separator: " · "),
+                             "hidden": PreviewPresentation.cast(item).isEmpty],
+            "movieStudio": ["text": (item.Studios ?? []).compactMap(\.Name).joined(separator: " · "),
+                            "hidden": (item.Studios ?? []).compactMap(\.Name).isEmpty],
             "movieRelease": ["text": [item.PremiereDate.map { String($0.prefix(10)) }, item.ProductionLocations?.joined(separator: ", ")].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")],
             "heroFacts": ["text": PreviewPresentation.heroFacts(item)],
             
