@@ -15,7 +15,7 @@ from poster_ui import view, inline, label, button as native_button, dataview, ev
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on Preview"
-VERSION = "0.1.0-preview.3.23.1"
+VERSION = "0.1.0-preview.3.24"
 
 # Shared inventory for button hints, shortcut help and binding validation.
 SHORTCUT_GROUPS = (
@@ -43,6 +43,8 @@ SHORTCUT_GROUPS = (
         ("⌘,", "Settings", ("settingsButton",)), ("⌘⌥1", "Browse backdrop", ("settingBrowse",)),
         ("⌘⌥2", "Detail backdrop", ("settingDetail",)), ("⌘⌥3", "Metadata prefetch", ("settingPrefetch",)),
         ("⌘⌥4", "Clear metadata cache", ("clearMetadata",)), ("⌘⌥5", "Clear artwork cache", ("clearArtwork",)),
+        ("⌘⌥D", "Run connection diagnostics", ("diagnosticRun",)),
+        ("⌘⌥C", "Copy support report", ("diagnosticCopy",)),
     )),
 )
 BUTTON_SHORTCUTS = {identifier: (title, key) for _, entries in SHORTCUT_GROUPS
@@ -56,7 +58,7 @@ def button(identifier, title, command, **props):
     return native_button(identifier, title, command, **props)
 
 def action(*args):
-    if args[0] in ("init", "focus-content", "focus-filter", "help-toggle", "focus-zone", "copy-source-filename", "source-filter"):
+    if args[0] in ("init", "focus-content", "focus-filter", "help-toggle", "focus-zone", "copy-source-filename", "source-filter", "diagnostic-copy"):
         return {"type": "script", "src": "run", "args": ["ui", *args], "async": False}
     # Match Popped's short begin + asynchronous load pattern.
     return [
@@ -496,7 +498,9 @@ def ui():
                 label(identifier + "Title", title, size=14, weight="semibold"),
                 label(identifier + "Description", description, size=11, secondary=True)
             ], spacing=3), "centre")
-        ], padding=5), 52)
+        ], padding=4), 42)
+    diagnostic_run = action("diagnostic-run", "{var:activeView}", "{var:helpOpen}", "{var:lastHandlerSeconds}", "{var:lastSourceSeconds}")
+    diagnostic_copy = action("diagnostic-copy", "{var:activeView}", "{var:helpOpen}", "{var:diagnosticReport}")
     settings_panel = inline("vertical", [
         label("settingsAppearance", "Appearance", size=15, weight="semibold"),
         preference_row("settingBrowse", "Dynamic browse backdrop", "Cached artwork behind the selected poster.", "browse", "⌘⌥1"),
@@ -508,9 +512,16 @@ def ui():
             button("clearMetadata", "Clear metadata cache", clear_action("metadata"), tooltip="⌘⌥4"),
             button("clearArtwork", "Clear artwork cache", clear_action("artwork"), tooltip="⌘⌥5")
         ], spacing=8),
-        label("settingsMessage", "", size=12, secondary=True, linebreak="wordwrap"),
-        button("settingsDone", "Done", back_action())
-    ], id="settingsPanel", hidden=True, spacing=7, padding=10)
+        label("settingsMessage", "", size=11, secondary=True, linebreak="wordwrap"),
+        label("diagnosticHeading", "Diagnostics", size=15, weight="semibold"),
+        label("diagnosticSummary", "Check connection and local cache health.", size=11, secondary=True),
+        label("diagnosticTiming", "", size=11, secondary=True),
+        inline("horizontal", [
+            button("diagnosticRun", "Run checks", diagnostic_run),
+            button("diagnosticCopy", "Copy report", diagnostic_copy, enabled=False),
+            button("settingsDone", "Done", back_action())
+        ], spacing=8)
+    ], id="settingsPanel", hidden=True, spacing=5, padding=8)
     def help_action(show):
         return action("help-toggle", "toggle" if show else "close", "{var:activeView}",
                       "{var:helpOpen}", "{var:focusZone}", "{var:helpOriginFocus}",
@@ -610,6 +621,7 @@ def ui():
                    shortcut("⌘⌥3", setting_action("prefetch")),
                    shortcut("⌘⌥4", clear_action("metadata")),
                    shortcut("⌘⌥5", clear_action("artwork")),
+                   shortcut("⌘⌥D", diagnostic_run), shortcut("⌘⌥C", diagnostic_copy),
                    *[shortcut("⌥" + str(i + 1), action("catalog-key", "{var:activeView}", group, "{value:catalogFilter.text}"))
                      for i, group in enumerate(("all", "series", "movies", "collections", "other"))]])
     return {"bundleid": BUNDLE, "variablesconfig": {"query": {"src": "args[0]", "default": ""},
@@ -629,7 +641,9 @@ def ui():
             "focusZone": {"default": "search"}, "contentFocus": {"default": "results"},
             "helpOriginFocus": {"default": ""},
             "heroSourceTitle": {"default": ""}, "canPrevious": {"default": "0"}, "canNext": {"default": "0"},
-            "settingsOriginView": {"default": ""}, "settingsOriginUID": {"default": ""}},
+            "settingsOriginView": {"default": ""}, "settingsOriginUID": {"default": ""},
+            "lastHandlerSeconds": {"default": ""}, "lastSourceSeconds": {"default": ""},
+            "diagnosticReport": {"default": ""}},
             "window": {"title": NAME, "size": {"width": 900, "height": 600}, "padding": 0,
                        "blur": True, "borderless": True, "cornerradius": 18,
                        "movablebybackground": True, "root": root}}
@@ -746,6 +760,8 @@ def main():
     # Never leave an installable stale package at the advertised output path.
     result.unlink(missing_ok=True)
     pending.unlink(missing_ok=True)
+    if f'static let version = "{VERSION}"' not in (ROOT / "preview/Presentation.swift").read_text():
+        raise RuntimeError("Diagnostics and package version mismatch")
     document = ui()
     validate_navigation_layout(document)
     ui_json = json.dumps(document, ensure_ascii=False)
@@ -772,6 +788,8 @@ def main():
     binary = out / "aio-preview"
     subprocess.run(["/usr/bin/lipo", "-create", *slices, "-output", str(binary)], check=True)
     subprocess.run(["/usr/bin/codesign", "--force", "--identifier", BUNDLE, "--sign", "-", str(binary)], check=True)
+    subprocess.run(["/usr/bin/lipo", "-verify_arch", "arm64", "x86_64", str(binary)], check=True)
+    subprocess.run(["/usr/bin/codesign", "--verify", "--strict", str(binary)], check=True)
     with ZipFile(pending, "w", ZIP_DEFLATED) as z:
         z.writestr("info.plist", info_plist)
         z.write(binary, "aio-preview")
@@ -787,6 +805,13 @@ def main():
     with ZipFile(pending) as z:
         if z.testzip() is not None:
             raise RuntimeError("Workflow archive verification failed")
+        required = {"info.plist", "aio-preview", f"{PACKAGE}/ui.json", f"{PACKAGE}/run"}
+        if not required.issubset(z.namelist()) or len(z.namelist()) != len(set(z.namelist())):
+            raise RuntimeError("Workflow archive missing required entries or contains duplicates")
+        if plistlib.loads(z.read("info.plist"))["version"] != VERSION:
+            raise RuntimeError("Packaged version mismatch")
+        if not (z.getinfo(f"{PACKAGE}/run").external_attr >> 16) & 0o111:
+            raise RuntimeError("Workflow launcher not executable")
     pending.replace(result)
     print(f"Build succeeded: {VERSION}")
     print(result)
