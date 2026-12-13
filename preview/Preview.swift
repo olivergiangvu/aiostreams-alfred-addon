@@ -1202,7 +1202,7 @@ enum PreviewPrefetch {
         }
         if PreviewPresentation.isSourceLoadingBack(args) {
             // The content below the loading overlay has not changed.
-            let result = try await handle(["focus-content", a[0]], requestID: requestID)
+            let result = try await handle(["focus-content", a[0], a.count == 19 ? a[17] : ""], requestID: requestID)
             var changes = result["update"] as? UI ?? [:]
             var ids = changes["ids"] as? UI ?? [:]
             ids["status"] = ["text": "Source search cancelled."]
