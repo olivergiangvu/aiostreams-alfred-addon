@@ -11,6 +11,7 @@ struct JellyfinUserData: Codable, Sendable {
     let PlayedPercentage: Double?
     let LastPlayedDate: String?
     let UnplayedItemCount: Int?
+    let IsFavorite: Bool?
     var resumeMilliseconds: Int64 { max(0, (PlaybackPositionTicks ?? 0) / 10_000) }
 }
 struct JellyfinNamed: Codable, Sendable { let Name: String? }
@@ -258,10 +259,10 @@ struct JellyfinClient {
         return req
     }
 
-    private func request<T: Decodable>(_ path: String, query: [URLQueryItem] = [], body: Data? = nil, authenticated: Bool = true, timeout: TimeInterval? = nil) async throws -> T {
+    private func request<T: Decodable>(_ path: String, query: [URLQueryItem] = [], body: Data? = nil, authenticated: Bool = true, timeout: TimeInterval? = nil, method: String? = nil) async throws -> T {
         var req = URLRequest(url: try endpoint(path, query: query))
         if let timeout { req.timeoutInterval = timeout }
-        req.httpMethod = body == nil ? "GET" : "POST"
+        req.httpMethod = method ?? (body == nil ? "GET" : "POST")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         let safeID = deviceID.filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
         req.setValue("MediaBrowser Client=\"AIOStreams Add-on\", Device=\"Alfred\", DeviceId=\"\(safeID)\", Version=\"0.1.0\"", forHTTPHeaderField: "Authorization")
@@ -393,6 +394,37 @@ struct JellyfinClient {
             .init(name: "EnableUserData", value: "true"), .init(name: "Fields", value: browseFields),
             .init(name: "StartIndex", value: String(max(0, start))), .init(name: "Limit", value: String(min(100, max(1, limit))))
         ])
+    }
+
+    func favorites(start: Int = 0, limit: Int = 12) async throws -> JellyfinPage {
+        guard let login else { throw AIOClientError.unauthenticated }
+        return try await request("Items", query: [
+            .init(name: "UserId", value: login.User.Id),
+            .init(name: "IsFavorite", value: "true"),
+            .init(name: "IncludeItemTypes", value: "Movie,Series"),
+            .init(name: "Recursive", value: "true"),
+            .init(name: "EnableUserData", value: "true"),
+            .init(name: "Fields", value: browseFields),
+            .init(name: "StartIndex", value: String(max(0, start))),
+            .init(name: "Limit", value: String(min(100, max(1, limit))))
+        ])
+    }
+
+    func favoriteState(itemID: String) async throws -> Bool {
+        guard let login else { throw AIOClientError.unauthenticated }
+        let id = try AIOStreamsLink.normalizedID(itemID)
+        let state: JellyfinUserData = try await request("UserItems/\(id)/UserData", query: [.init(name: "UserId", value: login.User.Id)])
+        guard let favorite = state.IsFavorite else { throw AIOClientError.invalidResponse }
+        return favorite
+    }
+
+    func setFavorite(itemID: String, favorite: Bool) async throws -> JellyfinUserData {
+        guard let login else { throw AIOClientError.unauthenticated }
+        let id = try AIOStreamsLink.normalizedID(itemID)
+        let result: JellyfinUserData = try await request("UserFavoriteItems/\(id)",
+            query: [.init(name: "UserId", value: login.User.Id)], method: favorite ? "POST" : "DELETE")
+        guard result.IsFavorite == favorite else { throw AIOClientError.invalidResponse }
+        return result
     }
 
     func playbackInfo(itemID: String) async throws -> JellyfinPlaybackInfo {
