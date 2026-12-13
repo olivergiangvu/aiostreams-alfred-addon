@@ -229,7 +229,7 @@ enum PreviewPrefetch {
         let stop: UI = ["pulse": ["interval": 0]]
         guard PreviewPreferences.load().prefetch, PreviewRequest.current(requestID),
               let candidate = JellyfinPrefetchPolicy.stableCandidate(id: id, kind: kind, sampledID: sampledID, sampledKind: sampledKind),
-              let account = try? PreviewKeychain.load(),
+              let account = try? PreviewKeychain.active(),
               var client = try? account.client() else { return stop }
         let store = cache(account: account, requestID: requestID, writable: true)
         let key = "item-" + candidate
@@ -244,10 +244,128 @@ enum PreviewPrefetch {
 }
 
 @main struct Preview {
+    private enum ConnectionChoice {
+        case connect(String, String, String), disconnect, cancel
+    }
+
+    @MainActor private static func connectionPrompt(configuration: PreviewConnectionConfiguration,
+                                                     existing: PreviewAccount?) -> ConnectionChoice {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        app.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "Connect AIOStreams"
+        alert.informativeText = "Use the same Jellyfin server and profile as AIOStreams Desktop. Your password is used for sign-in only; the session stays in macOS Keychain."
+        alert.addButton(withTitle: "Connect")
+        alert.addButton(withTitle: "Cancel")
+        if existing != nil { alert.addButton(withTitle: "Disconnect") }
+        let server = NSTextField(string: configuration.server.isEmpty ? (existing?.server ?? "") : configuration.server)
+        server.placeholderString = "https://your-server.example/jellyfin"
+        server.isEditable = configuration.server.isEmpty
+        let user = NSTextField(string: configuration.username.isEmpty ?
+            (existing?.configuredUsername ?? existing?.login.User.Name ?? "") : configuration.username)
+        user.placeholderString = "Username / profile"
+        user.isEditable = configuration.username.isEmpty
+        let password = NSSecureTextField(frame: .zero)
+        password.placeholderString = "Password"
+        let stack = NSStackView(views: [NSTextField(labelWithString: "Server URL"), server,
+                                        NSTextField(labelWithString: "Username / profile"), user,
+                                        NSTextField(labelWithString: "Password"), password])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 6
+        stack.frame = NSRect(x: 0, y: 0, width: 400, height: 150)
+        for field in [server, user, password] {
+            field.widthAnchor.constraint(equalToConstant: 400).isActive = true
+        }
+        alert.accessoryView = stack
+        alert.window.initialFirstResponder = server.stringValue.isEmpty ? server :
+            (user.stringValue.isEmpty ? user : password)
+        let response = alert.runModal()
+        defer { password.stringValue = "" }
+        if response == .alertFirstButtonReturn {
+            return .connect(server.stringValue, user.stringValue, password.stringValue)
+        }
+        if response == .alertThirdButtonReturn, existing != nil {
+            let confirm = NSAlert()
+            confirm.messageText = "Disconnect this account?"
+            confirm.informativeText = "Removes the local session and display caches. Server watch history is not changed."
+            confirm.addButton(withTitle: "Disconnect")
+            confirm.addButton(withTitle: "Cancel")
+            if confirm.runModal() == .alertFirstButtonReturn { return .disconnect }
+        }
+        return .cancel
+    }
+
+    @MainActor private static func connectionNotice(_ title: String, _ message: String) {
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
+    }
+
+    private static func clearConnectionCaches() {
+        PreviewBrowseCache.clear()
+        PreviewDetailCache.clear()
+        PreviewPrefetch.clear()
+        PreviewSourceSnapshot.clear()
+    }
+
+    private static func connectDialog() async {
+        let configuration = PreviewConnectionConfiguration()
+        do {
+            let existing = try PreviewKeychain.load()
+            let choice = await connectionPrompt(configuration: configuration, existing: existing)
+            switch choice {
+            case .cancel: return
+            case .disconnect:
+                _ = try PreviewRequest.begin()
+                try PreviewKeychain.clear()
+                clearConnectionCaches()
+                await connectionNotice("Disconnected", "Your local session was removed. Use aiop-connect to sign in again.")
+            case .connect(let raw, let rawUser, let password):
+                guard let server = PreviewConnectionConfiguration.normalizedServer(raw) else {
+                    await connectionNotice("Invalid server", "Enter a valid HTTPS Jellyfin endpoint without URL user info, query or fragment. Edit Workflow Configuration if the field is locked.")
+                    return
+                }
+                let username = rawUser.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !username.isEmpty else {
+                    await connectionNotice("Username required", "Enter your AIOStreams username/profile and try aiop-connect again.")
+                    return
+                }
+                let deviceID = "alfred-aio-\(UUID().uuidString)"
+                var client = try JellyfinClient(server: server, deviceID: deviceID)
+                try await client.authenticate(username: username, password: password)
+                guard let login = client.login else { throw AIOClientError.unauthenticated }
+                // Validate the authenticated endpoint before replacing an existing session.
+                _ = try await client.views()
+                _ = try PreviewRequest.begin()
+                try PreviewKeychain.save(PreviewAccount(server: server, deviceID: deviceID,
+                                                         login: login, configuredUsername: username))
+                clearConnectionCaches()
+                await connectionNotice("Connected", "Session saved in macOS Keychain. Open aiop or your Alfred hotkey to browse. Keep Desktop on the same server/profile.")
+            }
+        } catch {
+            let message: String
+            if let error = error as? AIOClientError {
+                message = error.description
+            } else if error is PreviewKeychain.Failure {
+                message = "Keychain access failed. Allow the workflow executable to access your session."
+            } else {
+                message = "Connection failed. Check the server, network and credentials."
+            }
+            await connectionNotice("Connection not changed", message)
+        }
+    }
+
     static func main() async {
         let args = Array(CommandLine.arguments.dropFirst())
         do {
             switch args.first {
+            case "connect-dialog":
+                await connectDialog()
             case "configure":
                 guard args.count == 3, let password = readLine(strippingNewline: true) else { exit(2) }
                 let server = args[1].trimmingCharacters(in: .whitespacesAndNewlines)
@@ -260,7 +378,7 @@ enum PreviewPrefetch {
                 var client = try JellyfinClient(server: server, deviceID: deviceID)
                 try await client.authenticate(username: username, password: password)
                 guard let login = client.login else { throw AIOClientError.unauthenticated }
-                try PreviewKeychain.save(PreviewAccount(server: server, deviceID: deviceID, login: login))
+                try PreviewKeychain.save(PreviewAccount(server: server, deviceID: deviceID, login: login, configuredUsername: username))
                 PreviewBrowseCache.clear()
                 PreviewDetailCache.clear()
                 PreviewSourceSnapshot.clear()
@@ -372,13 +490,13 @@ enum PreviewPrefetch {
                 let result = try await handle(Array(args.dropFirst()))
                 emit(result)
             default:
-                print("Use preview/setup.sh to configure, or open the Alfred workflow.")
+                print("Open the Alfred workflow or use aiop-connect to configure your account.")
                 exit(2)
             }
         } catch {
             let message: String
             if let safe = error as? AIOClientError { message = safe.description }
-            else if error is PreviewKeychain.Failure { message = "Keychain access failed. Check the macOS prompt or run setup again." }
+            else if error is PreviewKeychain.Failure { message = "Keychain access failed. Check the macOS prompt or use aiop-connect." }
             else { message = "Request failed (network, decoding or local error)." }
             if args.first == "begin" {
                 emit(["variables": ["requestID": ""], "update": ["ids": ["status": ["text": message]]]])
@@ -667,7 +785,7 @@ enum PreviewPrefetch {
                   PreviewRequest.current(requestID),
                   (try? bytes.write(to: file, options: .atomic)) != nil else { return stop }
         }
-        guard let account = try? PreviewKeychain.load(), let client = try? account.client() else {
+        guard let account = try? PreviewKeychain.active(), let client = try? account.client() else {
             try? FileManager.default.removeItem(at: file)
             return stop
         }
@@ -727,7 +845,7 @@ enum PreviewPrefetch {
         }
         guard let bytes = try? Data(contentsOf: file),
               let jobs = (try? JSONSerialization.jsonObject(with: bytes)) as? [UI], !jobs.isEmpty,
-              let account = try? PreviewKeychain.load(), let client = try? account.client() else { return stop }
+              let account = try? PreviewKeychain.active(), let client = try? account.client() else { return stop }
         // Header art first; then at most four visible season/episode images.
         let count = jobs.first?["role"] as? String == "header" ? 1 : min(4, jobs.count)
         let batch = Array(jobs.prefix(count))
@@ -1153,7 +1271,7 @@ enum PreviewPrefetch {
         ids["settingDetail"] = ["text": prefs.detailBackdrop ? "On" : "Off"]
         ids["settingPrefetch"] = ["text": prefs.prefetch ? "On" : "Off"]
         ids["settingSearch"] = ["text": prefs.combineSearch == true ? "On" : "Off"]
-        ids["settingsMessage"] = ["text": message]
+        ids["settingsMessage"] = ["text": message + " · Account: aiop-connect"]
         ids["diagnosticSummary"] = ["text": "Run checks to inspect connection and local caches."]
         ids["diagnosticTiming"] = ["text": ""]
         ids["diagnosticCopy"] = ["enabled": false]
@@ -1178,7 +1296,7 @@ enum PreviewPrefetch {
             let metadata = PreviewDiagnostics.cacheStats([PreviewBrowseCache.directory(), PreviewDetailCache.root(),
                                                           PreviewPrefetch.root(), PreviewSourceSnapshot.directory()])
             do {
-                if let account = try PreviewKeychain.load() {
+                if let account = try PreviewKeychain.active() {
                     artwork = PreviewDiagnostics.cacheStats([PreviewArtwork.cacheDirectory(account: account)])
                     let started = ProcessInfo.processInfo.systemUptime
                     do {
@@ -1244,7 +1362,7 @@ enum PreviewPrefetch {
                         PreviewSourceSnapshot.clear()
                         message = "Metadata cache clear requested. Account and artwork kept."
                     } else if a[1] == "artwork" {
-                        if let account = try? PreviewKeychain.load() {
+                        if let account = try? PreviewKeychain.active() {
                             let directory = PreviewArtwork.cacheDirectory(account: account)
                             do {
                                 if FileManager.default.fileExists(atPath: directory.path) {
@@ -1360,7 +1478,13 @@ enum PreviewPrefetch {
             offset = max(0, old + (direction == "next" ? size : -size))
         }
         if command == "init" {
-            return update(["search": ["text": a.first ?? ""], "status": ["text": "Search or choose a library."]])
+            let status: String
+            do {
+                status = try PreviewKeychain.active() == nil
+                    ? "Connect first: run aiop-connect in Alfred."
+                    : "Search or choose a library."
+            } catch { status = "Keychain unavailable. Use aiop-connect." }
+            return update(["search": ["text": a.first ?? ""], "status": ["text": status]])
         }
         if command == "source-filter" {
             guard a.count == 8, a[0] == "source", a[1] != "1", a[2] != "1",
@@ -1434,8 +1558,8 @@ enum PreviewPrefetch {
             let target = PreviewPresentation.contentFocusTarget(view: a.first ?? "", preferred: a.count > 1 ? a[1] : "")
             return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
         }
-        guard let account = try PreviewKeychain.load() else {
-            return update(["status": ["text": "Not connected. Run bash preview/setup.sh on your Mac first."]])
+        guard let account = try PreviewKeychain.active() else {
+            return update(["status": ["text": "No matching session. Configure Workflow, then run aiop-connect in Alfred."]])
         }
         if restoringBack, let key = a.first,
            let cached = PreviewBrowseCache.restore(account: account, mode: command, key: key, offset: offset, requestID: requestID) {
