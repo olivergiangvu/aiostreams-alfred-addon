@@ -15,7 +15,7 @@ from poster_ui import view, inline, label, button as native_button, dataview, ev
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on Preview"
-VERSION = "0.1.0-preview.3.23"
+VERSION = "0.1.0-preview.3.23.1"
 
 # Shared inventory for button hints, shortcut help and binding validation.
 SHORTCUT_GROUPS = (
@@ -35,7 +35,7 @@ SHORTCUT_GROUPS = (
         ("⌘⇧C", "Copy original filename (Sources)", ()),
     )),
     ("Catalogs", (
-        ("⌘F", "Focus catalog filter / search", ()), ("⌥1", "All", ("cat-all",)),
+        ("⌘F", "Focus source / catalog filter", ()), ("⌘⇧F", "Clear source filter", ("sourceFilterClear",)), ("⌥1", "All", ("cat-all",)),
         ("⌥2", "Series", ("cat-series",)), ("⌥3", "Movies", ("cat-movies",)),
         ("⌥4", "Collections", ("cat-collections",)), ("⌥5", "Other", ("cat-other",)),
     )),
@@ -56,7 +56,7 @@ def button(identifier, title, command, **props):
     return native_button(identifier, title, command, **props)
 
 def action(*args):
-    if args[0] in ("init", "focus-content", "focus-filter", "help-toggle", "focus-zone", "copy-source-filename"):
+    if args[0] in ("init", "focus-content", "focus-filter", "help-toggle", "focus-zone", "copy-source-filename", "source-filter"):
         return {"type": "script", "src": "run", "args": ["ui", *args], "async": False}
     # Match Popped's short begin + asynchronous load pattern.
     return [
@@ -88,7 +88,7 @@ def ui():
         return [shortcut("↑", move(target, "up")), shortcut("↓", move(target, "down")),
                 *([shortcut("←", move(target, "left")), shortcut("→", move(target, "right"))] if grid else []),
                 shortcut("↩", activate), shortcut("⌘L", focus("search")),
-                *tab_focus({"catalogRows": "catalogFilter", "sourceRows": "sourceRefresh",
+                *tab_focus({"catalogRows": "catalogFilter", "sourceRows": "sourceFilter",
                             "heroRows": "episodePlay", "seasonGrid": "heroMore"}.get(target, "search")),
                 *tab_focus({"catalogRows": "catalogFilter", "sourceRows": "sourceNative",
                             "heroRows": "search", "seasonGrid": "search"}.get(target, "search"), backwards=True)]
@@ -436,15 +436,31 @@ def ui():
                            accessibility={"label": "Playable versions"})
     source_zone = view("stack", [source_rows], shortcuts=keys("sourceRows", source_activate))
     source_retry = action("source-refresh", "{var:activeView}", "{var:sourceOriginID}", "{var:sourceKind}",
-                          "{var:sourceResume}", "{var:sourceReturn}", "{var:sourceTitle}", "{value:sourceRows.selected.uid}")
+                          "{var:sourceResume}", "{var:sourceReturn}", "{var:sourceTitle}", "{value:sourceRows.selected.uid}", "{var:sourceFilterTerm}")
     source_native = action("source-native", "{var:activeView}", "{var:sourceOriginID}", "{var:sourceResume}")
+    def source_filter_action(query):
+        return action("source-filter", "{var:activeView}", "{var:sourceLoadingActive}", "{var:helpOpen}",
+                      "{var:requestID}", "{var:sourceSnapshot}", "{var:sourceOriginID}", query,
+                      "{value:sourceRows.selected.uid}")
+    source_filter = {"type": "textfield", "id": "sourceFilter",
+                     "placeholder": "Filter sources… (Return)", "font": {"size": 12},
+                     "accessibility": {"label": "Filter loaded sources by release or metadata"},
+                     "events": [event("actioned", source_filter_action("{value:sourceFilter.text}"))]}
+    source_filter_clear = source_filter_action("")
     source_panel = view("border", [
         region(view("border", [
-            region(label("sourceSummary", size=12, secondary=True), "centre"),
+            region(view("border", [
+                region(view("stack", [source_filter], shortcuts=[*tab_content(), *tab_focus("sourceRefresh", backwards=True),
+                       shortcut("↓", action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}"))]), "centre"),
+                region(button("sourceFilterClear", "", source_filter_clear,
+                       image={"type": "symbol", "src": "xmark.circle", "size": {"width": 14}}),
+                       "right", {"width": 28}, left=4)
+            ]), "left", {"width": 247}, right=8),
+            region(label("sourceSummary", size=11, secondary=True), "centre"),
             region(inline("horizontal", [
                 button("sourceNative", "Desktop selector", source_native, tooltip="⌘⇧D"),
                 button("sourceRefresh", "Refresh", source_retry, tooltip="⌘R")
-            ], spacing=6, shortcuts=[*tab_content(), *tab_focus("search", backwards=True)]),
+            ], spacing=6, shortcuts=[*tab_content(), *tab_focus("sourceFilter", backwards=True)]),
                    "right", {"width": 245}, left=8)
         ]), "top", {"height": 32}, bottom=4),
         region(source_zone, "centre")
@@ -568,7 +584,8 @@ def ui():
         events=[event("preload", action("init", "{var:query}")),
                 event("launched", action("search", "{var:query}"))],
         shortcuts=[shortcut("⌘L", focus("search")),
-                   shortcut("⌘F", action("focus-filter", "{var:activeView}")),
+                   shortcut("⌘F", action("focus-filter", "{var:activeView}", "{var:sourceLoadingActive}", "{var:helpOpen}")),
+                   shortcut("⌘⇧F", source_filter_clear),
                    shortcut("⌘K", help_action(True)),
                    shortcut("⌘⇧K", help_action(False)),
                    shortcut("⌘↓", action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}")),
@@ -607,6 +624,7 @@ def ui():
             "catalogGroup": {"default": "all"}, "catalogTerm": {"default": ""},
             "sourceReturn": {"default": ""}, "sourceOriginID": {"default": ""},
             "sourceTitle": {"default": ""}, "sourceKind": {"default": ""}, "sourceResume": {"default": "0"},
+            "sourceSnapshot": {"default": ""}, "sourceFilterTerm": {"default": ""},
             "sourceLoadingActive": {"default": "0"}, "helpOpen": {"default": "0"},
             "focusZone": {"default": "search"}, "contentFocus": {"default": "results"},
             "helpOriginFocus": {"default": ""},
@@ -698,6 +716,10 @@ def validate_navigation_layout(document):
         assert "⌘" not in node.get("text", "") and "⌥" not in node.get("text", ""), identifier
     assert components["shortcutOverlay"]["hidden"] and components["sourceLoading"]["hidden"]
     assert global_keys["⌘F"]["args"][1] == "focus-filter"
+    assert global_keys["⌘⇧F"]["args"][1] == "source-filter"
+    assert components["sourceFilter"]["events"][0]["action"]["args"][1] == "source-filter"
+    assert components["sourceFilter"]["events"][0]["action"]["async"] is False
+    assert components["sourceFilterClear"]["events"][0]["action"] == global_keys["⌘⇧F"]
     assert components["sourceCancel"]["events"][0]["action"][1]["args"][-1] == "{var:sourceLoadingActive}"
     for identifier, direction in (("heroPrevious", "previous"), ("heroNext", "next")):
         assert components[identifier]["events"][0]["action"] == global_keys["⌘←" if direction == "previous" else "⌘→"]
@@ -707,7 +729,7 @@ def validate_navigation_layout(document):
     assert "sourceHeading" not in components
     assert global_keys["⌘K"]["args"][1] == "help-toggle"
     assert global_keys["⌘↓"]["args"][1] == "focus-zone"
-    assert len(global_keys["⌘R"][1]["args"]) == 10
+    assert len(global_keys["⌘R"][1]["args"]) == 11
     for identifier in ("resultsZone", "postersZone", "seasonZone", "heroRowsZone"):
         scoped = {key["shortcut"] for key in components[identifier]["shortcuts"]}
         assert "⇥" in scoped and "⇧⇥" in scoped, identifier
