@@ -1,7 +1,43 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+private final class FavoriteTestProtocol: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let id = "0123456789abcdef0123456789abcdef"
+        let url = request.url!
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let values = Dictionary(uniqueKeysWithValues: query.map { ($0.name, $0.value ?? "") })
+        precondition(request.value(forHTTPHeaderField: "X-Emby-Token") == "dummy")
+        precondition(values["UserId"] == "test" && !url.absoluteString.contains("dummy"))
+        let response: String
+        switch (request.httpMethod ?? "", url.path) {
+        case ("GET", "/jellyfin/mount/Items"):
+            precondition(values["IsFavorite"] == "true" && values["IncludeItemTypes"] == "Movie,Series")
+            precondition(values["StartIndex"] == "12" && values["Limit"] == "12")
+            response = "{\"Items\":[{\"Id\":\"\(id)\",\"Name\":\"Favorite\",\"Type\":\"Movie\",\"UserData\":{\"IsFavorite\":true}}],\"TotalRecordCount\":13}"
+        case ("GET", "/jellyfin/mount/UserItems/\(id)/UserData"):
+            response = "{\"IsFavorite\":false}"
+        case ("POST", "/jellyfin/mount/UserFavoriteItems/\(id)"):
+            response = "{\"IsFavorite\":true}"
+        case ("DELETE", "/jellyfin/mount/UserFavoriteItems/\(id)"):
+            response = "{\"IsFavorite\":false}"
+        default: preconditionFailure("Unexpected favorite API route")
+        }
+        let http = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
+                                   headerFields: ["Content-Type": "application/json"])!
+        client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(response.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
 
 @main struct FoundationTests {
-    static func main() throws {
+    static func main() async throws {
         let id = "0123456789abcdef0123456789abcdef"
         let source = "abcdef0123456789abcdef0123456789"
         let client = try JellyfinClient(server: "https://example.invalid/jellyfin/mount", deviceID: "test")
@@ -24,6 +60,24 @@ import Foundation
         assert(page.Items[0].UserData?.Played == true)
         assert(page.Items[0].UserData?.resumeMilliseconds == 120_000)
         assert(page.Items[1].UserData?.Played == nil)
+        assert(page.Items[0].UserData?.IsFavorite == nil)
+        let favoriteConfig = URLSessionConfiguration.ephemeral
+        favoriteConfig.protocolClasses = [FavoriteTestProtocol.self]
+        let favoriteSession = URLSession(configuration: favoriteConfig)
+        defer { favoriteSession.invalidateAndCancel() }
+        var favoriteClient = try JellyfinClient(server: "https://example.invalid/jellyfin/mount", deviceID: "test", session: favoriteSession)
+        try favoriteClient.restoreSession(JellyfinLogin(User: JellyfinUser(Id: "test", Name: nil), AccessToken: "dummy"))
+        let favoritePage = try await favoriteClient.favorites(start: 12)
+        assert(favoritePage.TotalRecordCount == 13 && favoritePage.Items.first?.UserData?.IsFavorite == true)
+        let favoriteBefore = try await favoriteClient.favoriteState(itemID: id)
+        assert(!favoriteBefore)
+        let added = try await favoriteClient.setFavorite(itemID: id, favorite: true)
+        assert(added.IsFavorite == true)
+        let removed = try await favoriteClient.setFavorite(itemID: id, favorite: false)
+        assert(removed.IsFavorite == false)
+        do { _ = try await favoriteClient.setFavorite(itemID: "bad", favorite: true); fatalError("Invalid favorite ID accepted") }
+        catch AIOClientError.invalidID {}
+
         let sourcesJSON = """
         {"MediaSources":[{"Id":"\(id)","SupportsDirectPlay":true},{"Id":"\(source)","SupportsDirectStream":true},{"Id":"invalid"}]}
         """
