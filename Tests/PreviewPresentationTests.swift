@@ -166,6 +166,43 @@ import Foundation
         assert(PreviewPresentation.launchCommand(query: "", home: "favorites") == ["catalogs", "", "favorites"])
         assert(PreviewPresentation.launchCommand(query: "", home: "catalogs") == ["catalogs", ""])
         assert(PreviewPresentation.launchCommand(query: "", home: "invalid") == ["resume"])
+        // Performance samples contain only coarse categories and numeric counts.
+        func perfSample(_ kind: PreviewPerformance.Kind = .search, _ seconds: Double = 0.1,
+                        source: Double? = nil, hit: Bool? = nil, ready: Int? = nil, total: Int? = nil) -> PreviewPerformance.Sample {
+            .init(kind: kind, seconds: seconds, sourceSeconds: source, cacheHit: hit, readyPosters: ready, totalPosters: total)
+        }
+        assert(!PreviewPerformance.validTime(nil) && !PreviewPerformance.validTime(.nan))
+        assert(!PreviewPerformance.validTime(.infinity) && !PreviewPerformance.validTime(-1))
+        assert(!PreviewPerformance.validTime(3601) && PreviewPerformance.validTime(0))
+        let manySamples = (0..<70).map { perfSample(.search, Double($0)) }
+        assert(PreviewPerformance.bounded(manySamples).count == 64)
+        assert(PreviewPerformance.bounded(manySamples).first?.seconds == 6)
+        assert(PreviewPerformance.bounded([perfSample(.search, .nan)]).isEmpty)
+        assert(PreviewPerformance.timing([]) == "Not measured")
+        assert(PreviewPerformance.timing([0.1, 0.3]) == "2 samples · avg 200 ms · p95 300 ms")
+        assert(PreviewPerformance.timing((1...20).map(Double.init)).contains("p95 19.00 s"))
+        assert(PreviewPerformance.cacheSummary([perfSample(hit: true), perfSample(hit: false), perfSample()]) == "1/2 hits (50%)")
+        assert(PreviewPerformance.cacheSummary([perfSample()]) == "Not measured")
+        assert(PreviewPerformance.posterSummary([perfSample(ready: 3, total: 4), perfSample(ready: 1, total: 2),
+                                                perfSample(ready: 10, total: 2)]) == "4/6 ready at initial render")
+        let perfSamples = [perfSample(.search, 0.2, hit: true, ready: 3, total: 4),
+                           perfSample(.sources, 6.6, source: 6.5), perfSample(.filter, 0.001)]
+        let perfReport = PreviewPerformance.report(perfSamples)
+        assert(perfReport.contains("Navigation handler: 2 samples"))
+        assert(perfReport.contains("PlaybackInfo: 1 samples · avg 6.50 s"))
+        assert(perfReport.contains("Local source filter: 1 samples · avg 1 ms"))
+        assert(perfReport.contains("Search window cache: 1/1 hits (100%)"))
+        assert(perfReport.contains("Catalog definitions cache: Not measured"))
+        let decodedPerformance = try JSONDecoder().decode([PreviewPerformance.Sample].self, from: JSONEncoder().encode(perfSamples))
+        assert(PreviewPerformance.report(decodedPerformance) == perfReport)
+        var customization = legacyPrefs
+        assert(customization.timingVisible && customization.pinFirst)
+        assert(customization.toggle("timings") && !customization.timingVisible)
+        assert(customization.toggle("pin-order") && !customization.pinFirst)
+        let restoredCustomization = try JSONDecoder().decode(PreviewPreferences.self, from: JSONEncoder().encode(customization))
+        assert(!restoredCustomization.timingVisible && !restoredCustomization.pinFirst)
+        assert(customization.toggle("timings") && customization.timingVisible)
+        assert(customization.toggle("pin-order") && customization.pinFirst)
         var searchPrefs = legacyPrefs
         assert(searchPrefs.toggle("search") && searchPrefs.combineSearch == true)
         assert(searchPrefs.toggle("search") && searchPrefs.combineSearch == false)
