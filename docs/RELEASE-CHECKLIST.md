@@ -1,4 +1,4 @@
-# Release readiness — 0.1.0-rc.1
+# Release readiness — 0.1.0-rc.1.1
 
 Accepted baseline: Beta 5.1, commit 005029a. The owner confirmed Beta 5 and the eight navigation-refinement acceptance items.
 
@@ -32,7 +32,7 @@ The full build runs both Swift test suites, produces arm64/x86_64 slices, signs 
 
 ## RC1 Mac acceptance
 
-- Search field and magnifier form one group; navigation is visually separate. Return, click and Cmd+1 submit identical queries; Cmd+L focuses search. Blank/one-character submissions show guidance without navigating or querying the API.
+- Search field and magnifier form one group; navigation is visually separate. Return and magnifier submit identical queries and render the results without another keystroke. Cmd+1 returns to the last rendered search (including scope/page); with no previous search it focuses the field. Cmd+L focuses search. Test Return from each main screen, typing with IME if applicable, and rapid successive searches. Blank/one-character submissions show guidance without navigating or querying the API.
 - Check keyboard focus, toolbar fit and Search scope controls in the actual native window.
 - Re-run account, Favorites, Pinned Catalogs, home choices, Continue Watching, source selection/playback and diagnostics smoke tests.
 - Verify full build and import on the existing Mac. Test fresh installation and an independent account on another Mac before public release.
