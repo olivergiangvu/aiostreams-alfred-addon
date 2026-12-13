@@ -24,7 +24,7 @@ SHORTCUT_GROUPS = (
     ("Navigation", (
         ("⌘L", "Focus search", ()), ("⌘1", "Search", ("find",)),
         ("⌘2", "Continue Watching", ("resume",)), ("⌘3", "Catalogs", ("catalogs",)),
-        ("⌘4", "Favorite catalogs", ()),
+        ("⌘4", "Favorite catalogs", ()), ("⌘5", "Watchlist (server favorites)", ("watchlist",)),
         ("⌘↓", "Focus content", ()), ("⌘[", "Back / Done / Cancel", ("back", "settingsDone", "sourceCancel")),
         ("⌘⇧←", "Back (alternative)", ()), ("⌘←", "Previous page", ("previousPage", "heroPrevious")),
         ("⌘→", "Next page", ("nextPage", "heroNext")), ("⌘K", "Keyboard shortcuts", ("shortcutHelp",)),
@@ -36,6 +36,7 @@ SHORTCUT_GROUPS = (
         ("⌘P", "Play / Resume", ("heroPlay", "episodePlay")), ("⌘↑", "Seasons", ("heroSeasonBack",)),
         ("⌘R", "Refresh sources", ("sourceRefresh",)), ("⌘⇧D", "Desktop source selector", ("sourceNative",)),
         ("⌘⇧C", "Copy original filename (Sources)", ()),
+        ("⌘⇧B", "Add / remove title from Watchlist", ("watchToggle",)),
     )),
     ("Catalogs", (
         ("⌘F", "Focus source / catalog filter", ()), ("⌘⇧F", "Clear source filter", ("sourceFilterClear",)), ("⌥1", "All (Search / Catalogs)", ("cat-all", "searchAll")),
@@ -121,7 +122,7 @@ def ui():
         return {**component, "constraints": {"size": size}}
     def icon_button(identifier, title, symbol, command, **props):
         # Alfred overlays button image and text. Use one or the other.
-        if identifier in ("details", "desktop", "sources", "settingsButton"):
+        if identifier in ("details", "desktop", "sources", "settingsButton", "watchlist", "watchToggle"):
             return button(identifier, "", command,
                           image={"type": "symbol", "src": symbol, "size": {"width": 16}},
                           constraints={"size": {"width": 36, "height": 28}},
@@ -177,10 +178,15 @@ def ui():
         "constraints": {"size": {"height": 36}}
     }
     settings_action = action("settings", "{var:activeView}", "{value:posters.selected.uid}", "{value:results.selected.uid}", "{value:heroRows.selected.uid}", "{value:seasonGrid.selected.uid}", "{value:catalogRows.selected.uid}", "{value:sourceRows.selected.uid}")
+    watch_toggle = action("watch-toggle", "{var:activeView}", "{value:posters.selected.itemID}", "{value:posters.selected.kind}",
+                          "{value:results.selected.itemID}", "{value:results.selected.kind}", "{var:heroID}", "{var:heroKind}",
+                          "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}", "{var:sourceLoadingActive}", "{var:helpOpen}")
     toolbar = inline("horizontal", [
         icon_button("find", "Search", "magnifyingglass", action("search", "{value:search.text}")),
         icon_button("resume", "Continue Watching", "play.circle", action("resume")),
         icon_button("catalogs", "Catalogs", "square.grid.2x2", action("catalogs", "")),
+        icon_button("watchlist", "Watchlist", "heart", action("watchlist")),
+        icon_button("watchToggle", "Add / remove Watchlist", "heart.circle", watch_toggle, hidden=True),
         icon_button("details", "Details", "info.circle", dispatch("hero")),
         icon_button("desktop", "Desktop", "display", dispatch("details")),
         icon_button("sources", "Sources", "list.bullet.rectangle", dispatch("sources")),
@@ -605,7 +611,7 @@ def ui():
     ], id="searchScopes", hidden=True, spacing=4)
     root = inline("vertical", [
         view("border", [
-            region(toolbar, "right", {"width": 450}, left=10),
+            region(toolbar, "right", {"width": 530}, left=10),
             region(view("stack", [search],
                         shortcuts=[shortcut("↓", action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}")),
                                    *tab_content(), *tab_content(backwards=True)]), "centre")
@@ -639,6 +645,8 @@ def ui():
                    shortcut("⌘2", action("resume")),
                    shortcut("⌘3", action("catalogs", "")),
                    shortcut("⌘4", action("catalogs", "", "favorites")),
+                   shortcut("⌘5", action("watchlist")),
+                   shortcut("⌘⇧B", watch_toggle),
                    shortcut("⌘⇧P", catalog_favorite),
                    shortcut("⌘I", context_key("info")),
                    shortcut("⌘D", context_key("desktop")),
@@ -837,6 +845,8 @@ def validate_navigation_layout(document):
     assert components["searchScopes"]["hidden"] is True
     for key, identifier in (("⌥1", "searchAll"), ("⌥2", "searchShows"), ("⌥3", "searchMovies")):
         assert components[identifier]["events"][0]["action"] == global_keys[key]
+    assert components["watchlist"]["events"][0]["action"] == global_keys["⌘5"]
+    assert components["watchToggle"]["events"][0]["action"] == global_keys["⌘⇧B"]
     assert components["catalogFavorite"]["events"][0]["action"] == global_keys["⌘⇧P"]
     assert global_keys["⌘4"][1]["args"][2:] == ["catalogs", "", "favorites"]
     assert global_keys["⌥6"][1]["args"][2] == "category-key"
