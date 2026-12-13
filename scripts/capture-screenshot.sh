@@ -6,18 +6,21 @@ if [[ "$(uname -s)" != Darwin ]]; then
   exit 1
 fi
 case "${1:-}" in
-  search|sources|details|shortcuts|settings|continue-watching) view="$1" ;;
-  *) echo "Usage: bash scripts/capture-screenshot.sh {search|sources|details|shortcuts|settings|continue-watching}" >&2; exit 2 ;;
+  search|searching|sources|details|favorites|pinned|shortcuts|settings|continue-watching) view="$1" ;;
+  *) echo "Usage: bash scripts/capture-screenshot.sh {search|searching|sources|details|favorites|pinned|shortcuts|settings|continue-watching}" >&2; exit 2 ;;
 esac
 root="$(cd "$(dirname "$0")/.." && pwd)"
-destination="$root/docs/screenshots/beta2-$view.png"
+version="$(sed -n 's/^VERSION = "\(.*\)"$/\1/p' "$root/preview/build.py")"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$ ]] || { echo "Invalid build version" >&2; exit 1; }
+destination="$root/docs/screenshots/$version-$view.png"
 if [[ -e "$destination" ]]; then
   echo "File exists: $destination. Move or remove it explicitly before recapturing." >&2
   exit 1
 fi
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-echo "Select the Alfred workflow window. Esc cancels. Review for personal data."
+echo "Open the installed workflow and prepare the screen. Capture begins in 5 seconds. Esc cancels."
+sleep 5
 /usr/sbin/screencapture -i -w -o -x "$tmp/capture.png"
 if [[ ! -s "$tmp/capture.png" ]]; then
   echo "No screenshot captured." >&2
