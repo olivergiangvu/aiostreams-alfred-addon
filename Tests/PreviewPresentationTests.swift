@@ -19,7 +19,7 @@ import Foundation
         let fields = PreviewPresentation.sourceColumns(stream)
         assert(fields[0].contains("2160p") && fields[0].contains("DV"))
         assert(fields[1].contains("Atmos") && fields[1].contains("6 ch"))
-        assert(fields[2] == "eng" && fields[3] == "1 tracks · vie")
+        assert(fields[2] == "eng" && fields[3] == "1 track · vie")
         let bare = try JSONDecoder().decode(JellyfinMediaSource.self, from: Data("{\"Name\":\"Test\"}".utf8))
         assert(PreviewPresentation.sourceColumns(bare)[3] == "Not reported")
         assert(PreviewPresentation.pageCommand(direction: "next", view: "grid", allowed: "1", mode: "catalog", key: "a|B", offset: "12", size: "12", series: "", season: "", episodeOffset: "0") == ["page","next","catalog|a|B","12","12"])

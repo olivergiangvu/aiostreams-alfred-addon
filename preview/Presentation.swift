@@ -345,17 +345,20 @@ enum PreviewPresentation {
             var seen = Set<String>()
             return raw.compactMap(sourceText).filter { seen.insert($0.lowercased()).inserted }.joined(separator: " · ")
         }
-        let picture = joined([ext?.resolution ?? video?.Height.map { "\($0)p" },
-                              ext?.quality, ext?.encode ?? video?.Codec?.uppercased()] +
-                             (ext?.visualTags ?? []).map { Optional($0) })
-        let sound = joined((ext?.audioTags ?? []).map { Optional($0) } +
-                           (ext?.audioChannels ?? []).map { Optional($0) } +
-                           (audio.first?.Channels.map { ["\($0) ch"] } ?? []).map { Optional($0) } +
-                           [audio.first?.Codec?.uppercased()])
-        let languages = joined((ext?.languages ?? []).map { Optional($0) } +
-                               audio.map { $0.Language })
+        var pictureFields: [String?] = [ext?.resolution ?? video?.Height.map { "\($0)p" },
+                                       ext?.quality, ext?.encode ?? video?.Codec?.uppercased()]
+        pictureFields += (ext?.visualTags ?? []).map { Optional($0) }
+        let picture = joined(pictureFields)
+        var soundFields: [String?] = (ext?.audioTags ?? []).map { Optional($0) }
+        soundFields += (ext?.audioChannels ?? []).map { Optional($0) }
+        if let channels = audio.first?.Channels { soundFields.append("\(channels) ch") }
+        soundFields.append(audio.first?.Codec?.uppercased())
+        let sound = joined(soundFields)
+        var languageFields: [String?] = (ext?.languages ?? []).map { Optional($0) }
+        languageFields += audio.map { $0.Language }
+        let languages = joined(languageFields)
         let subtitles = joined(subs.map { $0.Language })
-        let subText = subs.isEmpty ? "Not reported" : "\(subs.count) tracks" + (subtitles.isEmpty ? "" : " · " + subtitles)
+        let subText = subs.isEmpty ? "Not reported" : "\(subs.count) " + (subs.count == 1 ? "track" : "tracks") + (subtitles.isEmpty ? "" : " · " + subtitles)
         let bytes = (ext?.size).flatMap { $0.isFinite && $0 > 0 ? ByteCountFormatter.string(fromByteCount: Int64(min($0, 9e15)), countStyle: .file) : nil }
         let provider = joined([ext?.addon, ext?.service, bytes, ext?.cached == true ? "⚡ Cached" : nil])
         return [picture.isEmpty ? "Not reported" : picture,

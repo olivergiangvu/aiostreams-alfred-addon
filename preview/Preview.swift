@@ -222,11 +222,11 @@ enum PreviewPrefetch {
                 let command = Array(args.dropFirst())
                 let direct = command.first == "sources" || (command.first == "source-refresh" && command.dropFirst().first == "source")
                 let dispatch = command.first == "dispatch" && command.dropFirst().first == "sources"
-                let keyboard = command.first == "context-key" && command.dropFirst().first == "sources"
+                let keyboard = command.first == "context-key" && command.dropFirst().first == "sources" && command.count == 29 && ["grid", "list", "hero", "season", "movie"].contains(command[2])
                 var title = ""
                 if direct && command.count > 6 { title = command[6] }
                 else if dispatch && command.count > 12 { title = command[2] == "grid" ? command[12] : command[11] }
-                else if keyboard && command.count == 27 {
+                else if keyboard && command.count == 29 {
                     let view = command[2]
                     if view == "grid" || view == "list" { title = view == "grid" ? command[12] : command[7] }
                     else { title = view == "hero" ? command[17] : command[21] }
@@ -326,6 +326,7 @@ enum PreviewPrefetch {
     }
 
     static func completed(_ result: UI) -> UI {
+        if result["finish"] != nil { return result }
         var output = result
         var changes = output["update"] as? UI ?? [:]
         var ids = changes["ids"] as? UI ?? [:]
@@ -984,7 +985,7 @@ enum PreviewPrefetch {
         }
         if command == "context-key" {
             // Same commands as visible buttons, with explicit screen guards.
-            guard a.count == 26 else { return [:] }
+            guard a.count == 28 else { return [:] }
             let key = a[0], view = a[1]
             let grid = view == "grid", browse = grid || view == "list"
             let selected = grid ? Array(a[7...10]) : Array(a[2...5])
@@ -1006,10 +1007,10 @@ enum PreviewPrefetch {
                 else if ["season", "movie"].contains(view) { route = ["sources"] + target + ["", view, a[20]] }
             case "play":
                 if view == "hero" { route = ["hero-row", a[21]] + episode }
-                else if ["season", "movie"].contains(view) { route = ["open"] + target + [""] }
+                else if ["season", "movie"].contains(view), ["Movie", "Episode"].contains(target[1]) { route = ["open"] + target + [""] }
                 else if view == "source" { route = ["open"] + Array(a[23...25]) + [a[15]] }
             case "seasons":
-                if view == "hero", !a[21].isEmpty { route = ["hero-seasons", a[21]] }
+                if view == "hero", !a[21].isEmpty { route = ["hero-seasons", a[26].isEmpty ? a[21] : a[26], a[27]] }
             default: break
             }
             guard let route else { return update(["status": ["text": "Shortcut is not available in this view."]]) }
@@ -1211,6 +1212,7 @@ enum PreviewPrefetch {
                 else if let item = try? await client.item(itemID: id) { context = PreviewPresentation.sourceContext(item) }
                 else { context = kind == "Episode" ? "Selected episode" : "Selected movie" }
                 let info = try await client.playbackInfo(itemID: id)
+                guard info.ErrorCode == nil else { throw AIOClientError.invalidResponse }
                 var rows: [UI] = []
                 var seenVersions = Set<String>()
                 var noticeCount = 0

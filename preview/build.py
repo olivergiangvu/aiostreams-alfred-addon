@@ -62,13 +62,17 @@ def ui():
             size["width"] = width
         return {**component, "constraints": {"size": size}}
     def icon_button(identifier, title, symbol, command, **props):
+        hints = {"find": "⌘1", "resume": "⌘2", "catalogs": "⌘3", "details": "⌘I",
+                 "desktop": "⌘D", "sources": "⌘S", "heroPlay": "⌘P", "heroSources": "⌘S",
+                 "heroDesktop": "⌘D", "heroMore": "⌘I"}
+        hint = title + (" · " + hints[identifier] if identifier in hints else "")
         # Alfred overlays button image and text. Use one or the other.
         if identifier in ("details", "desktop", "sources"):
             return button(identifier, "", command,
                           image={"type": "symbol", "src": symbol, "size": {"width": 16}},
                           constraints={"size": {"width": 36, "height": 28}},
-                          accessibility={"label": title}, tooltip=title, **props)
-        return button(identifier, title, command, accessibility={"label": title}, tooltip=title, **props)
+                          accessibility={"label": title}, tooltip=hint, **props)
+        return button(identifier, title, command, accessibility={"label": title}, tooltip=hint, **props)
     def picture_frame(frame_id, image_id, width, height, placeholder=None, badge=None):
         components = []
         if placeholder:
@@ -223,9 +227,9 @@ def ui():
         {"type": "imageview", "id": "episodeImage", "resize": "fit", "cornerradius": 8}
     ], background="#19191D", cornerradius=8, cliptobounds=True)
     episode_controls = inline("horizontal", [
-        button("episodePlay", "Play", hero_activate, constraints={"size": {"width": 150, "height": 30}}),
-        button("heroEpisodeSources", "Sources", action("sources", *hero_selected, "", "episode", "{value:heroRows.selected.sourceContext}")),
-        button("episodeDesktop", "Desktop", action("details", *hero_selected, ""))
+        button("episodePlay", "Play", hero_activate, tooltip="⌘P", constraints={"size": {"width": 150, "height": 30}}),
+        button("heroEpisodeSources", "Sources", action("sources", *hero_selected, "", "episode", "{value:heroRows.selected.sourceContext}"), tooltip="⌘S"),
+        button("episodeDesktop", "Desktop", action("details", *hero_selected, ""), tooltip="⌘D")
     ], spacing=7)
     # Border supports one component per region. Keep title and facts in a
     # sequential vertical header, not several competing top regions.
@@ -242,9 +246,9 @@ def ui():
         region(view("border", [
             region(label("episodeListHeading", size=12, secondary=True), "top", {"height": 22}),
             region(inline("horizontal", [
-                button("heroSeasonBack", "‹ Seasons", action("hero-seasons", "{var:heroOriginID}", "{var:heroSeasonID}")),
-                button("heroPrevious", "‹", action("hero-episode-page", "{var:heroID}", "{var:heroSeasonID}", "{var:heroOffset}", "previous")),
-                button("heroNext", "›", action("hero-episode-page", "{var:heroID}", "{var:heroSeasonID}", "{var:heroOffset}", "next"))
+                button("heroSeasonBack", "‹ Seasons", action("hero-seasons", "{var:heroOriginID}", "{var:heroSeasonID}"), tooltip="⌘↑"),
+                button("heroPrevious", "⌘←", action("hero-episode-page", "{var:heroID}", "{var:heroSeasonID}", "{var:heroOffset}", "previous"), tooltip="Previous episode page"),
+                button("heroNext", "⌘→", action("hero-episode-page", "{var:heroID}", "{var:heroSeasonID}", "{var:heroOffset}", "next"), tooltip="Next episode page")
             ], spacing=5), "bottom", {"height": 28}, top=5),
             region(hero_rows_zone, "centre")
         ]), "left", {"width": 366}, right=12),
@@ -322,7 +326,7 @@ def ui():
     catalog_filter = {"type": "textfield", "id": "catalogFilter", "placeholder": "Filter by name or provider…",
                       "font": {"size": 13}, "events": [event("actioned", action("catalog-filter", "{var:catalogGroup}", "{value:catalogFilter.text}"))]}
     catalog_filters = inline("horizontal", [
-        button("cat-" + key, title, action("catalog-filter", key, "{value:catalogFilter.text}"))
+        button("cat-" + key, title, action("catalog-filter", key, "{value:catalogFilter.text}"), tooltip="⌥" + str(("all", "series", "movies", "collections", "other").index(key) + 1))
         for key, title in [("all", "All"), ("series", "Series"), ("movies", "Movies"),
                            ("collections", "Collections"), ("other", "Other")]
     ], spacing=8)
@@ -401,7 +405,7 @@ def ui():
                       *hero_selected, "{value:sourceRows.selected.version}", "{value:heroRows.selected.sourceContext}",
                       "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", "{var:heroSourceTitle}",
                       "{var:heroID}", "{var:heroKind}",
-                      *source_selected[:3])
+                      *source_selected[:3], "{var:heroOriginID}", "{var:heroSeasonID}")
     content = view("stack", [results_zone, posters_zone, hero_panel, episode_panel, info_panel, catalog_panel, source_panel, loading_panel], constraints={"size": {"height": 445}})
     pager = inline("horizontal", [
         button("back", "⌘[ Back", back_action()),
@@ -527,7 +531,7 @@ def validate_navigation_layout(document):
     assert global_keys["⌘←"]["args"][0] == "page-key"
     assert global_keys["⌘→"]["args"][0] == "page-key"
     assert global_keys["⌘["][1]["args"][2] == "navigate-back"
-    assert len(global_keys["⌘S"][1]["args"]) == 29
+    assert len(global_keys["⌘S"][1]["args"]) == 31
     assert components["sourcePanel"]["hidden"] and components["sourceLoading"]["hidden"]
     assert components["sourceRows"]["events"][0]["action"][-1]["args"][0] == "focused-click"
     for key in ("⌘1", "⌘2", "⌘3", "⌘I", "⌘D", "⌘S", "⌘P", "⌘↑", "⌘R", "⌘⇧D", "⌥1", "⌥2", "⌥3", "⌥4", "⌥5"):
