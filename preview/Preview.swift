@@ -463,7 +463,7 @@ enum PreviewPrefetch {
             case "movie":
                 legend = "⌘P Play · ⌘S Sources · ⌘I Info · ⌘[ Back"
             case "source":
-                legend = "↵ Play · ⌘F Filter · ⌘⇧F Clear · ⌘R Refresh · ⌘⇧C Copy · ⌘[ Back"
+                legend = "↵ Play · ⌘F Filter · ⌘⌥F Clear · ⌘R Refresh · ⌘⇧C Copy · ⌘[ Back"
             case "settings":
                 legend = "⌘⌥1–3 Preferences · ⌘⌥D Diagnostics · ⌘⌥C Copy report · ⌘[ Done"
             default:
