@@ -17,12 +17,12 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "0.1.0-rc.1"
+VERSION = "0.1.0-rc.1.1"
 
 # Shared inventory for button hints, shortcut help and binding validation.
 SHORTCUT_GROUPS = (
     ("Navigation", (
-        ("⌘L", "Focus search", ()), ("⌘1", "Submit search", ("find",)),
+        ("⌘L", "Focus search", ()), ("⌘1", "Return to search results", ()),
         ("⌘2", "Continue Watching", ("resume",)), ("⌘3", "Catalogs", ("catalogs",)),
         ("⌘4", "Favorites", ("watchlist",)), ("⌘5", "Pinned Catalogs", ("pinnedCatalogs",)),
         ("⌘↓", "Focus content", ()), ("⌘[", "Back / Done / Cancel", ("back", "settingsDone", "sourceCancel")),
@@ -58,6 +58,7 @@ SHORTCUT_GROUPS = (
 )
 BUTTON_SHORTCUTS = {identifier: (title, key) for _, entries in SHORTCUT_GROUPS
                     for key, title, identifiers in entries for identifier in identifiers}
+BUTTON_SHORTCUTS["find"] = ("Submit search", "↩")
 ROOT_SHORTCUTS = {key for _, entries in SHORTCUT_GROUPS for key, _, _ in entries}
 
 def button(identifier, title, command, **props):
@@ -171,11 +172,13 @@ def ui():
                       "{value:results.selected.sourceContext}", "{value:posters.selected.sourceContext}")
     def page(direction):
         return action("page", direction, "{var:browseMode}|{var:browseKey}", "{var:browseOffset}", "{var:browsePageSize}")
-    submit_search = action("submit-search", "{value:search.text}")
+    # Single request owner, shared by scoped Return and the submit button.
+    submit_search = {"type": "script", "src": "run", "args": ["search-action", "submit", "{value:search.text}"], "async": True}
+    return_search = {"type": "script", "src": "run", "args": ["search-action", "return", "{var:lastSearchKey}", "{var:lastSearchOffset}"], "async": True}
     search = {
         "type": "textfield", "id": "search", "focus": True,
         "placeholder": "Search movies and series…",
-        "font": {"size": 15}, "events": [event("actioned", submit_search)],
+        "font": {"size": 15},
         "constraints": {"size": {"height": 36}}
     }
     settings_action = action("settings", "{var:activeView}", "{value:posters.selected.uid}", "{value:results.selected.uid}", "{value:heroRows.selected.uid}", "{value:seasonGrid.selected.uid}", "{value:catalogRows.selected.uid}", "{value:sourceRows.selected.uid}")
@@ -616,7 +619,8 @@ def ui():
             region(view("border", [
                 region(icon_button("find", "Submit search", "magnifyingglass", submit_search), "right", {"width": 36}, left=4),
                 region(view("stack", [search],
-                            shortcuts=[shortcut("↓", action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}")),
+                            id="searchInputZone", shortcuts=[shortcut("↩", submit_search),
+                                       shortcut("↓", action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}")),
                                        *tab_content(), *tab_content(backwards=True)]), "centre")
             ], id="searchGroup"), "centre")
         ], constraints={"size": {"height": 36}}),
@@ -645,7 +649,7 @@ def ui():
                    shortcut("⌘→", page_key("next")),
                    shortcut("⌘[", back_action()),
                    shortcut("⌘⇧←", back_action()),
-                   shortcut("⌘1", submit_search),
+                   shortcut("⌘1", return_search),
                    shortcut("⌘2", action("resume")),
                    shortcut("⌘3", action("catalogs", "")),
                    shortcut("⌘4", action("watchlist")),
@@ -678,7 +682,7 @@ def ui():
             "prefetchID": {"default": ""}, "prefetchKind": {"default": ""},
             "prefetchSampleID": {"default": ""}, "prefetchSampleKind": {"default": ""},
             "browseBackdropPath": {"default": ""},
-            "browseKey": {"default": ""}, "searchTerm": {"default": ""}, "browseOffset": {"default": "0"}, "browsePageSize": {"default": "0"},
+            "browseKey": {"default": ""}, "searchTerm": {"default": ""}, "lastSearchKey": {"default": ""}, "lastSearchOffset": {"default": "0"}, "browseOffset": {"default": "0"}, "browsePageSize": {"default": "0"},
             "heroID": {"default": ""}, "heroKind": {"default": ""}, "heroResume": {"default": "0"},
             "heroSeasonID": {"default": ""}, "heroOffset": {"default": "0"},
             "heroTargetID": {"default": ""}, "heroTargetKind": {"default": ""}, "heroOriginID": {"default": ""},
@@ -851,8 +855,14 @@ def validate_navigation_layout(document):
     toolbar_ids = {node.get("id") for node in walk(components["navigationToolbar"])}
     assert {"search", "find"}.issubset(search_group_ids)
     assert not {"search", "find"}.intersection(toolbar_ids)
-    assert components["search"]["events"][0]["action"] == components["find"]["events"][0]["action"] == global_keys["⌘1"]
-    assert global_keys["⌘1"][1]["args"][2:] == ["submit-search", "{value:search.text}"]
+    scoped = {entry["shortcut"]: entry["action"] for entry in components["searchInputZone"]["shortcuts"]}
+    assert scoped["↩"] == components["find"]["events"][0]["action"]
+    assert scoped["↩"]["args"] == ["search-action", "submit", "{value:search.text}"]
+    assert scoped["↩"]["async"] is True
+    assert not components["search"].get("events")  # single Return owner; no duplicate native dispatch
+    assert global_keys["⌘1"]["args"] == ["search-action", "return", "{var:lastSearchKey}", "{var:lastSearchOffset}"]
+    assert global_keys["⌘1"]["async"] is True
+    assert "↩" not in global_keys
     for key, identifier in (("⌥1", "searchAll"), ("⌥2", "searchShows"), ("⌥3", "searchMovies")):
         assert components[identifier]["events"][0]["action"] == global_keys[key]
     assert components["watchlist"]["events"][0]["action"] == global_keys["⌘4"]
