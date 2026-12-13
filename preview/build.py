@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "0.1.0-beta.4"
+VERSION = "0.1.0-beta.5"
 
 # Shared inventory for button hints, shortcut help and binding validation.
 SHORTCUT_GROUPS = (
@@ -49,6 +49,8 @@ SHORTCUT_GROUPS = (
         ("⌘⌥4", "Clear metadata cache", ("clearMetadata",)), ("⌘⌥5", "Clear artwork cache", ("clearArtwork",)),
         ("⌘⌥6", "Combine movie/show search", ("settingSearch",)),
         ("⌘⌥7", "Cycle default home view", ("settingHome",)),
+        ("⌘⌥8", "Show timing in footer", ("settingTimings",)),
+        ("⌘⌥9", "Prioritize favorite catalogs", ("settingPinOrder",)),
         ("⌘⌥D", "Run connection diagnostics", ("diagnosticRun",)),
         ("⌘⌥C", "Copy support report", ("diagnosticCopy",)),
     )),
@@ -502,22 +504,30 @@ def ui():
         return action("setting-clear", "{var:activeView}", key)
     def preference_row(identifier, title, description, key, hint):
         return sized(view("border", [
-            region(button(identifier, "On", setting_action(key), tooltip=hint), "right", {"width": 152 if key == "home" else 76}, left=10),
+            region(button(identifier, "On", setting_action(key), tooltip=hint), "right", {"width": 146 if key == "home" else 68}, left=6),
             region(inline("vertical", [
-                label(identifier + "Title", title, size=14, weight="semibold"),
+                label(identifier + "Title", title, size=13, weight="semibold"),
                 label(identifier + "Description", description, size=11, secondary=True)
             ], spacing=3), "centre")
         ], padding=3), 36)
     diagnostic_run = action("diagnostic-run", "{var:activeView}", "{var:helpOpen}", "{var:lastHandlerSeconds}", "{var:lastSourceSeconds}")
     diagnostic_copy = action("diagnostic-copy", "{var:activeView}", "{var:helpOpen}", "{var:diagnosticReport}")
     settings_panel = inline("vertical", [
-        label("settingsAppearance", "Appearance", size=15, weight="semibold"),
-        preference_row("settingBrowse", "Dynamic browse backdrop", "Cached artwork behind the selected poster.", "browse", "⌘⌥1"),
-        preference_row("settingDetail", "Cinematic detail backdrop", "Show and fetch background art for title details.", "detail", "⌘⌥2"),
-        label("settingsPerformance", "Performance", size=15, weight="semibold"),
-        preference_row("settingPrefetch", "Intelligent metadata prefetch", "One bounded request after a stable selection.", "prefetch", "⌘⌥3"),
-        preference_row("settingSearch", "Combine movie/show search", "Off: separate queries like Desktop; On: one mixed search.", "search", "⌘⌥6"),
-        preference_row("settingHome", "Default home view", "Click to cycle the screen shown on launch.", "home", "⌘⌥7"),
+        sized(view("border", [
+            region(inline("vertical", [
+                label("settingsAppearance", "Appearance & Navigation", size=15, weight="semibold"),
+                preference_row("settingBrowse", "Browse backdrop", "Cached background artwork.", "browse", "⌘⌥1"),
+                preference_row("settingDetail", "Detail backdrop", "Cinematic title artwork.", "detail", "⌘⌥2"),
+                preference_row("settingHome", "Default home", "Cycle startup screen.", "home", "⌘⌥7"),
+                preference_row("settingPinOrder", "Favorites first", "Off: keep provider order.", "pin-order", "⌘⌥9")
+            ], spacing=3), "left", {"width": 420}, right=12),
+            region(inline("vertical", [
+                label("settingsPerformance", "Search & Performance", size=15, weight="semibold"),
+                preference_row("settingPrefetch", "Metadata prefetch", "One bounded background request.", "prefetch", "⌘⌥3"),
+                preference_row("settingSearch", "Combine search", "Off: separate movies and shows.", "search", "⌘⌥6"),
+                preference_row("settingTimings", "Show timing", "Latency in footer; profiling stays on.", "timings", "⌘⌥8")
+            ], spacing=3), "centre")
+        ]), 178),
         label("settingsCache", "Cache management", size=15, weight="semibold"),
         inline("horizontal", [
             button("clearMetadata", "Clear metadata cache", clear_action("metadata"), tooltip="⌘⌥4"),
@@ -527,6 +537,7 @@ def ui():
         label("diagnosticHeading", "Diagnostics", size=15, weight="semibold"),
         label("diagnosticSummary", "Check connection and local cache health.", size=11, secondary=True),
         label("diagnosticTiming", "", size=11, secondary=True),
+        label("diagnosticProfile", "Session profile: run checks for statistics.", size=11, secondary=True, linebreak="wordwrap"),
         inline("horizontal", [
             button("diagnosticRun", "Run checks", diagnostic_run),
             button("diagnosticCopy", "Copy report", diagnostic_copy, enabled=False),
@@ -645,6 +656,8 @@ def ui():
                    shortcut("⌘⌥5", clear_action("artwork")),
                    shortcut("⌘⌥6", setting_action("search")),
                    shortcut("⌘⌥7", setting_action("home")),
+                   shortcut("⌘⌥8", setting_action("timings")),
+                   shortcut("⌘⌥9", setting_action("pin-order")),
                    shortcut("⌘⌥D", diagnostic_run), shortcut("⌘⌥C", diagnostic_copy),
                    *[shortcut("⌥" + str(i + 1), category_key(group))
                      for i, group in enumerate(("all", "series", "movies", "collections", "other", "favorites"))]])
@@ -790,7 +803,7 @@ def validate_navigation_layout(document):
         assert key in global_keys
     assert components["settingsPanel"]["hidden"] is True
     assert global_keys["⌘,"][1]["args"][2] == "settings"
-    for key, value in (("⌘⌥1", "browse"), ("⌘⌥2", "detail"), ("⌘⌥3", "prefetch"), ("⌘⌥6", "search"), ("⌘⌥7", "home")):
+    for key, value in (("⌘⌥1", "browse"), ("⌘⌥2", "detail"), ("⌘⌥3", "prefetch"), ("⌘⌥6", "search"), ("⌘⌥7", "home"), ("⌘⌥8", "timings"), ("⌘⌥9", "pin-order")):
         assert global_keys[key][1]["args"][2:] == ["setting-toggle", "{var:activeView}", value]
     for key, value in (("⌘⌥4", "metadata"), ("⌘⌥5", "artwork")):
         assert global_keys[key][1]["args"][2:] == ["setting-clear", "{var:activeView}", value]
@@ -828,6 +841,7 @@ def validate_navigation_layout(document):
     assert global_keys["⌘4"][1]["args"][2:] == ["catalogs", "", "favorites"]
     assert global_keys["⌥6"][1]["args"][2] == "category-key"
     assert components["diagnosticCopy"]["enabled"] is False
+    assert "diagnosticProfile" in components
     assert global_keys["⌘⌥D"][1]["args"][2] == "diagnostic-run"
     assert global_keys["⌘⌥C"]["args"][1] == "diagnostic-copy"
     print("Preview navigation/layout and keyboard inventory checks passed")
