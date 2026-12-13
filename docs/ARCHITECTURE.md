@@ -1,4 +1,4 @@
-# Current architecture — 0.1.0-beta.5.1
+# Current architecture — 0.1.0-rc.1
 
 The active product is the native Alfred 6 companion, not the inherited Popped runtime.
 
@@ -15,7 +15,7 @@ Alfred Keyword / optional native Hotkey Trigger
 | Component | Source | Responsibility |
 | --- | --- | --- |
 | API and DTOs | foundation/JellyfinClient.swift | authenticated metadata and source requests; opaque IDs |
-| UI generation | preview/build.py, poster_ui.py | Alfred UI, shortcut registry, workflow metadata, packaging |
+| UI generation | preview/build.py, preview/ui_components.py | Alfred UI, shortcut registry, workflow metadata, packaging |
 | Runtime | preview/Preview.swift | request identity, navigation, local display filtering, native handoff |
 | Presentation | preview/Presentation.swift | metadata formatting, search slicing, preferences, diagnostics |
 | Credentials | preview/Credentials.swift | one account session in macOS Keychain; optional server/profile configuration matching |
@@ -33,6 +33,6 @@ A temporary session performance file contains only bounded numeric timings, coar
 
 ## Scope and cleanup
 
-The active build explicitly compiles the listed foundation/preview files and packages only its generated UI, runtime, launcher, icon and selected preview artwork assets. Inherited Popped source and history remain available for attribution and dependency review; do not run legacy build scripts for the AIOStreams package. Do not remove shared helpers or artwork without a dependency audit. Local build output is ignored by Git.
+The active build explicitly compiles the listed foundation/preview files and packages only its generated UI, runtime, launcher, icon and selected preview artwork assets. Nine UI construction primitives and the selection color were extracted unchanged from the original Popped helper, with attribution retained. The active builder no longer imports the old browser. The ZIP is checked against the exact generated inventory and packaged asset bytes; --validate-only checks generated UI, metadata and required asset inputs without macOS compilation. Inherited Popped source and history remain available for attribution and dependency review; do not run legacy build scripts for the AIOStreams package. Do not remove shared helpers or artwork without a dependency audit. Local build output is ignored by Git.
 
 Historical foundation decisions and acceptance evidence: [archive](history/foundation-architecture.md). Upstream attribution: [original README](UPSTREAM-README.md). Current acceptance: [beta release notes](BETA-0.1.0.md).
