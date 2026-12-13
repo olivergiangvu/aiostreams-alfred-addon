@@ -1366,21 +1366,28 @@ enum PreviewPrefetch {
                 let notices = noticeCount > 0 ? " · \(noticeCount) provider notices hidden" : ""
                 let resumeText = resume > 0 ? " · Resume from " + PreviewPresentation.durationLabel(resume) : ""
                 let status = sourceFailed ? "Could not retrieve sources. Retry or use Desktop selector." : count + notices + resumeText
-                return ["variables": ["activeView": "source", "sourceReturn": a.count > 4 ? a[4] : "", "sourceOriginID": id,
-                                      "sourceKind": kind, "sourceResume": String(resume), "sourceTitle": context],
-                        "update": ["relayout": true, "ids": [
-                            "hero": ["hidden": true], "episodePanel": ["hidden": true], "infoPanel": ["hidden": true], "catalogPanel": ["hidden": true],
-                            "windowBackdrop": ["hidden": true], "windowBackdropWash": ["hidden": true],
-                            "details": ["hidden": true, "enabled": false], "desktop": ["hidden": true, "enabled": false], "sources": ["hidden": true, "enabled": false],
-                            "heading": ["text": "Select Source · \(context)"], "sourceHeading": ["text": "Available sources"],
-                            "sourceSummary": ["text": status], "status": ["text": sourceFailed ? "Source request failed" : count],
-                            "postersZone": ["hidden": true], "resultsZone": ["hidden": true],
-                            "posters": ["hidden": true], "results": ["hidden": true],
-                            "sourcePanel": ["hidden": false], "sourceRows": ["focus": !rows.isEmpty, "data": ["type": "basic", "src": rows],
-                               "placeholder": sourceFailed ? "Sources unavailable. Try Refresh or Desktop selector." : "No playable versions. Try Refresh or Desktop selector."],
-                            "sourceNative": ["focus": rows.isEmpty],
-                            "previousPage": ["enabled": false], "nextPage": ["enabled": false]
-                        ]]]
+                let variables: UI = [
+                    "activeView": "source", "sourceReturn": a.count > 4 ? a[4] : "",
+                    "sourceOriginID": id, "sourceKind": kind, "sourceResume": String(resume), "sourceTitle": context
+                ]
+                let sourceRowsUpdate: UI = [
+                    "focus": !rows.isEmpty, "data": ["type": "basic", "src": rows] as UI,
+                    "placeholder": sourceFailed ? "Sources unavailable. Try Refresh or Desktop selector." : "No playable versions. Try Refresh or Desktop selector."
+                ]
+                let ids: UI = [
+                    "hero": ["hidden": true], "episodePanel": ["hidden": true], "infoPanel": ["hidden": true], "catalogPanel": ["hidden": true],
+                    "windowBackdrop": ["hidden": true], "windowBackdropWash": ["hidden": true],
+                    "details": ["hidden": true, "enabled": false], "desktop": ["hidden": true, "enabled": false], "sources": ["hidden": true, "enabled": false],
+                    "heading": ["text": "Select Source · \(context)"], "sourceHeading": ["text": "Available sources"],
+                    "sourceSummary": ["text": status], "status": ["text": sourceFailed ? "Source request failed" : count],
+                    "postersZone": ["hidden": true], "resultsZone": ["hidden": true],
+                    "posters": ["hidden": true], "results": ["hidden": true],
+                    "sourcePanel": ["hidden": false], "sourceRows": sourceRowsUpdate,
+                    "sourceNative": ["focus": rows.isEmpty],
+                    "previousPage": ["enabled": false], "nextPage": ["enabled": false]
+                ]
+                let update: UI = ["relayout": true, "ids": ids]
+                return ["variables": variables, "update": update]
             }
             if kind == "Notice" {
                 return update(["status": ["text": "Provider notice — not a playable source."]])
