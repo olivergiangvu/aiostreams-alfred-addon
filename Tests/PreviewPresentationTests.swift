@@ -160,10 +160,19 @@ import Foundation
         assert(legacyPrefs.resolvedHomeView == "resume")
         var homePrefs = legacyPrefs
         assert(homePrefs.toggle("home") && homePrefs.resolvedHomeView == "catalogs")
+        assert(homePrefs.toggle("home") && homePrefs.resolvedHomeView == "watchlist")
+        assert(homePrefs.homeLabel == "Favorites")
         assert(homePrefs.toggle("home") && homePrefs.resolvedHomeView == "favorites")
+        assert(homePrefs.homeLabel == "Pinned Catalogs")
         assert(homePrefs.toggle("home") && homePrefs.resolvedHomeView == "resume")
         assert(PreviewPresentation.launchCommand(query: " Toy Story ", home: "favorites") == ["search", "Toy Story"])
         assert(PreviewPresentation.launchCommand(query: "", home: "favorites") == ["catalogs", "", "favorites"])
+        assert(PreviewPresentation.launchCommand(query: "", home: "watchlist") == ["watchlist"])
+        assert(PreviewPresentation.launchCommand(query: " Toy Story ", home: "watchlist") == ["search", "Toy Story"])
+        let oldPinnedHome = try JSONDecoder().decode(PreviewPreferences.self,
+            from: Data("{\"browseBackdrop\":true,\"detailBackdrop\":true,\"prefetch\":true,\"homeView\":\"favorites\"}".utf8))
+        assert(oldPinnedHome.homeLabel == "Pinned Catalogs")
+        assert(PreviewPresentation.launchCommand(query: "", home: oldPinnedHome.homeView) == ["catalogs", "", "favorites"])
         assert(PreviewPresentation.launchCommand(query: "", home: "catalogs") == ["catalogs", ""])
         assert(PreviewPresentation.launchCommand(query: "", home: "invalid") == ["resume"])
         // Performance samples contain only coarse categories and numeric counts.
