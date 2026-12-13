@@ -163,3 +163,7 @@ Cache rendered Search/Catalog pages with existing artwork jobs, keyed by hashed 
 ### Detail metadata cache (3.16)
 
 JellyfinNavigationCache persists typed DTO pages, with bounded TTL/entries and private permissions. PreviewDetailCache scopes by hashed server/device/user and permits reads only within detail navigation. New detail entry and successful Desktop handoff invalidate old navigation state. Stale request IDs cannot normally write cache entries. No caching of unscoped Next Up, Resume or PlaybackInfo. No progressive detail artwork yet.
+
+### Progressive detail artwork (3.17)
+
+Cache-only initial hero/episode artwork pass; one request-scoped queue for header, seasons or episodes. Pulse consumes bounded batches and modifies row data by UID without selecting replacement rows. A separate episode refresh pulse reads the current selected previewImage after row replacement. Request ID checks reject obsolete output. Full-season progress is carried into season jobs explicitly. No playback or sync changes.

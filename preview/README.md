@@ -146,3 +146,7 @@ Season progress uses watched / ChildCount (including unaired); captions and rema
 ## Preview 3.16 — detail navigation metadata cache
 
 Cache decoded metadata for item details, seasons, scoped Next Up, count batches and episode pages, for up to 30 seconds and 24 entries per account (2 MiB per entry). Cache reads apply only to internal detail navigation, fresh entry from browse clears the previous detail cache. Desktop handoff, disconnect and reconfiguration invalidate both browse and detail caches. Continue Watching, new browse queries and PlaybackInfo remain live. Unsafe external URLs cause a cache bypass; no raw API payloads or stream URLs are stored. Artwork pipeline and full-season progress are unchanged. macOS runtime validation pending.
+
+## Preview 3.17 — progressive detail artwork
+
+Detail renders cached artwork and metadata first. Missing header art is fetched first via request-scoped Alfred Pulse, then season art in batches of four. Episode pages render immediately with cached clean thumbnails or placeholders; missing thumbnails load in batches with the initially selected episode prioritized. A separate refresh pulse resolves the current selected row on the event thread after each successful batch, avoiding a captured stale selection. Data replacements use UID and autoselect=false; no network request is triggered by arrow keys. No-season fallback keeps header synchronous and retains the episode pulse. Cast art remains unchanged. Full macOS/Alfred runtime validation pending.

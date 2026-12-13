@@ -62,7 +62,7 @@ struct PreviewArtwork {
 
     // All visible hero art, including season posters, shares the existing
     // two-second deadline and four-connection session. No request on keypress.
-    func heroAssets(for item: JellyfinItem, seasons: [JellyfinItem], seasonProgress: [String: Int] = [:]) async -> [String: String] {
+    func heroAssets(for item: JellyfinItem, seasons: [JellyfinItem], seasonProgress: [String: Int] = [:], cacheOnly: Bool = false) async -> [String: String] {
         defer { session.finishTasksAndInvalidate() }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                   attributes: [.posixPermissions: 0o700])
@@ -81,14 +81,27 @@ struct PreviewArtwork {
             case .poster(let media):
                 if media.Type == "Season" {
                     let percent = seasonProgress[media.Id]
-                    let original = await path(for: media, preferSeriesPoster: true, watchedOverride: percent == 100)
+                    let original = await path(for: media, preferSeriesPoster: true, cacheOnly: cacheOnly, watchedOverride: percent == 100)
                     return (media.Id, progressPath(original, percent: percent))
                 }
-                let original = await path(for: media, preferSeriesPoster: true)
+                let original = await path(for: media, preferSeriesPoster: true, cacheOnly: cacheOnly)
                 return (media.Id, original)
-            case .logo(let id, let tag): return ("hero-logo", await fetch(id: id, tag: tag, watched: false, kind: "Logo"))
-            case .backdrop(let id, let tag): return ("hero-backdrop", await fetch(id: id, tag: tag, watched: false, kind: "Backdrop"))
+            case .logo(let id, let tag): return ("hero-logo", await fetch(id: id, tag: tag, watched: false, kind: "Logo", cacheOnly: cacheOnly))
+            case .backdrop(let id, let tag): return ("hero-backdrop", await fetch(id: id, tag: tag, watched: false, kind: "Backdrop", cacheOnly: cacheOnly))
             }
+        }
+        if !cacheOnly { prune() }
+        return result
+    }
+
+    func seasonPaths(for items: [JellyfinItem], progress: [String: Int]) async -> [String: String] {
+        defer { session.finishTasksAndInvalidate() }
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                  attributes: [.posixPermissions: 0o700])
+        let result = await bounded(items) { media in
+            let percent = progress[media.Id]
+            let original = await path(for: media, preferSeriesPoster: true, watchedOverride: percent == 100)
+            return (media.Id, progressPath(original, percent: percent))
         }
         prune()
         return result

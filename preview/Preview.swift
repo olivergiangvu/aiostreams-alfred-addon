@@ -175,6 +175,10 @@ enum PreviewDetailCache {
                         "pulse": ["interval": 0],
                         "update": ["ids": ["status": ["text": "Request failed. Try again."]]]] : [:])
                 }
+            case "detail-artwork", "episode-artwork", "episode-artwork-refresh":
+                guard args.count == 2, PreviewRequest.current(args[1]) else { emit([:]); return }
+                let result = await completeDetailArtwork(requestID: args[1], mode: args[0])
+                emit(PreviewRequest.current(args[1]) ? result : [:])
             case "poster-artwork":
                 guard args.count == 2, PreviewRequest.current(args[1]) else { emit([:]); return }
                 let result = await completePosterArtwork(requestID: args[1])
@@ -304,6 +308,11 @@ enum PreviewDetailCache {
         if let v = item.SeriesId { data["SeriesId"] = v }
         if let v = item.SeriesPrimaryImageTag { data["SeriesPrimaryImageTag"] = v }
         if let v = item.ImageTags { data["ImageTags"] = v }
+        if let v = item.BackdropImageTags { data["BackdropImageTags"] = v }
+        if let v = item.ParentBackdropItemId { data["ParentBackdropItemId"] = v }
+        if let v = item.ParentBackdropImageTags { data["ParentBackdropImageTags"] = v }
+        if let v = item.ParentLogoItemId { data["ParentLogoItemId"] = v }
+        if let v = item.ParentLogoImageTag { data["ParentLogoImageTag"] = v }
         if let v = item.ChildCount { data["ChildCount"] = v }
         if let v = item.RunTimeTicks { data["RunTimeTicks"] = v }
         if let state = item.UserData {
@@ -358,6 +367,104 @@ enum PreviewDetailCache {
         return result
     }
 
+    static func artworkPulse(_ mode: String) -> UI {
+        ["src": "run", "args": [mode, "{var:requestID}"], "interval": 0.2, "intervalmode": "delay"]
+    }
+
+    static func scheduleDetailArtwork(_ jobs: [UI], mode: String, requestID: String?, result: UI) -> UI {
+        guard !jobs.isEmpty, let requestID, PreviewRequest.current(requestID),
+              let file = PreviewRequest.artworkJob(requestID),
+              let bytes = try? JSONSerialization.data(withJSONObject: jobs),
+              (try? bytes.write(to: file, options: .atomic)) != nil else { return result }
+        var output = result
+        output["pulse"] = artworkPulse(mode)
+        return output
+    }
+
+    static func completeDetailArtwork(requestID: String, mode: String) async -> UI {
+        let stop: UI = ["pulse": ["interval": 0]]
+        guard PreviewRequest.current(requestID), let file = PreviewRequest.artworkJob(requestID) else { return [:] }
+        if mode == "episode-artwork-refresh" {
+            // Resolve the current selection on Alfred's event thread, AFTER
+            // the previous pulse has replaced the rows. Never use the UID
+            // selected before an asynchronous image request.
+            return ["variables": ["artworkCurrentImage": "{value:heroRows.selected.previewImage}"],
+                    "update": ["relayout": false, "ids": ["episodeImage": [
+                        "image": ["type": "file", "src": "{var:artworkCurrentImage}"]]]],
+                    "pulse": FileManager.default.fileExists(atPath: file.path) ? artworkPulse("episode-artwork") : ["interval": 0]]
+        }
+        guard let bytes = try? Data(contentsOf: file),
+              let jobs = (try? JSONSerialization.jsonObject(with: bytes)) as? [UI], !jobs.isEmpty,
+              let account = try? PreviewKeychain.load(), let client = try? account.client() else { return stop }
+        // Header art first; then at most four visible season/episode images.
+        let count = jobs.first?["role"] as? String == "header" ? 1 : min(4, jobs.count)
+        let batch = Array(jobs.prefix(count))
+        let rest = Array(jobs.dropFirst(count))
+        guard PreviewRequest.current(requestID) else { return [:] }
+        if rest.isEmpty { try? FileManager.default.removeItem(at: file) }
+        else {
+            guard let remaining = try? JSONSerialization.data(withJSONObject: rest),
+                  (try? remaining.write(to: file, options: .atomic)) != nil else { return stop }
+        }
+        let items = batch.compactMap { job -> JellyfinItem? in
+            guard let descriptor = job["item"], let data = try? JSONSerialization.data(withJSONObject: descriptor) else { return nil }
+            return try? JSONDecoder().decode(JellyfinItem.self, from: data)
+        }
+        var ids: UI = [:]
+        var replacements: UI = [:]
+        if mode == "detail-artwork", batch.first?["role"] as? String == "header", let item = items.first {
+            let images = await PreviewArtwork(client: client, account: account).heroAssets(for: item, seasons: [])
+            if let path = images[item.Id] { ids["heroImage"] = ["hidden": false, "image": ["type": "file", "src": path]] }
+            if let path = images["hero-logo"] {
+                ids["heroLogo"] = ["hidden": false, "image": ["type": "file", "src": path]]
+                ids["heroTitle"] = ["hidden": true]
+            }
+            if let path = images["hero-backdrop"] {
+                ids["windowBackdrop"] = ["hidden": false, "image": ["type": "file", "src": path]]
+                ids["windowBackdropWash"] = ["hidden": false]
+                ids["heroHeader"] = ["background": "#10101866"]
+            }
+        } else if mode == "detail-artwork" {
+            var progress: [String: Int] = [:]
+            for job in batch {
+                if let item = job["item"] as? UI, let id = item["Id"] as? String, let percent = job["percent"] as? Int {
+                    progress[id] = percent
+                }
+            }
+            // The dedicated season batch avoids downloading the header again.
+            let images = await PreviewArtwork(client: client, account: account).seasonPaths(for: items, progress: progress)
+            for job in batch {
+                guard let item = job["item"] as? UI, let id = item["Id"] as? String,
+                      let path = images[id], var row = job["row"] as? UI, let uid = row["uid"] as? String else { continue }
+                row["seasonImage.hidden"] = false
+                row["seasonPlaceholder.hidden"] = true
+                row["seasonImage.image"] = ["type": "file", "src": path]
+                replacements[uid] = row
+            }
+            if !replacements.isEmpty {
+                ids["seasonGrid"] = ["data": ["type": "basic", "modify": ["replace": ["autoselect": false, "srcmap": replacements]]]]
+            }
+        } else {
+            let images = await PreviewArtwork(client: client, account: account).paths(for: items, preferSeriesPoster: false, decorated: false)
+            for job in batch {
+                guard let item = job["item"] as? UI, let id = item["Id"] as? String,
+                      let path = images[id], var row = job["row"] as? UI, let uid = row["uid"] as? String else { continue }
+                row["previewImage"] = path
+                replacements[uid] = row
+            }
+            if !replacements.isEmpty {
+                ids["heroRows"] = ["data": ["type": "basic", "modify": ["replace": ["autoselect": false, "srcmap": replacements]]]]
+            }
+        }
+        guard PreviewRequest.current(requestID) else { return [:] }
+        var result: UI = rest.isEmpty ? stop : ["pulse": artworkPulse(mode)]
+        if mode == "episode-artwork", !replacements.isEmpty {
+            result["pulse"] = artworkPulse("episode-artwork-refresh")
+        }
+        if !ids.isEmpty { result["update"] = ["relayout": false, "ids": ids] }
+        return result
+    }
+
     static func restoreBrowseSelection(_ result: UI, preferred: String) -> UI {
         guard !preferred.isEmpty, var changes = result["update"] as? UI,
               var ids = changes["ids"] as? UI else { return result }
@@ -376,19 +483,19 @@ enum PreviewDetailCache {
         return result
     }
 
-    static func detail(_ id: String, account: PreviewAccount, client: JellyfinClient, preferredSeasonID: String = "") async throws -> UI {
+    static func detail(_ id: String, account: PreviewAccount, client: JellyfinClient, preferredSeasonID: String = "", requestID: String? = nil) async throws -> UI {
         let selected = try await client.item(itemID: id)
         let canonical = PreviewPresentation.detailID(selected)
         if selected.Type == "Episode", canonical != selected.Id,
            let parent = try? await client.item(itemID: canonical), parent.Type == "Series" {
-            return try await hero(parent, account: account, client: client, episode: selected, preferredSeasonID: preferredSeasonID)
+            return try await hero(parent, account: account, client: client, episode: selected, preferredSeasonID: preferredSeasonID, requestID: requestID)
         }
         // Preserve access to the selected episode if parent is unavailable.
-        return try await hero(selected, account: account, client: client, preferredSeasonID: preferredSeasonID)
+        return try await hero(selected, account: account, client: client, preferredSeasonID: preferredSeasonID, requestID: requestID)
     }
 
     static func hero(_ item: JellyfinItem, account: PreviewAccount, client: JellyfinClient,
-                     episode: JellyfinItem? = nil, preferredSeasonID: String = "") async throws -> UI {
+                     episode: JellyfinItem? = nil, preferredSeasonID: String = "", requestID: String? = nil) async throws -> UI {
         let id = try AIOStreamsLink.normalizedID(item.Id)
         let type = item.Type ?? ""
         let series = type == "Series"
@@ -424,7 +531,16 @@ enum PreviewDetailCache {
         for season in seasonItems {
             seasonProgress[season.Id] = PreviewPresentation.seasonTotalProgress(season, episodes: countEpisodes)
         }
-        let images = await PreviewArtwork(client: client, account: account).heroAssets(for: item, seasons: seasonItems, seasonProgress: seasonProgress)
+        // No-season fallback keeps header handling synchronous; the episode
+        // renderer owns the only pulse for that screen.
+        let progressive = requestID.map(PreviewRequest.current) == true && (!series || !seasonItems.isEmpty)
+        let images = await PreviewArtwork(client: client, account: account).heroAssets(for: item, seasons: seasonItems, seasonProgress: seasonProgress, cacheOnly: progressive)
+        var jobs: [UI] = []
+        if progressive && (images[item.Id] == nil ||
+            (images["hero-logo"] == nil && (item.ImageTags?["Logo"] != nil || item.ParentLogoImageTag != nil)) ||
+            (images["hero-backdrop"] == nil && (item.BackdropImageTags?.first != nil || item.ParentBackdropImageTags?.first != nil))) {
+            jobs.append(["role": "header", "item": posterArtworkDescriptor(item)])
+        }
         let image: UI = images[item.Id].map { ["image": ["type": "file", "src": $0], "hidden": false] } ?? ["hidden": true]
         var ids: UI = [
             "hero": ["hidden": false], "episodePanel": ["hidden": true], "infoPanel": ["hidden": true], "catalogPanel": ["hidden": true], "resultsZone": ["hidden": true], "postersZone": ["hidden": true],
@@ -493,6 +609,11 @@ enum PreviewDetailCache {
                                "seasonCount.hidden": PreviewPresentation.unwatchedBadge(season) == nil,
                                "seasonCountText.text": PreviewPresentation.unwatchedBadge(season) ?? ""]
                 if let path = seasonArt[season.Id] { row["seasonImage.image"] = ["type": "file", "src": path] }
+                else if progressive {
+                    var job: UI = ["role": "season", "item": posterArtworkDescriptor(season), "row": row]
+                    if let percent = seasonProgress[season.Id] { job["percent"] = percent }
+                    jobs.append(job)
+                }
                 return row
             }
             let availableSeasonIDs = seasons.compactMap { $0["uid"] as? String }
@@ -508,19 +629,25 @@ enum PreviewDetailCache {
             } else {
                 // Some providers do not expose explicit seasons. Preserve the working
                 // all-episodes route instead of making those series inaccessible.
-                let fallback = try await heroEpisodes(seriesID: id, seasonID: "", offset: 0, account: account, client: client, preferredID: targetID)
+                let fallback = try await heroEpisodes(seriesID: id, seasonID: "", offset: 0, account: account, client: client, preferredID: targetID, requestID: requestID)
                 if let changes = (fallback["update"] as? UI)?["ids"] as? UI { ids.merge(changes) { _, new in new } }
                 if let vars = fallback["variables"] as? UI { variables.merge(vars) { _, new in new } }
+                var result: UI = ["variables": variables, "update": ["relayout": true, "ids": ids]]
+                if let pulse = fallback["pulse"] { result["pulse"] = pulse }
+                return result
             }
         }
-        return ["variables": variables, "update": ["relayout": true, "ids": ids]]
+        return scheduleDetailArtwork(jobs, mode: "detail-artwork", requestID: requestID,
+                                     result: ["variables": variables, "update": ["relayout": true, "ids": ids]])
     }
 
     static func heroEpisodes(seriesID: String, seasonID: String, offset: Int,
-                             account: PreviewAccount, client: JellyfinClient, preferredID: String = "") async throws -> UI {
+                             account: PreviewAccount, client: JellyfinClient, preferredID: String = "", requestID: String? = nil) async throws -> UI {
         let page = try await client.episodes(seriesID: seriesID, seasonID: seasonID.isEmpty ? nil : seasonID, start: offset, limit: 12)
         let items = page.Items.filter { $0.Type == "Episode" }
-        let artwork = await PreviewArtwork(client: client, account: account).paths(for: items, preferSeriesPoster: false, decorated: false)
+        let progressive = requestID.map(PreviewRequest.current) == true
+        let artwork = await PreviewArtwork(client: client, account: account).paths(for: items, preferSeriesPoster: false, decorated: false, cacheOnly: progressive)
+        var jobs: [UI] = []
         let placeholder = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
             .appendingPathComponent("AIOStreams.alfredui/assets/episode-placeholder.svg").path
         let rows: [UI] = items.compactMap { item in
@@ -533,7 +660,7 @@ enum PreviewDetailCache {
             let complete = !unaired && PreviewPresentation.artworkComplete(item)
             let progress = unaired ? nil : PreviewPresentation.episodeRowProgress(item)
             let path = artwork[item.Id] ?? placeholder
-            return ["uid": id, "itemID": id, "kind": unaired ? "Unaired" : "Episode",
+            let row: UI = ["uid": id, "itemID": id, "kind": unaired ? "Unaired" : "Episode",
                     "resume": String(PreviewPresentation.resumeMS(item)),
                     "heroRowTitle.text": title,
                     "heroRowSubtitle.text": code + (complete ? "" : " · " + state),
@@ -545,6 +672,10 @@ enum PreviewDetailCache {
                     "previewOverview": PreviewPresentation.episodeOverview(item),
                     "previewImage": path,
                     "previewPlay": PreviewPresentation.episodeActionLabel(item)]
+            if progressive && artwork[item.Id] == nil {
+                jobs.append(["role": "episode", "item": posterArtworkDescriptor(item), "row": row])
+            }
+            return row
         }
         let preferred = (try? AIOStreamsLink.normalizedID(preferredID)) ?? ""
         let selected = rows.first(where: { ($0["uid"] as? String) == preferred }) ?? rows.first
@@ -578,9 +709,13 @@ enum PreviewDetailCache {
         ]
         // Navigation into the split panel never exposes stale grid actions.
         for key in ["details", "desktop", "sources"] { ids[key] = ["hidden": true, "enabled": false] }
-        return ["variables": ["activeView": "hero", "heroSeasonID": seasonID, "heroOffset": String(offset),
+        // Fetch the initially selected episode first without changing selection.
+        let ordered = jobs.filter { ($0["row"] as? UI)?["uid"] as? String == selectedID }
+                    + jobs.filter { ($0["row"] as? UI)?["uid"] as? String != selectedID }
+        return scheduleDetailArtwork(ordered, mode: "episode-artwork", requestID: requestID,
+            result: ["variables": ["activeView": "hero", "heroSeasonID": seasonID, "heroOffset": String(offset),
                               "clickArm": PreviewPresentation.initialClickArm(target: "heroRows", uid: selectedID)],
-                "update": ["relayout": true, "ids": ids]]
+                "update": ["relayout": true, "ids": ids]])
     }
 
     static func continuePage(offset: Int, account: PreviewAccount, client: JellyfinClient, requestID: String? = nil) async throws -> UI {
@@ -710,19 +845,19 @@ enum PreviewDetailCache {
             guard a.count >= 2, ["Movie", "Series", "Episode"].contains(a[1]) else {
                 return update(["status": ["text": "Choose a movie, series or episode first."]])
             }
-            return try await detail(a[0], account: account, client: client)
+            return try await detail(a[0], account: account, client: client, requestID: requestID)
         case "navigate-back":
             if a.count >= 12, a[0] == "source", a[10] == "episode" {
                 return try await heroEpisodes(seriesID: a[1], seasonID: a[8], offset: max(0, min(100_000, Int(a[9]) ?? 0)),
-                                              account: account, client: client, preferredID: a[11])
+                                              account: account, client: client, preferredID: a[11], requestID: requestID)
             }
             // A provider with no season objects falls directly into the episode
             // browser; Back must leave it rather than reopen the same fallback.
             if a.count >= 10, a[0] == "hero", !a[8].isEmpty {
-                return try await detail(a[5].isEmpty ? a[1] : a[5], account: account, client: client, preferredSeasonID: a[8])
+                return try await detail(a[5].isEmpty ? a[1] : a[5], account: account, client: client, preferredSeasonID: a[8], requestID: requestID)
             }
             if a.count >= 8, a[0] == "info" {
-                return try await detail(a[5].isEmpty ? a[1] : a[5], account: account, client: client)
+                return try await detail(a[5].isEmpty ? a[1] : a[5], account: account, client: client, requestID: requestID)
             }
             if a.count >= 8, a[0] == "catalogPicker" {
                 return try await continuePage(offset: 0, account: account, client: client, requestID: requestID)
@@ -782,18 +917,18 @@ enum PreviewDetailCache {
             return ["variables": ["activeView": "info"], "update": ["relayout": true, "ids": ids]]
         case "hero-season":
             guard a.count >= 2, !a[1].isEmpty else { return [:] }
-            return try await heroEpisodes(seriesID: a[0], seasonID: a[1], offset: 0, account: account, client: client, preferredID: a.count > 2 ? a[2] : "")
+            return try await heroEpisodes(seriesID: a[0], seasonID: a[1], offset: 0, account: account, client: client, preferredID: a.count > 2 ? a[2] : "", requestID: requestID)
         case "hero-episode-page":
             guard a.count == 4, let old = Int(a[2]), old >= 0, old < 100_000 else { return [:] }
             let next = max(0, old + (a[3] == "next" ? 12 : -12))
-            return try await heroEpisodes(seriesID: a[0], seasonID: a[1], offset: next, account: account, client: client)
+            return try await heroEpisodes(seriesID: a[0], seasonID: a[1], offset: next, account: account, client: client, requestID: requestID)
         case "hero-seasons":
             guard let id = a.first else { return [:] }
-            return try await detail(id, account: account, client: client, preferredSeasonID: a.count > 1 ? a[1] : "")
+            return try await detail(id, account: account, client: client, preferredSeasonID: a.count > 1 ? a[1] : "", requestID: requestID)
         case "hero-row":
             guard a.count >= 4 else { return [:] }
             if a[2] == "Season" {
-                return try await heroEpisodes(seriesID: a[0], seasonID: a[1], offset: 0, account: account, client: client)
+                return try await heroEpisodes(seriesID: a[0], seasonID: a[1], offset: 0, account: account, client: client, requestID: requestID)
             }
             if a[2] == "Unaired" { return update(["status": ["text": "This episode has not aired yet."]]) }
             if a[2] == "Episode" { return try await handle(["open", a[1], "Episode", a[3], ""], requestID: requestID) }
@@ -817,7 +952,7 @@ enum PreviewDetailCache {
                 return await render(try await client.catalog(viewID: id, limit: 12), title: "Catalog", account: account, client: client, grid: true, mode: "catalog", key: id, pageSize: 12, requestID: requestID)
             }
             if command == "open" && kind == "Series" {
-                return try await detail(id, account: account, client: client)
+                return try await detail(id, account: account, client: client, requestID: requestID)
             }
             let resume = max(0, Int64(a.count > 2 ? a[2] : "") ?? 0)
             if command == "sources" && ["Movie", "Episode"].contains(kind) {
