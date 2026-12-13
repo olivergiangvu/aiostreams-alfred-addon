@@ -1,4 +1,4 @@
-# Current architecture — 0.1.0-beta.3
+# Current architecture — 0.1.0-beta.4
 
 The active product is the native Alfred 6 companion, not the inherited Popped runtime.
 
@@ -27,7 +27,7 @@ Search uses Desktop-compatible 48-result windows per kind, local 12-poster pagin
 
 The installed identifier remains `local.alfred.aiostreams-addon.preview`; keyword `aiop`. They are compatibility identifiers, not a product status. Do not change them without a migration plan. Hotkey is configured locally by Alfred; no additional global keyboard listener.
 
-Alfred Workflow Configuration provides optional non-secret server and username fields. `aiop-connect` invokes a native secure password dialog via a separate keyword action; the password is not an argument, workflow variable or persisted setting. A verified session replaces the previous one only after authentication and UserViews succeed. Runtime account reads check configured values when present. Blank fields support legacy sessions and private endpoint paths. Server UserData is the watch-state authority; there is no direct local Trakt client. The Desktop session must use the same server and profile. Provider-specific metadata availability and tracker synchronization are separate server-side concerns.
+Alfred Workflow Configuration provides optional non-secret server and username fields. `aiop-connect` invokes a native secure password dialog via a separate keyword action; the password is not an argument, workflow variable or persisted setting. A verified session replaces the previous one only after authentication and UserViews succeed. Runtime account reads check configured values when present. Blank fields support legacy sessions and private endpoint paths. Favorite catalog IDs are stored separately from caches in an Application Support favorites-v1 directory, partitioned by a hash of the normalized endpoint and authenticated user ID (not a device ID). Only catalogs returned for the active account are displayed. Preferences store the selected startup view, with Continue Watching as the backward-compatible default. Server UserData is the watch-state authority; there is no direct local Trakt client. The Desktop session must use the same server and profile. Provider-specific metadata availability and tracker synchronization are separate server-side concerns.
 
 ## Scope and cleanup
 
