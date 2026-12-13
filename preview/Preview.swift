@@ -170,6 +170,33 @@ enum PreviewBrowseCache {
     }
 }
 
+// Durable, account-scoped user choices, independent of temporary metadata.
+enum PreviewFavorites {
+    static func file(_ account: PreviewAccount) -> URL {
+        let server = PreviewConnectionConfiguration.normalizedServer(account.server) ?? account.server
+        let parts = [server, account.login.User.Id]
+        let data = (try? JSONSerialization.data(withJSONObject: parts)) ?? Data()
+        let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        return PreviewPreferences.location.deletingLastPathComponent()
+            .appendingPathComponent("favorites-v1", isDirectory: true)
+            .appendingPathComponent(hash + ".json")
+    }
+    static func load(_ account: PreviewAccount) -> [String] {
+        let url = file(account)
+        guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize,
+              size <= 32768, let data = try? Data(contentsOf: url),
+              let ids = try? JSONDecoder().decode([String].self, from: data) else { return [] }
+        return PreviewPresentation.favoriteIDs(ids)
+    }
+    static func save(_ ids: [String], account: PreviewAccount) throws {
+        let url = file(account)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+            withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try JSONEncoder().encode(PreviewPresentation.favoriteIDs(ids)).write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+}
+
 enum PreviewDetailCache {
     static func root() -> URL {
         PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("detail-cache-v1", isDirectory: true)
@@ -571,9 +598,9 @@ enum PreviewPrefetch {
             let legend: String
             switch view {
             case "grid", "list":
-                legend = searchVisible ? "⌥1 All · ⌥2 Shows · ⌥3 Movies · ↵ Open · ⌘S Sources · ⌘←/→ Page" : "⌘1 Search · ⌘2 Continue Watching · ⌘3 Catalogs · ↵ Open · ⌘S Sources · ⌘I Details"
+                legend = searchVisible ? "⌥1 All · ⌥2 Shows · ⌥3 Movies · ↵ Open · ⌘S Sources · ⌘←/→ Page" : "⌘1 Search · ⌘2 Continue Watching · ⌘3 Catalogs · ⌘4 Favorites · ↵ Open"
             case "catalogPicker":
-                legend = "↵ Open · ⌘F Filter · ⌥1–5 Category · ⌘[ Back"
+                legend = "↵ Open · ⌘⇧P Pin / Unpin · ⌥1–6 Category · ⌘F Filter · ⌘[ Back"
             case "season":
                 legend = "↵ Episodes · ⌘P Play · ⌘S Sources · ⌘[ Back"
             case "hero":
@@ -583,7 +610,7 @@ enum PreviewPrefetch {
             case "source":
                 legend = "↵ Play · ⌘F Filter · ⌘⇧F Clear · ⌘R Refresh · ⌘⇧C Copy · ⌘[ Back"
             case "settings":
-                legend = "⌘⌥1–3 Preferences · ⌘⌥D Diagnostics · ⌘⌥C Copy report · ⌘[ Done"
+                legend = "⌘⌥7 Home view · ⌘⌥D Diagnostics · ⌘⌥C Copy report · ⌘[ Done"
             default:
                 legend = "⌘[ Back · ⌘L Search"
             }
@@ -1204,7 +1231,7 @@ enum PreviewPrefetch {
     }
 
     static func catalogPicker(group: String, term: String, account: PreviewAccount, client: JellyfinClient,
-                              requestID: String? = nil, fresh: Bool = false) async throws -> UI {
+                              requestID: String? = nil, fresh: Bool = false, toggleID: String? = nil) async throws -> UI {
         // Catalog definitions are not playback/watch-state snapshots. Reuse only
         // a short-lived, account-scoped decoded UserViews page while filtering.
         // Explicit Catalogs navigation always fetches live data.
@@ -1224,8 +1251,28 @@ enum PreviewPrefetch {
             cacheHit = false
             store.save(all, key: "views")
         }
-        let category = ["all", "series", "movies", "collections", "other"].contains(group) ? group : "all"
-        let items = PreviewPresentation.filteredCatalogs(all.Items, group: category, term: term)
+        if let requestID, !PreviewRequest.current(requestID) { return [:] }
+        let category = ["all", "series", "movies", "collections", "other", "favorites"].contains(group) ? group : "all"
+        var saved = PreviewFavorites.load(account)
+        var feedback = ""
+        if let toggleID {
+            if let id = try? AIOStreamsLink.normalizedID(toggleID),
+               all.Items.contains(where: { (try? AIOStreamsLink.normalizedID($0.Id)) == id }),
+               let next = PreviewPresentation.toggleFavorite(id, in: saved) {
+                let wasPinned = saved.contains(id)
+                do {
+                    if let requestID, !PreviewRequest.current(requestID) { return [:] }
+                    try PreviewFavorites.save(next, account: account)
+                    saved = next
+                    feedback = wasPinned ? "Catalog unpinned" : "Catalog pinned"
+                } catch { feedback = "Could not save favorites" }
+            } else { feedback = "Choose a valid catalog (maximum 256 favorites)" }
+        }
+        let favorites = Set(saved)
+        let items = PreviewPresentation.favoriteFirst(
+            PreviewPresentation.filteredCatalogs(all.Items, group: category, term: term, favorites: favorites),
+            favorites: favorites)
+        let availableFavorites = PreviewPresentation.filteredCatalogs(all.Items, group: "favorites", term: "", favorites: favorites).count
         var rows: [UI] = []
         for item in items {
             guard let id = try? AIOStreamsLink.normalizedID(item.Id) else { continue }
@@ -1234,7 +1281,7 @@ enum PreviewPrefetch {
             rows.append(["uid": id, "itemID": id, "catalogName": item.Name,
                          "catalogRowTitle.text": item.Name,
                          "catalogRowType.text": PreviewPresentation.catalogGroupLabel(kind),
-                         "catalogRowIcon.image": ["type": "symbol", "src": symbol]])
+                         "catalogRowIcon.image": ["type": "symbol", "src": favorites.contains(id) ? "star.fill" : symbol]])
         }
         var ids: UI = [
             "windowBackdrop": ["hidden": true], "windowBackdropWash": ["hidden": true],
@@ -1243,15 +1290,17 @@ enum PreviewPrefetch {
             "posters": ["hidden": true], "results": ["hidden": true],
             "details": ["hidden": true, "enabled": false], "desktop": ["hidden": true, "enabled": false],
             "sources": ["hidden": true, "enabled": false],
-            "heading": ["text": "Catalogs"], "catalogFilter": ["text": term],
-            "catalogSummary": ["text": "\(rows.count) of \(all.Items.count) catalogs"],
-            "catalogRows": ["focus": !rows.isEmpty, "data": ["type": "basic", "src": rows], "placeholder": "No matching catalogs"],
+            "heading": ["text": category == "favorites" ? "Favorite Catalogs" : "Catalogs"], "catalogFilter": ["text": term],
+            "catalogSummary": ["text": "\(rows.count) catalogs"],
+            "catalogFavorite": ["enabled": !rows.isEmpty],
+            "catalogRows": ["focus": !rows.isEmpty, "data": ["type": "basic", "src": rows],
+                            "placeholder": category == "favorites" && availableFavorites == 0 ? "No available favorites. Open All and pin a catalog." : "No matching catalogs"],
             "previousPage": ["enabled": false], "nextPage": ["enabled": false],
-            "status": ["text": "\(rows.count) catalogs" + (cacheHit ? " · Cache hit" : " · Live")]
+            "status": ["text": (feedback.isEmpty ? "\(rows.count) catalogs · \(availableFavorites) favorites" : feedback) + (cacheHit ? " · Cache hit" : " · Live")]
         ]
-        for key in ["all", "series", "movies", "collections", "other"] {
-            let count = all.Items.filter { key == "all" || PreviewPresentation.catalogGroup($0) == key }.count
-            let name = key == "all" ? "All" : PreviewPresentation.catalogGroupLabel(key)
+        for key in ["all", "series", "movies", "collections", "other", "favorites"] {
+            let count = key == "favorites" ? availableFavorites : all.Items.filter { key == "all" || PreviewPresentation.catalogGroup($0) == key }.count
+            let name = key == "all" ? "All" : (key == "favorites" ? "Favorites" : PreviewPresentation.catalogGroupLabel(key))
             ids["cat-" + key] = ["text": (key == category ? "✓ " : "") + name + "  ·  \(count)"]
         }
         return ["variables": ["activeView": "catalogPicker", "browseMode": "catalogs",
@@ -1271,6 +1320,7 @@ enum PreviewPrefetch {
         ids["settingDetail"] = ["text": prefs.detailBackdrop ? "On" : "Off"]
         ids["settingPrefetch"] = ["text": prefs.prefetch ? "On" : "Off"]
         ids["settingSearch"] = ["text": prefs.combineSearch == true ? "On" : "Off"]
+        ids["settingHome"] = ["text": prefs.homeLabel]
         ids["settingsMessage"] = ["text": message + " · Account: aiop-connect"]
         ids["diagnosticSummary"] = ["text": "Run checks to inspect connection and local caches."]
         ids["diagnosticTiming"] = ["text": ""]
@@ -1287,6 +1337,9 @@ enum PreviewPrefetch {
         let restoringBack = command == "back"
         let pagingSearch = command == "page"
         var a = Array(args.dropFirst())
+        if command == "launch" {
+            return try await handle(PreviewPresentation.launchCommand(query: a.first ?? "", home: PreviewPreferences.load().homeView), requestID: requestID)
+        }
         if command == "diagnostic-run" {
             guard a.count == 4, a[0] == "settings", a[1] != "1" else { return [:] }
             var connection = PreviewDiagnostics.Connection.notConnected
@@ -1378,7 +1431,7 @@ enum PreviewPrefetch {
             var result = settingsScreen(prefs, message: message)
             if command != "settings" {
                 var vars = result["variables"] as? UI ?? [:]
-                let controls = ["browse": "settingBrowse", "detail": "settingDetail", "prefetch": "settingPrefetch", "search": "settingSearch"]
+                let controls = ["browse": "settingBrowse", "detail": "settingDetail", "prefetch": "settingPrefetch", "search": "settingSearch", "home": "settingHome"]
                 vars["focusZone"] = command == "setting-toggle" ? (controls[a[1]] ?? "settingBrowse") :
                     (a[1] == "artwork" ? "clearArtwork" : "clearMetadata")
                 result["variables"] = vars
@@ -1643,6 +1696,10 @@ enum PreviewPrefetch {
             return try await catalogPicker(group: a.count > 1 ? a[1] : "all", term: a.first ?? "", account: account, client: client, requestID: requestID, fresh: true)
         case "catalog-filter":
             return try await catalogPicker(group: a.first ?? "all", term: a.count > 1 ? a[1] : "", account: account, client: client, requestID: requestID)
+        case "catalog-favorite":
+            guard a.count == 4, a[0] == "catalogPicker", !a[1].isEmpty else { return [:] }
+            let result = try await catalogPicker(group: a[2], term: a[3], account: account, client: client, requestID: requestID, toggleID: a[1])
+            return restoreBrowseSelection(result, preferred: a[1], targets: ["catalogRows"])
         case "hero":
             guard a.count >= 2, ["Movie", "Series", "Episode"].contains(a[1]) else {
                 return update(["status": ["text": "Choose a movie, series or episode first."]])
