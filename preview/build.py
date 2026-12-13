@@ -99,17 +99,13 @@ def ui():
             size["width"] = width
         return {**component, "constraints": {"size": size}}
     def icon_button(identifier, title, symbol, command, **props):
-        hints = {"find": "⌘1", "resume": "⌘2", "catalogs": "⌘3", "details": "⌘I",
-                 "desktop": "⌘D", "sources": "⌘S", "heroPlay": "⌘P", "heroSources": "⌘S",
-                 "heroDesktop": "⌘D", "heroMore": "⌘I", "settingsButton": "⌘,"}
-        hint = title + (" · " + hints[identifier] if identifier in hints else "")
         # Alfred overlays button image and text. Use one or the other.
         if identifier in ("details", "desktop", "sources", "settingsButton"):
             return button(identifier, "", command,
                           image={"type": "symbol", "src": symbol, "size": {"width": 16}},
                           constraints={"size": {"width": 36, "height": 28}},
-                          accessibility={"label": title}, tooltip=hint, **props)
-        return button(identifier, title, command, accessibility={"label": title}, tooltip=hint, **props)
+                          accessibility={"label": title}, **props)
+        return button(identifier, title, command, accessibility={"label": title}, **props)
     def picture_frame(frame_id, image_id, width, height, placeholder=None, badge=None):
         components = []
         if placeholder:
@@ -489,9 +485,9 @@ def ui():
     def help_column(index, groups):
         rows = []
         for group, entries in groups:
-            rows.append(sized(label("helpGroup" + str(index) + group.replace(" ", ""), group, size=13, weight="semibold"), 20))
+            rows.append(sized(label("helpGroup" + str(index) + group.replace(" ", "").replace("&", ""), group, size=13, weight="semibold"), 20))
             for pos, (key, title, _) in enumerate(entries):
-                row_id = "help" + str(index) + group.replace(" ", "") + str(pos)
+                row_id = "help" + str(index) + group.replace(" ", "").replace("&", "") + str(pos)
                 rows.append(sized(view("border", [
                     region(label(row_id + "Name", title, size=11), "centre"),
                     region(label(row_id + "Key", key, size=11, secondary=True, textalign="right"), "right", {"width": 78}, left=6)
