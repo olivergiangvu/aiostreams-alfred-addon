@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the isolated AIOStreams native Alfred UI preview on macOS."""
+"""Validate or build the standalone AIOStreams native Alfred workflow."""
 import hashlib
 import json
 import plistlib
@@ -11,7 +11,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from poster_ui import view, inline, label, button as native_button, dataview, event, shortcut, region, tab_keys
+from preview.ui_components import view, inline, label, button as native_button, dataview, event, shortcut, region, tab_keys
 from preview.icon import workflow_icon_png
 
 BUNDLE = "local.alfred.aiostreams-addon.preview"
