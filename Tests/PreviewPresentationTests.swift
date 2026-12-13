@@ -158,6 +158,11 @@ import Foundation
         assert(PreviewPresentation.filteredCatalogs(catalogs, group: "favorites", term: "").isEmpty)
         assert(PreviewPresentation.favoriteFirst(catalogs, favorites: [favB, favC]).map(\.Id) == [favB, favC, favA])
         assert(legacyPrefs.resolvedHomeView == "resume")
+        assert(PreviewPresentation.submittedSearch("") == nil)
+        assert(PreviewPresentation.submittedSearch(" \n ") == nil)
+        assert(PreviewPresentation.submittedSearch("a") == nil)
+        assert(PreviewPresentation.submittedSearch(" Toy Story ") == "Toy Story")
+        assert(PreviewPresentation.launchCommand(query: "", home: "watchlist") == ["watchlist"])
         var homePrefs = legacyPrefs
         assert(homePrefs.toggle("home") && homePrefs.resolvedHomeView == "catalogs")
         assert(homePrefs.toggle("home") && homePrefs.resolvedHomeView == "watchlist")
