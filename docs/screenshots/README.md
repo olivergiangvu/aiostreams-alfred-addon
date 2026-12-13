@@ -1,27 +1,30 @@
-# Beta 2 screenshots
+# Screenshot gallery — RC2
 
-Fresh captures are pending the installed Beta 2 macOS build. No mockup or earlier preview screenshot is labeled as Beta 2.
+Actual installed RC2 screenshots are pending. Old Popped screenshots are archived; mockups are not product screenshots.
 
-Run from the repository, after importing the update:
-
+From the local Mac checkout:
 ```sh
 bash scripts/capture-screenshot.sh search
 bash scripts/capture-screenshot.sh sources
 bash scripts/capture-screenshot.sh details
+bash scripts/capture-screenshot.sh favorites
+bash scripts/capture-screenshot.sh pinned
 bash scripts/capture-screenshot.sh shortcuts
 bash scripts/capture-screenshot.sh settings
-bash scripts/capture-screenshot.sh continue-watching
 ```
 
-For each command, prepare the corresponding screen, then select the Alfred window with the macOS interactive capture. Use a neutral query or demo profile; avoid recording private watch history, account information, hostnames, tokens or unrelated applications. Skip Continue Watching if the list is personal. Capture source filter with a query and result count; ensure no credentials or signed URLs are visible. Inspect files before staging. The script saves only, never commits or uploads.
+Return to Alfred during the five-second delay and select its window. The script derives the filename from the current source version (confirm the installed version matches), refuses overwrites and never commits/uploads.
 
-| View | Filename | Status |
-| --- | --- | --- |
-| Search (All / Movies / Shows) | beta2-search.png | Pending |
-| Compact source selector and filter | beta2-sources.png | Pending |
-| Movie or season details | beta2-details.png | Pending |
-| Shortcut directory | beta2-shortcuts.png | Pending |
-| Settings / diagnostics | beta2-settings.png | Pending |
-| Continue Watching (demo only) | beta2-continue-watching.png | Optional |
+| Screen | Status |
+| --- | --- |
+| Search and scopes | Pending |
+| Searching indicator | Optional (timed capture) |
+| Movie/series details | Pending |
+| Sources and filter | Pending |
+| Favorites | Pending — demo profile |
+| Pinned Catalogs | Pending |
+| Keyboard directory | Pending |
+| Settings | Pending |
+| Continue Watching | Optional — demo profile |
 
-After review, stage only approved files, update this gallery with relative Markdown image links and actual build/version captions, then commit. Do not publish personal screenshots by default.
+Review captures before staging. Do not include account details, private endpoints, signed source URLs, personal watch history or unrelated desktop contents. Caption each with the actual installed version.
