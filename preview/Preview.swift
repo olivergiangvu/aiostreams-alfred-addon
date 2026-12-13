@@ -448,6 +448,12 @@ enum PreviewPrefetch {
                 if command.first == "catalog-favorite",
                    (command.count != 7 || command[1] != "catalogPicker" || command[2].isEmpty ||
                     command[5] == "1" || command[6] == "1") { emit([:]); return }
+                if command.first == "watch-toggle",
+                   (command.count != 13 || command[11] == "1" || command[12] == "1" ||
+                    PreviewPresentation.watchlistTarget(view: command[1], poster: Array(command[2...3]),
+                        list: Array(command[4...5]), detail: Array(command[6...7])) == nil) {
+                    emit(["update": ["ids": ["status": ["text": "Choose a movie or series to add or remove."]]]]); return
+                }
                 let id = try PreviewRequest.begin()
                 let title = PreviewPresentation.sourceLoadingTitle(command)
                 let loading = title != nil
@@ -643,7 +649,7 @@ enum PreviewPrefetch {
             let legend: String
             switch view {
             case "grid", "list":
-                legend = searchVisible ? "⌥1 All · ⌥2 Shows · ⌥3 Movies · ↵ Open · ⌘S Sources · ⌘←/→ Page" : "⌘1 Search · ⌘2 Continue Watching · ⌘3 Catalogs · ⌘4 Favorites · ↵ Open"
+                legend = searchVisible ? "⌥1 All · ⌥2 Shows · ⌥3 Movies · ↵ Open · ⌘S Sources · ⌘←/→ Page" : "⌘1 Search · ⌘2 Continue Watching · ⌘3 Catalogs · ⌘5 Watchlist · ⌘⇧B Save · ↵ Open"
             case "catalogPicker":
                 legend = "↵ Open · ⌘⇧P Pin / Unpin · ⌥1–6 Category · ⌘F Filter · ⌘[ Back"
             case "season":
@@ -688,6 +694,7 @@ enum PreviewPrefetch {
             vars["contentFocus"] = target
             vars["focusZone"] = target
             let browse = view == "grid" || view == "list"
+            ids["watchToggle"] = ["hidden": !(browse || ["movie", "season", "hero", "info"].contains(view))]
             for pager in ["previousPage", "nextPage"] {
                 var control = ids[pager] as? UI ?? [:]
                 control["hidden"] = !browse
@@ -755,14 +762,14 @@ enum PreviewPrefetch {
             let resume = PreviewPresentation.resumeMS(item)
             var detail = [item.CollectionType ?? type, item.ProductionYear.map(String.init) ?? "", state]
             if resume > 0 { detail.append("Resume \(resume / 60_000)m \(resume / 1000 % 60)s") }
-            let subtitle = detail.filter { !$0.isEmpty }.joined(separator: " · ")
+            let subtitle = detail.filter { !$0.isEmpty }.joined(separator: " · ") + PreviewPresentation.watchlistBadge(item)
             let backdropKey = grid ? PreviewArtwork.backdropCacheKey(for: item) : nil
             let backdropPath = PreviewArtwork.cachedBackdropPath(key: backdropKey, directory: artworkStore.directory)
                 ?? neutralBackdrop
             var row: UI = ["uid": id, "itemID": id, "kind": kind, "resume": String(resume), "version": "",
                            "rowTitle.text": heading, "rowSubtitle.text": subtitle, "sourceContext": PreviewPresentation.sourceContext(item),
                            "posterTitle.text": type == "Episode" ? (item.SeriesName ?? name) : name,
-                           "posterSubtitle.text": PreviewPresentation.compactPosterSubtitle(item, hasArtwork: artwork[item.Id] != nil) + (nextIDs.contains(item.Id) && resume == 0 && !PreviewPresentation.isWatched(item) ? " · Next" : ""),
+                           "posterSubtitle.text": PreviewPresentation.compactPosterSubtitle(item, hasArtwork: artwork[item.Id] != nil) + PreviewPresentation.watchlistBadge(item) + (nextIDs.contains(item.Id) && resume == 0 && !PreviewPresentation.isWatched(item) ? " · Next" : ""),
                            "browseBackdropKey": backdropKey ?? "",
                            "browseBackdropPath": backdropPath,
                            "posterImage.hidden": artwork[item.Id] == nil,
@@ -773,7 +780,7 @@ enum PreviewPrefetch {
                 row["posterImage.image"] = NSNull()
                 if progressive {
                     var updated = row
-                    updated["posterSubtitle.text"] = PreviewPresentation.compactPosterSubtitle(item, hasArtwork: true) + (nextIDs.contains(item.Id) && resume == 0 && !PreviewPresentation.isWatched(item) ? " · Next" : "")
+                    updated["posterSubtitle.text"] = PreviewPresentation.compactPosterSubtitle(item, hasArtwork: true) + PreviewPresentation.watchlistBadge(item) + (nextIDs.contains(item.Id) && resume == 0 && !PreviewPresentation.isWatched(item) ? " · Next" : "")
                     jobs.append(["item": posterArtworkDescriptor(item), "row": updated])
                 }
             }
@@ -781,7 +788,7 @@ enum PreviewPrefetch {
         }
         let prefetch = PreviewPreferences.load().prefetch && progressive && ["search", "catalog"].contains(mode) && !rows.isEmpty
         let total = page.TotalRecordCount.map { "/\($0)" } ?? ""
-        let countLabel = ["resume", "search"].contains(mode) && !rows.isEmpty ? "\(offset + 1)–\(offset + rows.count)\(total)" : "\(rows.count)\(total)"
+        let countLabel = ["resume", "search", "watchlist"].contains(mode) && !rows.isEmpty ? "\(offset + 1)–\(offset + rows.count)\(total)" : "\(rows.count)\(total)"
         let notice = diagnostics > 0 ? " · \(diagnostics) notice(s) hidden" : ""
         let watchedSummary = watchedCount > 0 ? " · \(watchedCount) watched" : ""
         let more = pageSize > 0 && page.Items.count >= pageSize &&
@@ -1575,7 +1582,7 @@ enum PreviewPrefetch {
         }
         var offset = 0
         if command == "back" {
-            guard a.count == 3, ["search", "catalog", "catalogs", "resume", "next"].contains(a[0]) else {
+            guard a.count == 3, ["search", "catalog", "catalogs", "resume", "next", "watchlist"].contains(a[0]) else {
                 return try await handle(["search", ""], requestID: requestID)
             }
             command = a[0]
@@ -1586,7 +1593,7 @@ enum PreviewPrefetch {
             guard a.count == 4, let old = Int(a[2]), let size = Int(a[3]), size > 0, old >= 0, old < 100_000 else { return [:] }
             let direction = a[0]
             let modeAndKey = a[1].split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
-            guard modeAndKey.count == 2, ["search", "catalog", "resume"].contains(String(modeAndKey[0])) else { return [:] }
+            guard modeAndKey.count == 2, ["search", "catalog", "resume", "watchlist"].contains(String(modeAndKey[0])) else { return [:] }
             command = String(modeAndKey[0])
             a = [String(modeAndKey[1])]
             offset = max(0, old + (direction == "next" ? size : -size))
@@ -1678,7 +1685,7 @@ enum PreviewPrefetch {
         guard let account = try PreviewKeychain.active() else {
             return update(["status": ["text": "No matching session. Configure Workflow, then run aiop-connect in Alfred."]])
         }
-        if restoringBack, let key = a.first,
+        if restoringBack, command != "watchlist", let key = a.first,
            let cached = PreviewBrowseCache.restore(account: account, mode: command, key: key, offset: offset, requestID: requestID) {
             return cached
         }
@@ -1752,6 +1759,50 @@ enum PreviewPrefetch {
                                 key: scope + "|" + term, offset: pageOffset, pageSize: 12, requestID: requestID)
             if !partial { result["_profileCache"] = cacheHit }
             return result
+        case "watchlist":
+            var pageOffset = offset
+            var page = try await client.favorites(start: pageOffset)
+            if let total = page.TotalRecordCount, pageOffset > 0, pageOffset >= total {
+                pageOffset = max(0, ((total - 1) / 12) * 12)
+                page = try await client.favorites(start: pageOffset)
+            }
+            return await render(page, title: "Watchlist · Server Favorites", account: account, client: client,
+                                grid: true, mode: "watchlist", key: "", offset: pageOffset, pageSize: 12, requestID: requestID)
+        case "watch-toggle":
+            guard a.count == 12, a[10] != "1", a[11] != "1",
+                  let id = PreviewPresentation.watchlistTarget(view: a[0], poster: Array(a[1...2]),
+                      list: Array(a[3...4]), detail: Array(a[5...6])),
+                  let requestID, PreviewRequest.current(requestID) else { return [:] }
+            // Read the current server flag, not a cached poster. Only one
+            // explicit mutation, with no retry if the response is ambiguous.
+            let current = try await client.favoriteState(itemID: id)
+            guard PreviewRequest.current(requestID) else { return [:] }
+            do {
+                _ = try await client.setFavorite(itemID: id, favorite: !current)
+            } catch {
+                PreviewBrowseCache.clear()
+                PreviewDetailCache.clear()
+                PreviewPrefetch.clear()
+                return update(["status": ["text": "Watchlist update not confirmed. Reopen Watchlist to check."]])
+            }
+            PreviewBrowseCache.clear()
+            PreviewDetailCache.clear()
+            PreviewPrefetch.clear()
+            guard PreviewRequest.current(requestID) else { return [:] }
+            let message = current ? "Removed from Watchlist" : "Added to Watchlist"
+            if ["grid", "list"].contains(a[0]) {
+                do {
+                    var refreshed = try await handle(["back", a[7], a[8], a[9]], requestID: requestID)
+                    refreshed = restoreBrowseSelection(refreshed, preferred: id)
+                    var changes = refreshed["update"] as? UI ?? [:]
+                    var ids = changes["ids"] as? UI ?? [:]
+                    ids["status"] = ["text": message]
+                    changes["ids"] = ids
+                    refreshed["update"] = changes
+                    return refreshed
+                } catch { return update(["status": ["text": message + " · Reopen to refresh display."]]) }
+            }
+            return update(["status": ["text": message]])
         case "resume", "next": return try await continuePage(offset: offset, account: account, client: client, requestID: requestID)
         case "catalog":
             guard let key = a.first else { return [:] }
