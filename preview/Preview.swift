@@ -649,7 +649,7 @@ enum PreviewPrefetch {
             let legend: String
             switch view {
             case "grid", "list":
-                legend = searchVisible ? "⌥1 All · ⌥2 Shows · ⌥3 Movies · ↵ Open · ⌘S Sources · ⌘←/→ Page" : "⌘1 Search · ⌘2 Continue Watching · ⌘3 Catalogs · ⌘4 Favorites · ⌘5 Pinned · ↵ Open"
+                legend = searchVisible ? "⌥1 All · ⌥2 Shows · ⌥3 Movies · ↵ Open · ⌘S Sources · ⌘←/→ Page" : "⌘1 Submit · ⌘2 Continue Watching · ⌘3 Catalogs · ⌘4 Favorites · ⌘5 Pinned · ↵ Open"
             case "catalogPicker":
                 legend = "↵ Open · ⌘⇧P Pin / Unpin · ⌥1–6 Category · ⌘F Filter · ⌘[ Back"
             case "season":
@@ -1400,6 +1400,12 @@ enum PreviewPrefetch {
         let restoringBack = command == "back"
         let pagingSearch = command == "page"
         var a = Array(args.dropFirst())
+        if command == "submit-search" {
+            guard let term = PreviewPresentation.submittedSearch(a.first ?? "") else {
+                return update(["search": ["focus": true], "status": ["text": "Enter at least two characters to search."]])
+            }
+            return try await handle(["search", term], requestID: requestID)
+        }
         if command == "launch" {
             PreviewProfileStore.clear()
             return try await handle(PreviewPresentation.launchCommand(query: a.first ?? "", home: PreviewPreferences.load().homeView), requestID: requestID)
