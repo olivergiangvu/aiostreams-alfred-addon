@@ -7,7 +7,7 @@ The package includes a native Alfred Hotkey Trigger wired directly to the same A
 1. Import the built workflow as an update.
 2. Open Alfred Preferences → Workflows → AIOStreams Add-on.
 3. Double-click the Hotkey Trigger connected to the UI.
-4. Set a free shortcut. Suggested: Ctrl+Option+Cmd+M (media). If it is occupied, choose another; Ctrl+Option+Cmd+A is an alternative only if free.
+4. Set a free shortcut. Suggested: Double Option, configured directly in Alfred (confirmed working on the owner's Mac). If occupied, select another free key. No BetterTouchTool action is needed.
 5. Action: Pass through to workflow; Argument: None. Save, close Preferences and test from Finder and an ordinary application.
 6. Verify it opens the same browser as `aiop`, not the Desktop application directly. Test after the next workflow update.
 
@@ -26,4 +26,4 @@ The keyword remains available even if the trigger is left unassigned. Do not use
 - [Alfred hotkey troubleshooting](https://www.alfredapp.com/help/troubleshooting/workflows/)
 - [BetterTouchTool global and app-specific triggers](https://docs.folivora.ai/docs/configuration/global-vs-app-specific/)
 
-Customizable per-action in-window shortcuts remain a separate feature; Beta 2 restores the requested default and exposes a configurable global launcher via Alfred.
+Customizable per-action in-window shortcuts remain a separate feature. The native Alfred global launcher remains optional; Beta 3 keeps the existing trigger identity and does not ship a preassigned global key.
