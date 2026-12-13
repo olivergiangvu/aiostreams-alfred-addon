@@ -649,15 +649,15 @@ enum PreviewPrefetch {
             let legend: String
             switch view {
             case "grid", "list":
-                legend = searchVisible ? "⌥1 All · ⌥2 Shows · ⌥3 Movies · ↵ Open · ⌘S Sources · ⌘←/→ Page" : "⌘1 Search · ⌘2 Continue Watching · ⌘3 Catalogs · ⌘5 Watchlist · ⌘⇧B Save · ↵ Open"
+                legend = searchVisible ? "⌥1 All · ⌥2 Shows · ⌥3 Movies · ↵ Open · ⌘S Sources · ⌘←/→ Page" : "⌘1 Search · ⌘2 Continue Watching · ⌘3 Catalogs · ⌘4 Favorites · ⌘5 Pinned · ↵ Open"
             case "catalogPicker":
                 legend = "↵ Open · ⌘⇧P Pin / Unpin · ⌥1–6 Category · ⌘F Filter · ⌘[ Back"
             case "season":
-                legend = "↵ Episodes · ⌘P Play · ⌘S Sources · ⌘⇧B Watchlist · ⌘[ Back"
+                legend = "↵ Episodes · ⌘P Play · ⌘S Sources · ⌘⇧B Favorites · ⌘[ Back"
             case "hero":
-                legend = "↵ Play · ⌘S Sources · ⌘⇧B Watchlist · ⌘↑ Seasons · ⌘←/→ Page"
+                legend = "↵ Play · ⌘S Sources · ⌘⇧B Favorites · ⌘↑ Seasons · ⌘←/→ Page"
             case "movie":
-                legend = "⌘P Play · ⌘S Sources · ⌘⇧B Watchlist · ⌘I Info · ⌘[ Back"
+                legend = "⌘P Play · ⌘S Sources · ⌘⇧B Favorites · ⌘I Info · ⌘[ Back"
             case "source":
                 legend = "↵ Play · ⌘F Filter · ⌘⇧F Clear · ⌘R Refresh · ⌘⇧C Copy · ⌘[ Back"
             case "settings":
@@ -696,7 +696,7 @@ enum PreviewPrefetch {
             let browse = view == "grid" || view == "list"
             var watchControl = ids["watchToggle"] as? UI ?? [:]
             watchControl["hidden"] = !(browse || ["movie", "season", "hero", "info"].contains(view))
-            if browse { watchControl["image"] = ["type": "symbol", "src": "heart.circle", "size": ["width": 16]] as UI }
+            if browse { watchControl["image"] = ["type": "symbol", "src": "plusminus.circle", "size": ["width": 16]] as UI }
             ids["watchToggle"] = watchControl
             for pager in ["previousPage", "nextPage"] {
                 var control = ids[pager] as? UI ?? [:]
@@ -1110,7 +1110,7 @@ enum PreviewPrefetch {
                             "hidden": (item.Studios ?? []).compactMap(\.Name).isEmpty],
             "movieRelease": ["text": [item.PremiereDate.map { String($0.prefix(10)) }, item.ProductionLocations?.joined(separator: ", ")].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")],
             "heroFacts": ["text": PreviewPresentation.heroFacts(item)],
-            "watchToggle": ["image": ["type": "symbol", "src": item.UserData?.IsFavorite == true ? "heart.fill" : "heart.circle", "size": ["width": 16]]],
+            "watchToggle": ["image": ["type": "symbol", "src": item.UserData?.IsFavorite == true ? "minus.circle" : "plus.circle", "size": ["width": 16]]],
             
             "heroGenres": ["text": (item.Genres ?? []).joined(separator: " · ")],
             "heroMore": ["hidden": false],
@@ -1341,7 +1341,7 @@ enum PreviewPrefetch {
             rows.append(["uid": id, "itemID": id, "catalogName": item.Name,
                          "catalogRowTitle.text": item.Name,
                          "catalogRowType.text": PreviewPresentation.catalogGroupLabel(kind),
-                         "catalogRowIcon.image": ["type": "symbol", "src": favorites.contains(id) ? "star.fill" : symbol]])
+                         "catalogRowIcon.image": ["type": "symbol", "src": favorites.contains(id) ? "pin.fill" : symbol]])
         }
         var ids: UI = [
             "windowBackdrop": ["hidden": true], "windowBackdropWash": ["hidden": true],
@@ -1350,17 +1350,17 @@ enum PreviewPrefetch {
             "posters": ["hidden": true], "results": ["hidden": true],
             "details": ["hidden": true, "enabled": false], "desktop": ["hidden": true, "enabled": false],
             "sources": ["hidden": true, "enabled": false],
-            "heading": ["text": category == "favorites" ? "Favorite Catalogs" : "Catalogs"], "catalogFilter": ["text": term],
+            "heading": ["text": category == "favorites" ? "Pinned Catalogs" : "Catalogs"], "catalogFilter": ["text": term],
             "catalogSummary": ["text": "\(rows.count) catalogs"],
             "catalogFavorite": ["enabled": !rows.isEmpty],
             "catalogRows": ["focus": !rows.isEmpty, "data": ["type": "basic", "src": rows],
-                            "placeholder": category == "favorites" && availableFavorites == 0 ? "No available favorites. Open All and pin a catalog." : "No matching catalogs"],
+                            "placeholder": category == "favorites" && availableFavorites == 0 ? "No pinned catalogs. Open All and pin a catalog." : "No matching catalogs"],
             "previousPage": ["enabled": false], "nextPage": ["enabled": false],
-            "status": ["text": (feedback.isEmpty ? "\(rows.count) catalogs · \(availableFavorites) favorites" : feedback) + (cacheHit ? " · Cache hit" : " · Live")]
+            "status": ["text": (feedback.isEmpty ? "\(rows.count) catalogs · \(availableFavorites) pinned" : feedback) + (cacheHit ? " · Cache hit" : " · Live")]
         ]
         for key in ["all", "series", "movies", "collections", "other", "favorites"] {
             let count = key == "favorites" ? availableFavorites : all.Items.filter { key == "all" || PreviewPresentation.catalogGroup($0) == key }.count
-            let name = key == "all" ? "All" : (key == "favorites" ? "Favorites" : PreviewPresentation.catalogGroupLabel(key))
+            let name = key == "all" ? "All" : (key == "favorites" ? "Pinned" : PreviewPresentation.catalogGroupLabel(key))
             ids["cat-" + key] = ["text": (key == category ? "✓ " : "") + name + "  ·  \(count)"]
         }
         return ["_profileCache": cacheHit, "variables": ["activeView": "catalogPicker", "browseMode": "catalogs",
@@ -1770,7 +1770,7 @@ enum PreviewPrefetch {
                 pageOffset = max(0, ((total - 1) / 12) * 12)
                 page = try await client.favorites(start: pageOffset)
             }
-            return await render(page, title: "Watchlist · Server Favorites", account: account, client: client,
+            return await render(page, title: "Favorites", account: account, client: client,
                                 grid: true, mode: "watchlist", key: "", offset: pageOffset, pageSize: 12, requestID: requestID)
         case "watch-toggle":
             guard a.count == 12, a[10] != "1", a[11] != "1",
@@ -1787,13 +1787,13 @@ enum PreviewPrefetch {
                 PreviewBrowseCache.clear()
                 PreviewDetailCache.clear()
                 PreviewPrefetch.clear()
-                return update(["status": ["text": "Watchlist update not confirmed. Reopen Watchlist to check."]])
+                return update(["status": ["text": "Favorite update not confirmed. Reopen Favorites to check."]])
             }
             PreviewBrowseCache.clear()
             PreviewDetailCache.clear()
             PreviewPrefetch.clear()
             guard PreviewRequest.current(requestID) else { return [:] }
-            let message = current ? "Removed from Watchlist" : "Added to Watchlist"
+            let message = current ? "Removed from Favorites" : "Added to Favorites"
             if ["grid", "list"].contains(a[0]) {
                 do {
                     var refreshed = try await handle(["back", a[7], a[8], a[9]], requestID: requestID)
@@ -1806,7 +1806,7 @@ enum PreviewPrefetch {
                     return refreshed
                 } catch { return update(["status": ["text": message + " · Reopen to refresh display."]]) }
             }
-            return update(["status": ["text": message], "watchToggle": ["image": ["type": "symbol", "src": current ? "heart.circle" : "heart.fill", "size": ["width": 16]]]])
+            return update(["status": ["text": message], "watchToggle": ["image": ["type": "symbol", "src": current ? "plus.circle" : "minus.circle", "size": ["width": 16]]]])
         case "resume", "next": return try await continuePage(offset: offset, account: account, client: client, requestID: requestID)
         case "catalog":
             guard let key = a.first else { return [:] }
