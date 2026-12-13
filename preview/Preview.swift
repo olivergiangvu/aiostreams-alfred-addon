@@ -90,7 +90,7 @@ enum PreviewSourceSnapshot {
 enum PreviewBrowseCache {
     static let ttl: TimeInterval = 45
     static func directory() -> URL {
-        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("browse-cache-v2", isDirectory: true)
+        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("browse-cache-v3", isDirectory: true)
     }
     static func file(account: PreviewAccount, mode: String, key: String, offset: Int) -> URL {
         let parts = [account.server, account.deviceID, account.login.User.Id, mode, key, String(offset)]
@@ -576,7 +576,7 @@ enum PreviewPrefetch {
         }
         let prefetch = PreviewPreferences.load().prefetch && progressive && ["search", "catalog"].contains(mode) && !rows.isEmpty
         let total = page.TotalRecordCount.map { "/\($0)" } ?? ""
-        let countLabel = mode == "resume" && !rows.isEmpty ? "\(offset + 1)–\(offset + rows.count)\(total)" : "\(rows.count)\(total)"
+        let countLabel = ["resume", "search"].contains(mode) && !rows.isEmpty ? "\(offset + 1)–\(offset + rows.count)\(total)" : "\(rows.count)\(total)"
         let notice = diagnostics > 0 ? " · \(diagnostics) notice(s) hidden" : ""
         let watchedSummary = watchedCount > 0 ? " · \(watchedCount) watched" : ""
         let more = pageSize > 0 && page.Items.count >= pageSize &&
@@ -1137,6 +1137,7 @@ enum PreviewPrefetch {
         ids["settingBrowse"] = ["text": prefs.browseBackdrop ? "On" : "Off"]
         ids["settingDetail"] = ["text": prefs.detailBackdrop ? "On" : "Off"]
         ids["settingPrefetch"] = ["text": prefs.prefetch ? "On" : "Off"]
+        ids["settingSearch"] = ["text": prefs.combineSearch == true ? "On" : "Off"]
         ids["settingsMessage"] = ["text": message]
         ids["diagnosticSummary"] = ["text": "Run checks to inspect connection and local caches."]
         ids["diagnosticTiming"] = ["text": ""]
@@ -1151,6 +1152,7 @@ enum PreviewPrefetch {
         if let requestID, !PreviewRequest.current(requestID) { return [:] }
         var command = args.first ?? ""
         let restoringBack = command == "back"
+        let pagingSearch = command == "page"
         var a = Array(args.dropFirst())
         if command == "diagnostic-run" {
             guard a.count == 4, a[0] == "settings", a[1] != "1" else { return [:] }
@@ -1243,7 +1245,7 @@ enum PreviewPrefetch {
             var result = settingsScreen(prefs, message: message)
             if command != "settings" {
                 var vars = result["variables"] as? UI ?? [:]
-                let controls = ["browse": "settingBrowse", "detail": "settingDetail", "prefetch": "settingPrefetch"]
+                let controls = ["browse": "settingBrowse", "detail": "settingDetail", "prefetch": "settingPrefetch", "search": "settingSearch"]
                 vars["focusZone"] = command == "setting-toggle" ? (controls[a[1]] ?? "settingBrowse") :
                     (a[1] == "artwork" ? "clearArtwork" : "clearMetadata")
                 result["variables"] = vars
@@ -1431,7 +1433,45 @@ enum PreviewPrefetch {
         case "search":
             let term = (a.first ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if term.isEmpty { return try await continuePage(offset: 0, account: account, client: client, requestID: requestID) }
-            return await render(try await client.search(term, start: offset, limit: 12), title: "Search results", account: account, client: client, grid: true, mode: "search", key: term, offset: offset, pageSize: 12, requestID: requestID)
+            guard term.count >= 2 else { return update(["status": ["text": "Enter at least two characters to search."]]) }
+            let combined = PreviewPreferences.load().combineSearch == true
+            let parts = [combined ? "combined" : "separate", term]
+            let hash = SHA256.hash(data: (try? JSONSerialization.data(withJSONObject: parts)) ?? Data())
+                .map { String(format: "%02x", $0) }.joined()
+            let directory = PreviewDetailCache.root().appendingPathComponent("search-v1", isDirectory: true)
+                .appendingPathComponent(PreviewDetailCache.directory(account).lastPathComponent, isDirectory: true)
+            let store = JellyfinNavigationCache(directory: directory, allowRead: restoringBack || pagingSearch, canWrite: {
+                guard let requestID else { return false }
+                return PreviewRequest.current(requestID)
+            })
+            let full: JellyfinPage
+            var partial = false
+            if let requestID, PreviewRequest.current(requestID), let saved = store.load(hash) {
+                full = saved
+            } else if combined {
+                let found = try await client.search(term, limit: PreviewPresentation.desktopSearchLimit)
+                full = PreviewPresentation.searchResults([found])
+                store.save(full, key: hash)
+            } else {
+                // Same independent search requests as Desktop's default mode.
+                let searchClient = client
+                async let movies = try? searchClient.search(term, limit: PreviewPresentation.desktopSearchLimit, types: "Movie")
+                async let shows = try? searchClient.search(term, limit: PreviewPresentation.desktopSearchLimit, types: "Series")
+                let (moviePage, showPage) = await (movies, shows)
+                guard moviePage != nil || showPage != nil else { throw AIOClientError.invalidResponse }
+                partial = moviePage == nil || showPage == nil
+                full = PreviewPresentation.searchResults([moviePage, showPage].compactMap { $0 })
+                if !partial { store.save(full, key: hash) }
+            }
+            if let requestID, !PreviewRequest.current(requestID) { return [:] }
+            let maxOffset = max(0, ((full.Items.count - 1) / 12) * 12)
+            let pageOffset = min(offset, maxOffset)
+            let page = PreviewPresentation.searchSlice(full, offset: pageOffset)
+            let movieCount = full.Items.filter { $0.Type == "Movie" }.count
+            let showCount = full.Items.filter { $0.Type == "Series" }.count
+            let heading = "Search · \(movieCount) movies · \(showCount) shows" + (partial ? " · Partial results" : "")
+            return await render(page, title: heading, account: account, client: client, grid: true, mode: "search",
+                                key: term, offset: pageOffset, pageSize: 12, requestID: requestID)
         case "resume", "next": return try await continuePage(offset: offset, account: account, client: client, requestID: requestID)
         case "catalog":
             guard let key = a.first else { return [:] }
