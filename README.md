@@ -84,7 +84,11 @@ Configure Double Option directly in Alfred's optional Hotkey Trigger (or choose 
 
 *Series details · 0.1.0-preview.3.15.1 — title artwork, ratings, season grid and watch progress (earlier navigation layout).*
 
-See the [full screenshot gallery](docs/screenshots/README.md) for Sources, Favorites, Settings and development history. An additional Episode List capture is pending access to the original image file. All images are actual workflow captures; older builds retain their original version labels.
+![Episode list — RC2](docs/screenshots/rc2-episode-list.webp)
+
+*Episode list · 0.1.0-rc.2 — episode navigation, watched state, preview artwork, synopsis and playback controls.*
+
+See the [full screenshot gallery](docs/screenshots/README.md) for Sources, Favorites, Settings and development history. All images are actual workflow captures; older builds retain their original version labels.
 
 ## Documentation
 

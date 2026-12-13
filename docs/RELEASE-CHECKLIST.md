@@ -20,7 +20,8 @@ The release builder requires macOS, clean checkout, both Swift suites and the ex
 - [ ] Clean-machine import and account setup; verify platform security and any Keychain prompts. Intel execution is a separate test from verifying the binary slice.
 - [ ] Confirm public redistribution rights for code and assets, choose a compatible license, and include required notices. See THIRD-PARTY-NOTICES.md.
 - [ ] Review all reachable Git history, branches, tags and screenshots for private data and rights; current-tree cleanup alone is insufficient.
-- [ ] Add authentic Episode List image when raw file is available; review all gallery captions and personal viewing history.
+- [x] Add authentic RC2 Episode List screenshot to the README and gallery.
+- [ ] Review gallery captions and personal viewing history before public visibility.
 - [x] Preserve owner changes; promote verified stable source and release documentation to main and development branch.
 - [x] Private draft v0.1.0 created and all five assets uploaded (release ID 480401511; [draft workflow](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/49111875196)). Installer digest matches CI.
 - [x] Publish v0.1.0 as the latest non-draft, non-prerelease GitHub Release within the private repository. All five assets retained; [release](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v0.1.0).
