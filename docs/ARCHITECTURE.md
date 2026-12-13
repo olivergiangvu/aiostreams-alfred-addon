@@ -135,3 +135,7 @@ Mouse-down captures selected row UID; changed invalidates it; actioned passes th
 ## Preview 3.12
 
 Native DataView hover + actioned replaces mouse-down click snapshot. Poster mouse action uses browse-click and opens unified detail for playable media. Unwatched count badges use server UserData; watched derivatives reuse original cached images. Last-use timestamps are approximate (one touch per hour). No new server requests on highlight.
+
+## Preview 3.13 click state
+
+Click arm is UI-local and scoped to view and UID. Native actioned snapshots and remembers selection; async Swift gate rejects first activation before authentication. Navigation requests reset the arm. Return retains direct activation.

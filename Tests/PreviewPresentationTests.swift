@@ -189,6 +189,11 @@ import Foundation
         assert(PreviewPresentation.episodeRowProgress(episodeProgress) == 0.25)
         assert(PreviewPresentation.episodeRowProgress(watchedProgress) == nil)
         assert(PreviewPresentation.episodeRowProgress(nextProgress) == nil)
+        assert(!PreviewPresentation.acceptsClick(previous: "", target: "posters", uid: "a"))
+        assert(PreviewPresentation.acceptsClick(previous: "posters|a", target: "posters", uid: "a"))
+        assert(!PreviewPresentation.acceptsClick(previous: "posters|a", target: "posters", uid: "b"))
+        assert(!PreviewPresentation.acceptsClick(previous: "posters|a", target: "seasonGrid", uid: "a"))
+        assert(!PreviewPresentation.acceptsClick(previous: "posters|", target: "posters", uid: ""))
         print("Preview presentation tests passed")
     }
 }

@@ -50,8 +50,26 @@ enum PreviewRequest {
                 print("Local session removed.")
             case "begin":
                 let id = try PreviewRequest.begin()
-                emit(["variables": ["requestID": id],
+                emit(["variables": ["requestID": id, "clickArm": "", "clickBefore": ""],
                       "update": ["relayout": false, "ids": ["status": ["text": "Loading…"]]]])
+            case "focused-click":
+                // Selection-only click does not begin a request or access Keychain.
+                guard args.count >= 6, PreviewRequest.current(args[1]),
+                      PreviewPresentation.acceptsClick(previous: args[2], target: args[3], uid: args[4]) else { emit([:]); return }
+                let id = try PreviewRequest.begin()
+                do {
+                    var result = try await handle(Array(args.dropFirst(5)), requestID: id)
+                    guard PreviewRequest.current(id) else { emit([:]); return }
+                    var variables = result["variables"] as? UI ?? [:]
+                    variables["requestID"] = id
+                    variables["clickArm"] = ""
+                    variables["clickBefore"] = ""
+                    result["variables"] = variables
+                    emit(result)
+                } catch {
+                    emit(PreviewRequest.current(id) ? ["variables": ["requestID": id, "clickArm": "", "clickBefore": ""],
+                        "update": ["ids": ["status": ["text": "Request failed. Try again."]]]] : [:])
+                }
             case "load":
                 guard args.count >= 3, PreviewRequest.current(args[1]) else { emit([:]); return }
                 let requestID = args[1]
@@ -317,7 +335,7 @@ enum PreviewRequest {
             "heroPrevious": ["enabled": offset > 0],
             "heroNext": ["enabled": more],
             "previousPage": ["enabled": false], "nextPage": ["enabled": false],
-            "status": ["text": "\(range) · Click / ↵ Play"]
+            "status": ["text": "\(range) · Click twice / ↵ Play"]
         ]
         // Navigation into the split panel never exposes stale grid actions.
         for key in ["details", "desktop", "sources"] { ids[key] = ["hidden": true, "enabled": false] }
@@ -443,14 +461,6 @@ enum PreviewRequest {
             return try await catalogPicker(group: a.count > 1 ? a[1] : "all", term: a.first ?? "", account: account, client: client)
         case "catalog-filter":
             return try await catalogPicker(group: a.first ?? "all", term: a.count > 1 ? a[1] : "", account: account, client: client)
-        case "browse-click":
-            // Mouse browsing never starts a movie/episode accidentally.
-            // Return and explicit Play retain the original playback route.
-            guard a.count >= 2 else { return [:] }
-            if ["Movie", "Series", "Episode"].contains(a[1]) {
-                return try await detail(a[0], account: account, client: client)
-            }
-            return try await handle(["open"] + a, requestID: requestID)
         case "hero":
             guard a.count >= 2, ["Movie", "Series", "Episode"].contains(a[1]) else {
                 return update(["status": ["text": "Choose a movie, series or episode first."]])

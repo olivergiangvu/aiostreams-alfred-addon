@@ -15,7 +15,7 @@ from poster_ui import view, inline, label, button, dataview, event, shortcut, re
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on Preview"
-VERSION = "0.1.0-preview.3.12"
+VERSION = "0.1.0-preview.3.13"
 
 def action(*args):
     if args[0] in ("init", "focus-content"):
@@ -29,17 +29,26 @@ def action(*args):
 def ui():
     def focus(target):
         return {"type": "json", "src": {"update": {"ids": {target: {"focus": True}}}}}
+    def disarm():
+        return {"type": "json", "variables": {"clickArm": "", "clickBefore": ""}, "src": {}}
     def move(target, direction):
-        return {"type": "function", "src": target, "args": "select" + direction}
+        return [disarm(), {"type": "function", "src": target, "args": "select" + direction}]
     def keys(target, activate, grid=False):
         return [shortcut("↑", move(target, "up")), shortcut("↓", move(target, "down")),
                 *([shortcut("←", move(target, "left")), shortcut("→", move(target, "right"))] if grid else []),
                 shortcut("↩", activate), shortcut("⌘L", focus("search"))]
-    # Native DataView hover selection paints focus before activation. Do not
-    # rely on undocumented ordering of mousedown/changed/actioned.
-    hover_selection = {"selection": {"allowempty": False, "hover": True}}
-    def native_activation(activate, changed=None):
-        return ([event("changed", changed)] if changed else []) + [event("actioned", activate)]
+    # Native actioned, one activation handler only. Remember clicked UID
+    # independently of selection-change ordering and mouse hover.
+    click_selection = {"selection": {"allowempty": False, "hover": False}}
+    def native_activation(target, activate, changed=None):
+        uid = "{value:" + target + ".selected.uid}"
+        snapshot = {"type": "json", "variables": {"clickBefore": "{var:clickArm}"}, "src": {}}
+        remember = {"type": "json", "variables": {"clickArm": target + "|" + uid}, "src": {}}
+        dispatch = {"type": "script", "src": "run", "async": True,
+                    "args": ["focused-click", "{var:requestID}", "{var:clickBefore}",
+                             target, uid, *activate[1]["args"][2:]]}
+        return ([event("changed", changed)] if changed else []) + [
+            event("actioned", [snapshot, remember, dispatch])]
     def sized(component, height, width=None):
         size = {"height": height}
         if width is not None:
@@ -106,7 +115,7 @@ def ui():
         region(label("rowTitle", size=14, weight="semibold"), "top", {"height": 24}),
         region(label("rowSubtitle", size=12, secondary=True), "centre")
     ], id="resultRow", padding=8, cornerradius=7)
-    results = dataview("results", row, 58, events=native_activation(action("open", *selected)), behaviour=hover_selection,
+    results = dataview("results", row, 58, events=native_activation("results", action("open", *selected)), behaviour=click_selection,
                        constraints={"size": {"height": 405}}, accessibility={"label": "Media results"})
     results_zone = view("stack", [results], id="resultsZone",
                         shortcuts=keys("results", action("open", *selected)))
@@ -117,7 +126,7 @@ def ui():
                                     label("posterSubtitle", size=10, secondary=True)], spacing=1), "centre")
     ], id="posterRow", padding=3, cornerradius=8)
     posters = dataview("posters", poster, 220, cols=6, spacing=5, hidden=True,
-                       events=native_activation(action("browse-click", *poster_selected)), behaviour=hover_selection,
+                       events=native_activation("posters", action("open", *poster_selected)), behaviour=click_selection,
                        constraints={"size": {"height": 445}}, accessibility={"label": "Media poster grid"})
     compact_focus(posters, "posterRow", "posterFrame")
     posters["cell"]["init"].update({"posterCount.hidden": True, "posterCountText.text": ""})
@@ -185,8 +194,8 @@ def ui():
     ], id="heroRow", padding=4, cornerradius=6)
     hero_activate = action("hero-row", "{var:heroID}", *hero_selected)
     hero_rows = dataview("heroRows", hero_row, 44, spacing=2,
-                         events=native_activation(hero_activate, episode_changed), behaviour=hover_selection,
-                         accessibility={"label": "Episodes. Click selected episode or press Return to play."})
+                         events=native_activation("heroRows", hero_activate, episode_changed), behaviour=click_selection,
+                         accessibility={"label": "Episodes. Click twice separately to play, or press Return."})
     hero_rows_zone = view("stack", [hero_rows], id="heroRowsZone",
                           shortcuts=keys("heroRows", hero_activate))
     # At the 900pt default window the right pane is ~490 x 276pt.
@@ -238,7 +247,7 @@ def ui():
     ], id="seasonCell", padding=3, cornerradius=7)
     season_activate = action("hero-season", "{var:heroID}", "{value:seasonGrid.selected.itemID}", "{var:heroOriginID}")
     season_grid = dataview("seasonGrid", season_cell, 181, cols=6, spacing=5, hidden=True,
-                          events=native_activation(season_activate), behaviour=hover_selection, accessibility={"label": "Seasons"})
+                          events=native_activation("seasonGrid", season_activate), behaviour=click_selection, accessibility={"label": "Seasons"})
     compact_focus(season_grid, "seasonCell", "seasonFrame")
     season_grid["cell"]["init"].update({"seasonCount.hidden": True, "seasonCountText.text": ""})
     season_zone = view("stack", [season_grid], id="seasonZone", hidden=True, shortcuts=keys("seasonGrid", season_activate, grid=True))
@@ -306,7 +315,7 @@ def ui():
         region(label("catalogRowTitle", size=13, weight="medium"), "centre")
     ], id="catalogCard", padding=7, cornerradius=6)
     catalog_rows = dataview("catalogRows", catalog_card, 40, cols=2, spacing=4,
-                           events=native_activation(catalog_open), behaviour=hover_selection, accessibility={"label": "Catalogs"})
+                           events=native_activation("catalogRows", catalog_open), behaviour=click_selection, accessibility={"label": "Catalogs"})
     catalog_zone = view("stack", [catalog_rows], shortcuts=keys("catalogRows", catalog_open, grid=True))
     catalog_panel = view("border", [
         region(inline("vertical", [
@@ -346,7 +355,7 @@ def ui():
                    shortcut("⌘↓", action("focus-content", "{var:activeView}")),
                    shortcut("⌘←", back_action())])
     return {"bundleid": BUNDLE, "variablesconfig": {"query": {"src": "args[0]", "default": ""},
-            "requestID": {"default": ""}, "activeView": {"default": "list"}, "browseMode": {"default": "resume"},
+            "requestID": {"default": ""}, "clickArm": {"default": ""}, "clickBefore": {"default": ""}, "activeView": {"default": "list"}, "browseMode": {"default": "resume"},
             "browseKey": {"default": ""}, "browseOffset": {"default": "0"}, "browsePageSize": {"default": "0"},
             "heroID": {"default": ""}, "heroKind": {"default": ""}, "heroResume": {"default": "0"},
             "heroSeasonID": {"default": ""}, "heroOffset": {"default": "0"},
@@ -389,10 +398,12 @@ def validate_navigation_layout(document):
     for identifier in ("results", "posters", "heroRows", "seasonGrid", "catalogRows"):
         triggers = [e["triggers"] for e in components[identifier]["events"]]
         assert triggers == (["changed", "actioned"] if identifier == "heroRows" else ["actioned"]), identifier
-        assert components[identifier]["behaviour"]["selection"]["hover"] is True
+        assert components[identifier]["behaviour"]["selection"]["hover"] is False
         activation = components[identifier]["events"][-1]["action"]
-        assert activation[1]["async"] is True and activation[1]["args"][0] == "load", identifier
-    assert components["posters"]["events"][-1]["action"][1]["args"][2] == "browse-click"
+        assert activation[0]["variables"]["clickBefore"] == "{var:clickArm}"
+        assert activation[1]["variables"]["clickArm"] == identifier + "|{value:" + identifier + ".selected.uid}"
+        assert activation[-1]["async"] is True and activation[-1]["args"][0] == "focused-click", identifier
+    assert components["posters"]["events"][-1]["action"][-1]["args"][5] == "open"
     assert "posterCount" in components and "seasonCount" in components
     episode_nodes = list(walk(components["episodePanel"]))
     assert not any(n.get("id") in ("heroRowImage", "heroRowDate") for n in episode_nodes)

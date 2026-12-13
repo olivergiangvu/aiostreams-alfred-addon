@@ -228,6 +228,12 @@ enum PreviewPresentation {
         return facts.joined(separator: " · ")
     }
 
+    static func acceptsClick(previous: String, target: String, uid: String) -> Bool {
+        guard ["results", "posters", "heroRows", "seasonGrid", "catalogRows"].contains(target),
+              !uid.isEmpty, !["null", "(null)"].contains(uid.lowercased()) else { return false }
+        return previous == target + "|" + uid
+    }
+
     static func unwatchedBadge(_ item: JellyfinItem) -> String? {
         guard ["Series", "Season"].contains(item.Type ?? ""),
               !artworkComplete(item),
