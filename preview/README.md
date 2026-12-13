@@ -1,6 +1,6 @@
 # Build, install and operate
 
-Current candidate: **0.1.0-rc.1.2**. See [release notes](../docs/BETA-0.1.0.md).
+Current candidate: **0.1.0-rc.1.3**. See [release notes](../docs/BETA-0.1.0.md).
 
 ## Requirements
 
@@ -25,7 +25,7 @@ Import the generated workflow, open Configure Workflow, optionally enter the HTT
 
 - `aiop` opens the browser; `aiop Toy Story` searches.
 - Configure the optional native Hotkey Trigger in Alfred Preferences → Workflows → AIOStreams Add-on. Use Double Option (confirmed working on the owner's Mac) or another free shortcut. Action: Pass through to workflow; Argument: None. It is unassigned in the shipped package.
-- Type at least two characters in the search field and press Return or click the magnifier to submit and display results. The footer immediately shows Searching… and then the result count and Search API/cache status. With timing enabled, API and handler durations help distinguish server latency from local processing. Cmd+1 returns to the last rendered search, including its scope and page; if there is no previous search it focuses the field. Cmd+L focuses the field without searching. Blank submissions keep the current screen rather than opening Continue Watching. Previous search navigation is session-local; expired metadata is refreshed from the active server. Browse with arrows and Return; Cmd+2/3 open Continue Watching / Catalogs. Cmd+K opens the current keyboard directory.
+- Type at least two characters in the search field and press Return or click the magnifier to submit and display results. A temporary purple Searching… indicator replaces the existing heading below the search field, with a matching footer message and then the result count and Search API/cache status. With timing enabled, API and handler durations help distinguish server latency from local processing. Cmd+1 returns to the last rendered search, including its scope and page; if there is no previous search it focuses the field. Cmd+L focuses the field without searching. Blank submissions keep the current screen rather than opening Continue Watching. Previous search navigation is session-local; expired metadata is refreshed from the active server. Browse with arrows and Return; Cmd+2/3 open Continue Watching / Catalogs. Cmd+K opens the current keyboard directory.
 - In Sources, Cmd+F focuses filter, Return applies it, Cmd+Shift+F clears it, Cmd+Shift+C copies original filename. Cmd+R refreshes the backend.
 - In Catalogs, select a catalog and use Pin / Unpin or Cmd+Shift+P. Pinned catalogs have a pin icon and appear first when Pinned first is enabled. Cmd+5 or the pin toolbar button opens Pinned Catalogs; Option+6 selects Pinned within Catalogs.
 - Cmd+4 or the heart icon opens server Favorites. Select a movie or series in Search/Catalogs/Favorites or open its title detail, then Cmd+Shift+B or the plus/minus action button adds/removes it. Episode rows and provider catalogs are not themselves favorite targets; open the parent show to save it. A heart marker on the poster reflects the last reported favorite state. Reopen Favorites to refresh from the server.
