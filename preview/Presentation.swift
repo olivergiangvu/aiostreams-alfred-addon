@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "0.1.0-rc.1"
+    static let version = "0.1.0-rc.1.1"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -387,6 +387,23 @@ enum PreviewPresentation {
     static func submittedSearch(_ raw: String) -> String? {
         let term = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         return term.count >= 2 ? term : nil
+    }
+
+    static func searchReturnCommand(key: String, offset: String) -> [String]? {
+        let parts = key.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
+        guard parts.count == 2, ["all", "movies", "series"].contains(String(parts[0])),
+              submittedSearch(String(parts[1])) != nil,
+              let start = Int(offset), (0...100_000).contains(start), start % 12 == 0 else { return nil }
+        return ["back", "search", key, String(start)]
+    }
+
+    static func searchActionCommand(_ arguments: [String]) -> [String]? {
+        if arguments.count == 2, arguments[0] == "submit",
+           let term = submittedSearch(arguments[1]) { return ["search", term] }
+        if arguments.count == 3, arguments[0] == "return" {
+            return searchReturnCommand(key: arguments[1], offset: arguments[2])
+        }
+        return nil
     }
 
     static func launchCommand(query: String, home: String?) -> [String] {
