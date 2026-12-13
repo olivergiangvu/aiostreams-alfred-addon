@@ -369,6 +369,55 @@ enum PreviewPresentation {
         return String(clean.prefix(300))
     }
 
+    // Preserve provider ordering and spelling, but deduplicate known language
+    // aliases (e.g. Russian / rus). Do not conflate Mandarin and Cantonese.
+    static func sourceLanguages(_ raw: [String?]) -> String {
+        let groups = [
+            ["en", "eng", "english"], ["ru", "rus", "russian"],
+            ["fr", "fra", "fre", "french"], ["cs", "ces", "cze", "czech"],
+            ["vi", "vie", "vietnamese"], ["ja", "jpn", "japanese"],
+            ["ko", "kor", "korean"], ["de", "deu", "ger", "german"],
+            ["es", "spa", "spanish"], ["it", "ita", "italian"],
+            ["pt", "por", "portuguese"], ["th", "tha", "thai"],
+            ["yue", "cantonese"], ["cmn", "mandarin"], ["zh", "zho", "chi", "chinese"]
+        ]
+        var seen = Set<String>()
+        return raw.compactMap(sourceText).filter { value in
+            let key = value.lowercased()
+            let canonical = groups.first(where: { $0.contains(key) })?.first ?? key
+            return seen.insert(canonical).inserted
+        }.joined(separator: " · ")
+    }
+
+    // Focus restoration is scoped to controls belonging to the active screen.
+    // No server access or navigation occurs just to change keyboard focus.
+    static func contentFocusTarget(view: String, preferred: String = "") -> String {
+        let targets = [
+            "grid": ["posters", "search"], "list": ["results", "search"],
+            "hero": ["heroRows", "episodePlay", "search"],
+            "season": ["seasonGrid", "heroMore", "search"],
+            "movie": ["heroPlay", "heroMore", "search"],
+            "catalogPicker": ["catalogRows", "catalogFilter"],
+            "source": ["sourceRows", "sourceNative", "sourceRefresh"],
+            "settings": ["settingBrowse", "settingDetail", "settingPrefetch", "clearMetadata", "clearArtwork", "settingsDone"],
+            "info": ["infoRows", "search"]
+        ]
+        let choices = targets[view] ?? ["search"]
+        return choices.contains(preferred) ? preferred : choices[0]
+    }
+
+    static func restoredFocus(view: String, previous: String, content: String) -> String {
+        if previous == "search" { return "search" }
+        let fallback = contentFocusTarget(view: view, preferred: content)
+        if previous.isEmpty { return fallback }
+        let validated = contentFocusTarget(view: view, preferred: previous)
+        // If an unavailable list was replaced with an empty-state control,
+        // never send focus back into that list.
+        if ["posters", "results", "heroRows", "catalogRows", "sourceRows", "infoRows"].contains(validated),
+           validated != fallback { return fallback }
+        return validated == previous ? validated : fallback
+    }
+
     // Use only fields returned by PlaybackInfo, never infer tracks from a filename.
     static func sourceColumns(_ source: JellyfinMediaSource) -> [String] {
         let ext = source.aiostreams
@@ -391,8 +440,8 @@ enum PreviewPresentation {
         let sound = joined(soundFields)
         var languageFields: [String?] = (ext?.languages ?? []).map { Optional($0) }
         languageFields += audio.map { $0.Language }
-        let languages = joined(languageFields)
-        let subtitles = joined(subs.map { $0.Language })
+        let languages = sourceLanguages(languageFields)
+        let subtitles = sourceLanguages(subs.map { $0.Language })
         let subText = subs.isEmpty ? "Not reported" : "\(subs.count) " + (subs.count == 1 ? "track" : "tracks") + (subtitles.isEmpty ? "" : " · " + subtitles)
         let bytes = (ext?.size).flatMap { $0.isFinite && $0 > 0 ? ByteCountFormatter.string(fromByteCount: Int64(min($0, 9e15)), countStyle: .file) : nil }
         let provider = joined([ext?.addon, ext?.service, bytes, ext?.cached == true ? "⚡ Cached" : nil])
@@ -414,7 +463,7 @@ enum PreviewPresentation {
             guard command.count == 7 else { return nil }
             return title(command[1], command[2], command[6])
         case "source-refresh":
-            guard command.count == 7, command[1] == "source" else { return nil }
+            guard [7, 8].contains(command.count), command[1] == "source" else { return nil }
             return title(command[2], command[3], command[6])
         case "dispatch":
             guard command.count == 13, command[1] == "sources" else { return nil }
