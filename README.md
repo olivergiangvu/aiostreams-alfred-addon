@@ -1,38 +1,56 @@
+<p align="center"><img src="docs/assets/workflow-icon.svg" width="112" alt="AIOStreams Add-on companion icon"></p>
+
 # AIOStreams Add-on for Alfred 6
 
-Independent development project for a native Alfred companion to AIOStreams Desktop. Not an official AIOStreams release. The project owner has confirmed permission to reuse and rebrand the original source. Original source: [Popped by Emilio Ayala](https://github.com/ayala/popped); original commit history and attribution are retained.
+A native, keyboard-first macOS companion for browsing AIOStreams and opening playback in AIOStreams Desktop. Independent project; not an official AIOStreams release. Based on the native UI foundation of [Popped by Emilio Ayala](https://github.com/ayala/popped); original attribution and history retained. The project owner confirmed permission to reuse and rebrand the original source.
 
-**Status: 0.1.0-beta.1 — personal-use beta candidate.** Preview 3.24 was accepted by the project owner. This beta candidate is built locally on macOS; it is not a public release or a notarized installer. The inherited workflow remains the upstream baseline and is not the AIOStreams package.
+**Current candidate: 0.1.0-beta.2** · Personal-use beta · Local macOS build
 
-## Install or update the beta
+## Features
 
-Requires Alfred 6 with workflow support, AIOStreams Desktop, a compatible AIOStreams Jellyfin endpoint, Python 3 and macOS with Swift command line tools. Build targets macOS 13 or later on arm64 and x86_64; actual OS compatibility also depends on Alfred and Desktop.
+- Search Movies and Shows with Desktop-compatible query windows, 12-poster local pagination and category switches.
+- Continue Watching, Next Up, dynamic catalogs, artwork, title/episode details and server-backed resume.
+- Compact source selector, original release filename, local multi-keyword source filter, metadata and copy filename.
+- Native Desktop playback handoff; no direct media URL playback or direct Trakt client.
+- Contextual keyboard navigation, shortcut directory, local cache controls, read-only diagnostics.
+
+## Install or update
+
+Requires Alfred 6 workflow support, AIOStreams Desktop, an authenticated compatible AIOStreams endpoint, Python 3 and Xcode command line tools. The runtime targets macOS 13+ (arm64/x86_64); actual compatibility also depends on Alfred and Desktop.
+
+From this repository on macOS:
 
 ```sh
+git switch feature/jellyfin-foundation
 git pull --ff-only
-python3 preview/build.py
-open .build/aio-preview/AIOStreams-Addon-Preview.alfredworkflow
+python3 preview/build.py && open .build/aio-preview/AIOStreams-Addon-Preview.alfredworkflow
 ```
 
-Existing preview users keep the same bundle identifier, keyword `aiop`, local settings and Keychain service. First-time users run `bash preview/setup.sh` after building. Use the same server/profile in Desktop. The locally ad-hoc-signed executable may prompt for Keychain access again after rebuilding.
+Existing users import as an update. First-time users build, run `bash preview/setup.sh`, then import the package. The display name is now AIOStreams Add-on; bundle ID, keyword `aiop`, Keychain service, local settings and installer filename stay compatible. Keep Desktop on the same server/profile. A newly signed local binary may prompt for Keychain access.
 
-See [beta release notes and acceptance](docs/BETA-0.1.0.md) and [setup details / historical preview notes](preview/README.md).
+## Quick launch and shortcuts
 
-## Target
+Open Alfred and type `aiop` or `aiop Toy Story`. The package includes an **unassigned native Hotkey Trigger**: configure it in Alfred Preferences → Workflows → AIOStreams Add-on. Suggested shortcut: Ctrl+Option+Cmd+M, only if unused. No additional keyboard listener or automatic global assignment.
 
-- Alfred 6 native poster browser, dynamic AIOStreams Jellyfin catalogs, search, episode selection and server-backed watched/resume state.
-- AIOStreams Desktop native item/source handoff, not raw stream URLs.
-- No Stremio manifest, Nuvio, direct TMDB/Cinemeta, local watched authority or direct Trakt client in the finished product.
+| Shortcut | Action |
+| --- | --- |
+| Cmd+1 / 2 / 3 | Search / Continue Watching / Catalogs |
+| Cmd+K | Keyboard directory |
+| Cmd+F | Focus source/catalog filter |
+| Cmd+Shift+F | Clear source filter |
+| Cmd+Shift+C | Copy original filename in Sources |
+| Cmd+R | Refresh sources |
 
-## First technical validation
+## Screenshots
 
-Run `bash foundation/probe.sh` on macOS with Swift command line tools. Use the same server and profile as Desktop. The password is read from stdin, not stored. The probe prints item IDs and native links, but never tokens. It does not launch playback automatically or write watch state. Treat the configured server address as sensitive if it embeds a mount credential.
+[Current screenshot capture guide and gallery](docs/screenshots/README.md). Beta 2 screenshots must be captured on the actual installed macOS build; earlier preview captures are not represented as Beta 2.
 
-Run foundation tests:
+## Documentation
 
-```sh
-swiftc foundation/JellyfinClient.swift Tests/FoundationTests.swift -o /tmp/aio-foundation-tests
-/tmp/aio-foundation-tests
-```
+- [Install, configure and operate](preview/README.md)
+- [Current architecture](docs/ARCHITECTURE.md)
+- [Launch hotkeys and conflict avoidance](docs/HOTKEYS.md)
+- [Release notes, acceptance and rollback](docs/BETA-0.1.0.md)
+- [Historical preview milestones](docs/history/preview-milestones.md) and [original upstream documentation](docs/UPSTREAM-README.md)
 
-See [architecture and acceptance gates](docs/ARCHITECTURE.md). Original documentation is retained in `docs/UPSTREAM-README.md`.
+Use only `preview/build.py` to build this companion. Inherited upstream files remain for provenance and dependency audit. Generated artifacts are ignored. Local ad-hoc-signed builds are not notarized; this is not a public release.
