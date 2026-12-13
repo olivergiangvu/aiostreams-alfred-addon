@@ -430,9 +430,9 @@ def ui():
         inline("vertical", [
             {"type": "webkitview", "id": "sourceSpinner", "constraints": {"size": {"height": 36}},
              "text": """<style>html{color-scheme:dark}body{margin:0;display:grid;height:100vh;place-items:center;overflow:hidden}span{width:22px;height:22px;border:3px solid #ffffff40;border-right-color:#b49aff;border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){span{animation:none}}</style><span role="status" aria-label="Loading sources"></span>"""},
-            label("sourceLoadingTitle", "Selected title", size=20, weight="semibold", textalign="centre"),
-            label("sourceLoadingCaption", "Finding available sources…", size=15, textalign="centre"),
-            label("sourceLoadingNote", "Waiting for AIOStreams · ⌘[ Cancel", size=12, secondary=True, textalign="centre"),
+            label("sourceLoadingTitle", "Selected title", size=20, weight="semibold", textalign="centre", colour="#FFFFFF"),
+            label("sourceLoadingCaption", "Finding available sources…", size=15, textalign="centre", colour="#FFFFFF"),
+            label("sourceLoadingNote", "Waiting for AIOStreams · ⌘[ Cancel", size=12, secondary=True, textalign="centre", colour="#B8B8C2"),
             sized(button("sourceCancel", "Cancel", back_action()), 30, 100)
         ], spacing=12, constraints={"position": "centre", "size": {"width": 720, "height": 205}})
     ], id="sourceLoading", hidden=True, cornerradius=9)
@@ -485,19 +485,19 @@ def ui():
     def help_column(index, groups):
         rows = []
         for group, entries in groups:
-            rows.append(sized(label("helpGroup" + str(index) + group.replace(" ", "").replace("&", ""), group, size=13, weight="semibold"), 20))
+            rows.append(sized(label("helpGroup" + str(index) + group.replace(" ", "").replace("&", ""), group, size=13, weight="semibold", colour="#FFFFFF"), 20))
             for pos, (key, title, _) in enumerate(entries):
                 row_id = "help" + str(index) + group.replace(" ", "").replace("&", "") + str(pos)
                 rows.append(sized(view("border", [
-                    region(label(row_id + "Name", title, size=11), "centre"),
-                    region(label(row_id + "Key", key, size=11, secondary=True, textalign="right"), "right", {"width": 78}, left=6)
+                    region(label(row_id + "Name", title, size=11, colour="#FFFFFF"), "centre"),
+                    region(label(row_id + "Key", key, size=11, secondary=True, textalign="right", colour="#B8B8C2"), "right", {"width": 78}, left=6)
                 ]), 15))
         return inline("vertical", rows, spacing=1)
     help_overlay = view("stack", [
         view("stack", [], background="#19191FFB"),
         view("border", [
             region(view("border", [
-                region(label("helpTitle", "Keyboard Shortcuts", size=19, weight="semibold"), "centre"),
+                region(label("helpTitle", "Keyboard Shortcuts", size=19, weight="semibold", colour="#FFFFFF"), "centre"),
                 region(button("shortcutDone", "Done", help_action(False)), "right", {"width": 85})
             ]), "top", {"height": 30}, bottom=7),
             region(view("border", [
@@ -505,7 +505,7 @@ def ui():
                 region(help_column(2, SHORTCUT_GROUPS[3:]), "right", {"width": 244}, left=12),
                 region(help_column(1, SHORTCUT_GROUPS[1:3]), "centre")
             ]), "centre"),
-            region(label("helpNavigation", "↑ ↓ ← → Move selection    ·    ↵ Open / Play    ·    Shortcuts are contextual", size=11, secondary=True), "bottom", {"height": 20})
+            region(label("helpNavigation", "↑ ↓ ← → Move selection    ·    ↵ Open / Play    ·    Shortcuts are contextual", size=11, secondary=True, colour="#B8B8C2"), "bottom", {"height": 20})
         ], padding=15)
     ], id="shortcutOverlay", hidden=True, cornerradius=9)
     content = view("stack", [results_zone, posters_zone, hero_panel, episode_panel, info_panel, catalog_panel, source_panel, settings_panel, help_overlay, loading_panel], constraints={"size": {"height": 445}})
