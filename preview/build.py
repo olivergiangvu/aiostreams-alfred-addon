@@ -180,8 +180,8 @@ def ui():
             sized(label("heroRowRating", size=11, secondary=True, textalign="right"), 14)
         ], spacing=1), "right", {"width": 48}, left=6),
         region(inline("vertical", [
-            sized(label("heroRowTitle", size=13, weight="semibold"), 18),
-            sized(label("heroRowSubtitle", size=11, secondary=True), 14),
+            sized(label("heroRowTitle", size=13, weight="semibold"), 17),
+            sized(label("heroRowSubtitle", size=11, secondary=True), 12),
             sized({"type": "progress", "id": "heroRowProgress", "style": "linear",
                    "progress": 0.0, "thickness": 4, "colour": "#A176EF",
                    "background": "#626269", "hidden": True}, 4)
@@ -340,7 +340,7 @@ def ui():
     ], spacing=8, padding=16, id="foreground")
     root = view("stack", [
         {"type": "imageview", "id": "windowBackdrop", "resize": "fill", "hidden": True},
-        view("stack", [], id="windowBackdropWash", background="#15151BE0", hidden=True),
+        view("stack", [], id="windowBackdropWash", background="#101018C4", hidden=True),
         root
     ], id="root", cliptobounds=True,
         events=[event("preload", action("init", "{var:query}")),
@@ -379,7 +379,7 @@ def metadata():
     }
 
 def validate_navigation_layout(document):
-    """Fail the build if single-click activation or overlapping episode UI returns."""
+    """Fail the build if the focused-click gate or episode layout structure regresses."""
     def walk(value):
         if isinstance(value, dict):
             yield value
