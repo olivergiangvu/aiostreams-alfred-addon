@@ -170,7 +170,6 @@ enum PreviewBrowseCache {
     }
 }
 
-// Durable, account-scoped user choices, independent of temporary metadata.
 // Session-only profile: no account identifiers, titles, URLs or queries.
 enum PreviewProfileStore {
     static var file: URL {
@@ -195,6 +194,7 @@ enum PreviewProfileStore {
     }
 }
 
+// Durable, account-scoped user choices, independent of temporary metadata.
 enum PreviewFavorites {
     static func file(_ account: PreviewAccount) -> URL {
         let server = PreviewConnectionConfiguration.normalizedServer(account.server) ?? account.server
@@ -467,6 +467,7 @@ enum PreviewPrefetch {
                 if command.first == "diagnostic-run" {
                     ids["diagnosticSummary"] = ["text": "Checking connection and local caches…"]
                     ids["diagnosticTiming"] = ["text": ""]
+                    ids["diagnosticProfile"] = ["text": "Collecting session statistics…"]
                     ids["diagnosticCopy"] = ["enabled": false]
                     variables["diagnosticReport"] = ""
                 }
@@ -654,7 +655,7 @@ enum PreviewPrefetch {
             case "source":
                 legend = "↵ Play · ⌘F Filter · ⌘⇧F Clear · ⌘R Refresh · ⌘⇧C Copy · ⌘[ Back"
             case "settings":
-                legend = "⌘⌥7 Home view · ⌘⌥D Diagnostics · ⌘⌥C Copy report · ⌘[ Done"
+                legend = "⌘⌥7 Home · ⌘⌥8 Timing · ⌘⌥9 Catalog order · ⌘⌥D Checks · ⌘[ Done"
             default:
                 legend = "⌘[ Back · ⌘L Search"
             }
@@ -1602,10 +1603,10 @@ enum PreviewPrefetch {
         if command == "source-filter" {
             guard a.count == 8, a[0] == "source", a[1] != "1", a[2] != "1",
                   PreviewRequest.current(a[3]) else { return [:] }
+            let started = ProcessInfo.processInfo.systemUptime
             guard let snapshot = PreviewSourceSnapshot.load(a[4], itemID: a[5]) else {
                 return update(["status": ["text": "Source filter state unavailable. Refresh sources first."]])
             }
-            let started = ProcessInfo.processInfo.systemUptime
             let query = String(a[6].prefix(256)).trimmingCharacters(in: .whitespacesAndNewlines)
             let matches = PreviewPresentation.filteredSources(snapshot.rows, query: query)
             let selected = PreviewPresentation.restoredSelection(preferred: a[7], available: matches.compactMap { $0["uid"] }) ?? matches.first?["uid"]
