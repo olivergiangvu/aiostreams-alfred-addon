@@ -17,13 +17,14 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "0.1.0-beta.3"
+VERSION = "0.1.0-beta.4"
 
 # Shared inventory for button hints, shortcut help and binding validation.
 SHORTCUT_GROUPS = (
     ("Navigation", (
         ("⌘L", "Focus search", ()), ("⌘1", "Search", ("find",)),
         ("⌘2", "Continue Watching", ("resume",)), ("⌘3", "Catalogs", ("catalogs",)),
+        ("⌘4", "Favorite catalogs", ()),
         ("⌘↓", "Focus content", ()), ("⌘[", "Back / Done / Cancel", ("back", "settingsDone", "sourceCancel")),
         ("⌘⇧←", "Back (alternative)", ()), ("⌘←", "Previous page", ("previousPage", "heroPrevious")),
         ("⌘→", "Next page", ("nextPage", "heroNext")), ("⌘K", "Keyboard shortcuts", ("shortcutHelp",)),
@@ -40,12 +41,14 @@ SHORTCUT_GROUPS = (
         ("⌘F", "Focus source / catalog filter", ()), ("⌘⇧F", "Clear source filter", ("sourceFilterClear",)), ("⌥1", "All (Search / Catalogs)", ("cat-all", "searchAll")),
         ("⌥2", "Shows / Series", ("cat-series", "searchShows")), ("⌥3", "Movies", ("cat-movies", "searchMovies")),
         ("⌥4", "Collections", ("cat-collections",)), ("⌥5", "Other", ("cat-other",)),
+        ("⌥6", "Favorites", ("cat-favorites",)), ("⌘⇧P", "Pin / unpin selected catalog", ("catalogFavorite",)),
     )),
     ("Settings", (
         ("⌘,", "Settings", ("settingsButton",)), ("⌘⌥1", "Browse backdrop", ("settingBrowse",)),
         ("⌘⌥2", "Detail backdrop", ("settingDetail",)), ("⌘⌥3", "Metadata prefetch", ("settingPrefetch",)),
         ("⌘⌥4", "Clear metadata cache", ("clearMetadata",)), ("⌘⌥5", "Clear artwork cache", ("clearArtwork",)),
         ("⌘⌥6", "Combine movie/show search", ("settingSearch",)),
+        ("⌘⌥7", "Cycle default home view", ("settingHome",)),
         ("⌘⌥D", "Run connection diagnostics", ("diagnosticRun",)),
         ("⌘⌥C", "Copy support report", ("diagnosticCopy",)),
     )),
@@ -384,10 +387,12 @@ def ui():
     catalog_filter = {"type": "textfield", "id": "catalogFilter", "placeholder": "Filter by name or provider…",
                       "font": {"size": 13}, "events": [event("actioned", action("catalog-filter", "{var:catalogGroup}", "{value:catalogFilter.text}"))]}
     catalog_filters = inline("horizontal", [
-        button("cat-" + key, title, action("catalog-filter", key, "{value:catalogFilter.text}"), tooltip="⌥" + str(("all", "series", "movies", "collections", "other").index(key) + 1))
+        button("cat-" + key, title, action("catalog-filter", key, "{value:catalogFilter.text}"), tooltip="⌥" + str(("all", "series", "movies", "collections", "other", "favorites").index(key) + 1))
         for key, title in [("all", "All"), ("series", "Series"), ("movies", "Movies"),
-                           ("collections", "Collections"), ("other", "Other")]
+                           ("collections", "Collections"), ("other", "Other"), ("favorites", "Favorites")]
     ], spacing=8)
+    catalog_favorite = action("catalog-favorite", "{var:activeView}", "{value:catalogRows.selected.uid}",
+                              "{var:catalogGroup}", "{var:catalogTerm}")
     catalog_card = view("border", [
         region({"type": "imageview", "id": "catalogRowIcon", "resize": "centre",
                 "image": {"type": "symbol", "src": "folder", "size": {"width": 19}}},
@@ -402,7 +407,8 @@ def ui():
     catalog_panel = view("border", [
         region(inline("vertical", [
             sized(view("border", [
-                region(label("catalogSummary", size=11, secondary=True, textalign="right"), "right", {"width": 155}, left=8),
+                region(inline("horizontal", [label("catalogSummary", size=11, secondary=True, textalign="right"),
+                    button("catalogFavorite", "Pin / Unpin", catalog_favorite, enabled=False)], spacing=6), "right", {"width": 270}, left=8),
                 region(view("stack", [catalog_filter], shortcuts=[shortcut("↓", focus("catalogRows")), *tab_content(), *tab_focus("search", backwards=True)]), "centre")
             ]), 30),
             sized(catalog_filters, 28)
@@ -496,12 +502,12 @@ def ui():
         return action("setting-clear", "{var:activeView}", key)
     def preference_row(identifier, title, description, key, hint):
         return sized(view("border", [
-            region(button(identifier, "On", setting_action(key), tooltip=hint), "right", {"width": 76}, left=10),
+            region(button(identifier, "On", setting_action(key), tooltip=hint), "right", {"width": 152 if key == "home" else 76}, left=10),
             region(inline("vertical", [
                 label(identifier + "Title", title, size=14, weight="semibold"),
                 label(identifier + "Description", description, size=11, secondary=True)
             ], spacing=3), "centre")
-        ], padding=4), 42)
+        ], padding=3), 36)
     diagnostic_run = action("diagnostic-run", "{var:activeView}", "{var:helpOpen}", "{var:lastHandlerSeconds}", "{var:lastSourceSeconds}")
     diagnostic_copy = action("diagnostic-copy", "{var:activeView}", "{var:helpOpen}", "{var:diagnosticReport}")
     settings_panel = inline("vertical", [
@@ -511,6 +517,7 @@ def ui():
         label("settingsPerformance", "Performance", size=15, weight="semibold"),
         preference_row("settingPrefetch", "Intelligent metadata prefetch", "One bounded request after a stable selection.", "prefetch", "⌘⌥3"),
         preference_row("settingSearch", "Combine movie/show search", "Off: separate queries like Desktop; On: one mixed search.", "search", "⌘⌥6"),
+        preference_row("settingHome", "Default home view", "Click to cycle the screen shown on launch.", "home", "⌘⌥7"),
         label("settingsCache", "Cache management", size=15, weight="semibold"),
         inline("horizontal", [
             button("clearMetadata", "Clear metadata cache", clear_action("metadata"), tooltip="⌘⌥4"),
@@ -606,7 +613,7 @@ def ui():
         root
     ], id="root", cliptobounds=True,
         events=[event("preload", action("init", "{var:query}")),
-                event("launched", action("search", "{var:query}"))],
+                event("launched", action("launch", "{var:query}"))],
         shortcuts=[shortcut("⌘L", focus("search")),
                    shortcut("⌘F", action("focus-filter", "{var:activeView}", "{var:sourceLoadingActive}", "{var:helpOpen}")),
                    shortcut("⌘⇧F", source_filter_clear),
@@ -620,6 +627,8 @@ def ui():
                    shortcut("⌘1", action("search", "{value:search.text}")),
                    shortcut("⌘2", action("resume")),
                    shortcut("⌘3", action("catalogs", "")),
+                   shortcut("⌘4", action("catalogs", "", "favorites")),
+                   shortcut("⌘⇧P", catalog_favorite),
                    shortcut("⌘I", context_key("info")),
                    shortcut("⌘D", context_key("desktop")),
                    shortcut("⌘S", context_key("sources")),
@@ -635,9 +644,10 @@ def ui():
                    shortcut("⌘⌥4", clear_action("metadata")),
                    shortcut("⌘⌥5", clear_action("artwork")),
                    shortcut("⌘⌥6", setting_action("search")),
+                   shortcut("⌘⌥7", setting_action("home")),
                    shortcut("⌘⌥D", diagnostic_run), shortcut("⌘⌥C", diagnostic_copy),
                    *[shortcut("⌥" + str(i + 1), category_key(group))
-                     for i, group in enumerate(("all", "series", "movies", "collections", "other"))]])
+                     for i, group in enumerate(("all", "series", "movies", "collections", "other", "favorites"))]])
     return {"bundleid": BUNDLE, "variablesconfig": {"query": {"src": "args[0]", "default": ""},
             "requestID": {"default": ""}, "clickArm": {"default": ""}, "clickBefore": {"default": ""}, "activeView": {"default": "list"}, "browseMode": {"default": "resume"},
             "prefetchID": {"default": ""}, "prefetchKind": {"default": ""},
@@ -780,7 +790,7 @@ def validate_navigation_layout(document):
         assert key in global_keys
     assert components["settingsPanel"]["hidden"] is True
     assert global_keys["⌘,"][1]["args"][2] == "settings"
-    for key, value in (("⌘⌥1", "browse"), ("⌘⌥2", "detail"), ("⌘⌥3", "prefetch"), ("⌘⌥6", "search")):
+    for key, value in (("⌘⌥1", "browse"), ("⌘⌥2", "detail"), ("⌘⌥3", "prefetch"), ("⌘⌥6", "search"), ("⌘⌥7", "home")):
         assert global_keys[key][1]["args"][2:] == ["setting-toggle", "{var:activeView}", value]
     for key, value in (("⌘⌥4", "metadata"), ("⌘⌥5", "artwork")):
         assert global_keys[key][1]["args"][2:] == ["setting-clear", "{var:activeView}", value]
@@ -814,6 +824,9 @@ def validate_navigation_layout(document):
     assert components["searchScopes"]["hidden"] is True
     for key, identifier in (("⌥1", "searchAll"), ("⌥2", "searchShows"), ("⌥3", "searchMovies")):
         assert components[identifier]["events"][0]["action"] == global_keys[key]
+    assert components["catalogFavorite"]["events"][0]["action"] == global_keys["⌘⇧P"]
+    assert global_keys["⌘4"][1]["args"][2:] == ["catalogs", "", "favorites"]
+    assert global_keys["⌥6"][1]["args"][2] == "category-key"
     assert components["diagnosticCopy"]["enabled"] is False
     assert global_keys["⌘⌥D"][1]["args"][2] == "diagnostic-run"
     assert global_keys["⌘⌥C"]["args"][1] == "diagnostic-copy"
