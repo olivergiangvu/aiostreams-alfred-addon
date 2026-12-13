@@ -3,3 +3,6 @@ __pycache__/
 *.py[cod]
 *.alfredworkflow
 .popped-build-*/
+
+# Local AIOStreams build artifacts
+.build/
