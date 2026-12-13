@@ -1,0 +1,19 @@
+# Changelog
+
+## 0.1.0-rc.2 — repository cleanup
+
+- Accepted RC1.3 baseline ee30753; preserve UI, playback, account, Favorites, Pinned Catalogs and shortcuts.
+- Remove 78 inherited legacy files from active tree (old root build.py replaced by native entry). Full baseline retained on archive/pre-rc2-legacy and in Git history.
+- Archive detailed Preview/Beta/RC1 notes; refresh documentation, screenshot capture and contributor instructions.
+- Retain runtime identity and installer path; only version strings change in the active product.
+- Add third-party notices, troubleshooting and public release gates.
+
+## RC1–RC1.3
+
+Standalone UI helpers, search submission and return to previous results, native Return feedback, high-contrast transient search indicator and API/handler timing.
+
+## Beta 1–5.1
+
+Secure onboarding, Double Option, local pinned catalogs, configurable home view, server Favorites, performance diagnostics and navigation refinement.
+
+Full development record: [Beta and RC1 history](docs/history/BETA-0.1.0.md), [Preview milestones](docs/history/preview-milestones.md), [foundation decisions](docs/history/foundation-architecture.md). Historical commands and shortcuts may be obsolete.
