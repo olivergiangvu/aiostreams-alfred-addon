@@ -4,7 +4,7 @@
 
 A native, keyboard-first macOS companion for browsing AIOStreams and opening playback in AIOStreams Desktop. Independent project; not an official AIOStreams release. Based on the native UI foundation of [Popped by Emilio Ayala](https://github.com/ayala/popped); original attribution and history retained. The project owner confirmed permission to reuse and rebrand the original source.
 
-**Current candidate: 0.1.0-rc.1** · Private release candidate · Local macOS build
+**Current candidate: 0.1.0-rc.1.1** · Private release candidate · Local macOS build
 
 ## Features
 
@@ -37,7 +37,8 @@ Open Alfred and type `aiop` or `aiop Toy Story`. The package includes an **unass
 
 | Shortcut | Action |
 | --- | --- |
-| Return in search field / Cmd+1 | Submit search |
+| Return in search field / magnifier | Submit a new search |
+| Cmd+1 | Return to last search results |
 | Cmd+L | Focus search |
 | Cmd+2 / 3 | Continue Watching / Catalogs |
 | Cmd+4 | Favorites (server movies/series) |
