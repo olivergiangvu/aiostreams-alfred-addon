@@ -225,10 +225,12 @@ enum PreviewPresentation {
         var facts = [episodeRelease(item)]
         if let ticks = item.RunTimeTicks, ticks > 0 { facts.append(durationLabel(ticks / 10_000)) }
         if let cert = item.OfficialRating, !cert.isEmpty { facts.append(cert) }
-        if let score = item.CommunityRating, score.isFinite, score > 0, score <= 10 {
-            facts.append(String(format: "★ %.1f", score))
-        }
         return facts.joined(separator: " · ")
+    }
+
+    static func episodeRating(_ item: JellyfinItem) -> String {
+        guard let score = item.CommunityRating, score.isFinite, score > 0, score <= 10 else { return "" }
+        return String(format: "★ %.1f", score)
     }
 
     static func episodeState(_ item: JellyfinItem) -> String {

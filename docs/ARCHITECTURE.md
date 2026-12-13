@@ -123,3 +123,7 @@ Artwork-only completion can display a tick for exact 100% even if Played has not
 ## Preview 3.9 split episode browser
 
 The episode list page is the source of truth for selection metadata; a native changed JSON action updates the right pane from row fields, including its cached artwork path. Separate panel avoids competing with the series hero. Explicit selected ID and resume position continue to drive playback, with no new API work on highlight. Source Back retains episode page/selection. No modification to server watch state.
+
+## Preview 3.10 safe selection
+
+Only double-click and Return activate data rows; explicit buttons remain single-click. Episode selected-row JSON action updates the single artwork, rating and detail header without playback or API work. Border header has a single top child with sequential labels. Existing cache and playback paths unchanged.

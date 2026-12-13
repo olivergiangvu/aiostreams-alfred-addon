@@ -268,17 +268,15 @@ enum PreviewRequest {
             let code = PreviewPresentation.episodeCode(item) ?? "Episode"
             let title = item.Name.replacingOccurrences(of: "\n", with: " ")
             let state = PreviewPresentation.episodeState(item)
-            let facts = PreviewPresentation.episodePreviewFacts(item)
+            let facts = [code, PreviewPresentation.episodePreviewFacts(item), state].joined(separator: " · ")
             let path = artwork[item.Id] ?? placeholder
             return ["uid": id, "itemID": id, "kind": "Episode",
                     "resume": String(PreviewPresentation.resumeMS(item)),
                     "heroRowTitle.text": title,
                     "heroRowSubtitle.text": code + " · " + state,
-                    "heroRowDate.text": PreviewPresentation.episodeRelease(item),
-                    "heroRowImage.image": ["type": "file", "src": path],
-                    "previewTitle": title, "previewCode": code, "previewFacts": facts,
+                    "previewTitle": title, "previewFacts": facts,
                     "previewOverview": PreviewPresentation.episodeOverview(item),
-                    "previewState": state, "previewImage": path,
+                    "previewRating": PreviewPresentation.episodeRating(item), "previewImage": path,
                     "previewPlay": PreviewPresentation.episodeActionLabel(item)]
         }
         let preferred = (try? AIOStreamsLink.normalizedID(preferredID)) ?? ""
@@ -296,10 +294,9 @@ enum PreviewRequest {
             "heroRows": ["hidden": false, "focus": !rows.isEmpty, "select": selectedID,
                          "data": ["type": "basic", "src": rows]],
             "episodeTitle": ["text": selected?["previewTitle"] as? String ?? "No episodes available"],
-            "episodeCode": ["text": selected?["previewCode"] as? String ?? ""],
             "episodeFacts": ["text": selected?["previewFacts"] as? String ?? ""],
             "episodeOverview": ["text": selected?["previewOverview"] as? String ?? ""],
-            "episodeState": ["text": selected?["previewState"] as? String ?? ""],
+            "episodeRating": ["text": selected?["previewRating"] as? String ?? ""],
             "episodeImage": ["image": ["type": "file", "src": selected?["previewImage"] as? String ?? placeholder]],
             "episodePlay": ["text": selected?["previewPlay"] as? String ?? "Play", "enabled": !rows.isEmpty],
             "episodeDesktop": ["enabled": !rows.isEmpty],
@@ -308,7 +305,7 @@ enum PreviewRequest {
             "heroPrevious": ["enabled": offset > 0],
             "heroNext": ["enabled": more],
             "previousPage": ["enabled": false], "nextPage": ["enabled": false],
-            "status": ["text": "\(range) · ↑↓ Select · ↵ Play"]
+            "status": ["text": "\(range) · Double click / ↵ Play"]
         ]
         // Navigation into the split panel never exposes stale grid actions.
         for key in ["details", "desktop", "sources"] { ids[key] = ["hidden": true, "enabled": false] }

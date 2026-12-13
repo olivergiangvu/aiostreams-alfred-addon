@@ -15,7 +15,7 @@ from poster_ui import view, inline, label, button, dataview, event, shortcut, re
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on Preview"
-VERSION = "0.1.0-preview.3.9"
+VERSION = "0.1.0-preview.3.10"
 
 def action(*args):
     if args[0] in ("init", "focus-content"):
@@ -95,7 +95,7 @@ def ui():
         region(label("rowTitle", size=14, weight="semibold"), "top", {"height": 24}),
         region(label("rowSubtitle", size=12, secondary=True), "centre")
     ], id="resultRow", padding=8, cornerradius=7)
-    results = dataview("results", row, 58, events=[event("actioned", action("open", *selected))],
+    results = dataview("results", row, 58, events=[event("doubleclicked", action("open", *selected))],
                        constraints={"size": {"height": 405}}, accessibility={"label": "Media results"})
     results_zone = view("stack", [results], id="resultsZone",
                         shortcuts=keys("results", action("open", *selected)))
@@ -106,7 +106,7 @@ def ui():
                                     label("posterSubtitle", size=10, secondary=True)], spacing=1), "centre")
     ], id="posterRow", padding=3, cornerradius=8)
     posters = dataview("posters", poster, 220, cols=6, spacing=5, hidden=True,
-                       events=[event("actioned", action("open", *poster_selected))],
+                       events=[event("doubleclicked", action("open", *poster_selected))],
                        constraints={"size": {"height": 445}}, accessibility={"label": "Media poster grid"})
     compact_focus(posters, "posterRow", "posterFrame")
     posters_zone = view("stack", [posters], id="postersZone", hidden=True,
@@ -146,53 +146,55 @@ def ui():
             ]), "centre")
         ], padding=10)
     ], background="#24242B", cornerradius=10, cliptobounds=True)
-    # Native changed action: snapshot selected row fields before mutating UI.
-    # No executable, network, Keychain, or new request marker on arrow keys.
-    ep_fields = ("previewTitle", "previewCode", "previewFacts", "previewOverview",
-                 "previewState", "previewImage", "previewPlay")
+    # Selection is native and non-activating. Double click or Return plays.
+    ep_fields = ("previewTitle", "previewFacts", "previewOverview",
+                 "previewRating", "previewImage", "previewPlay")
     episode_changed = {"type": "json",
         "variables": {field: "{value:heroRows.selected." + field + "}" for field in ep_fields},
         "src": {"update": {"relayout": False, "ids": {
             "episodeTitle": {"text": "{var:previewTitle}"},
-            "episodeCode": {"text": "{var:previewCode}"},
             "episodeFacts": {"text": "{var:previewFacts}"},
             "episodeOverview": {"text": "{var:previewOverview}"},
-            "episodeState": {"text": "{var:previewState}"},
+            "episodeRating": {"text": "{var:previewRating}"},
             "episodeImage": {"image": {"type": "file", "src": "{var:previewImage}"}},
             "episodePlay": {"text": "{var:previewPlay}"}
         }}}}
     hero_row = view("border", [
-        region({"type": "imageview", "id": "heroRowImage", "resize": "fit", "cornerradius": 4},
-               "left", {"width": 74}, right=7),
-        region(view("border", [
-            region(label("heroRowTitle", size=12, weight="semibold"), "top", {"height": 17}),
-            region(label("heroRowDate", size=10, secondary=True), "bottom", {"height": 13}),
-            region(label("heroRowSubtitle", size=10, secondary=True), "centre")
-        ]), "centre")
-    ], id="heroRow", padding=5, cornerradius=6)
+        region(inline("vertical", [
+            sized(label("heroRowTitle", size=13, weight="semibold"), 19),
+            sized(label("heroRowSubtitle", size=11, secondary=True), 15)
+        ], spacing=1), "centre")
+    ], id="heroRow", padding=6, cornerradius=6)
     hero_activate = action("hero-row", "{var:heroID}", *hero_selected)
-    hero_rows = dataview("heroRows", hero_row, 58, spacing=3,
-                         events=[event("changed", episode_changed), event("actioned", hero_activate)],
-                         accessibility={"label": "Episodes"})
+    hero_rows = dataview("heroRows", hero_row, 48, spacing=3,
+                         events=[event("changed", episode_changed), event("doubleclicked", hero_activate)],
+                         accessibility={"label": "Episodes. Double click or Return to play."})
     hero_rows_zone = view("stack", [hero_rows], id="heroRowsZone",
                           shortcuts=keys("heroRows", hero_activate))
+    # At the 900pt default window the right pane is ~490 x 276pt.
+    # Let imageview fill the allocated region, not a fixed 370pt inner box.
     episode_art = view("stack", [
-        {"type": "imageview", "id": "episodeImage", "resize": "fit", "cornerradius": 8,
-         "constraints": {"position": "centre", "size": {"width": 370, "height": 208}}}
+        {"type": "imageview", "id": "episodeImage", "resize": "fit", "cornerradius": 8},
+        label("episodeRating", size=13, weight="semibold", colour="#FFFFFF",
+              textalign="right", constraints={"position": "topright",
+              "size": {"width": 108, "height": 24}, "insets": {"top": 8, "right": 10}})
     ], background="#19191D", cornerradius=8, cliptobounds=True)
     episode_controls = inline("horizontal", [
         button("episodePlay", "Play", hero_activate, constraints={"size": {"width": 150, "height": 30}}),
         button("heroEpisodeSources", "Sources", action("sources", *hero_selected, "", "episode")),
         button("episodeDesktop", "Desktop", action("details", *hero_selected, ""))
     ], spacing=7)
+    # Border supports one component per region. Keep title and facts in a
+    # sequential vertical header, not several competing top regions.
+    episode_detail_header = inline("vertical", [
+        sized(label("episodeTitle", "Select an episode", size=18, weight="semibold"), 23),
+        sized(label("episodeFacts", size=11, secondary=True), 17)
+    ], spacing=2)
     episode_copy = view("border", [
-        region(label("episodeCode", size=11, secondary=True), "top", {"height": 15}),
-        region(label("episodeTitle", "Select an episode", size=19, weight="semibold"), "top", {"height": 25}),
-        region(label("episodeFacts", size=11, secondary=True), "top", {"height": 17}),
-        region(label("episodeState", size=11, weight="medium"), "top", {"height": 17}),
+        region(episode_detail_header, "top", {"height": 42}, bottom=4),
         region(view("border", [region(episode_controls, "left")]), "bottom", {"height": 32}),
-        region(label("episodeOverview", size=12, linebreak="wordwrap"), "centre", top=3, bottom=3)
-    ], padding=7)
+        region(label("episodeOverview", size=12, linebreak="wordwrap"), "centre", bottom=4)
+    ], padding=3)
     episode_panel = view("border", [
         region(view("border", [
             region(label("episodeListHeading", size=12, secondary=True), "top", {"height": 22}),
@@ -202,9 +204,9 @@ def ui():
                 button("heroNext", "›", action("hero-episode-page", "{var:heroID}", "{var:heroSeasonID}", "{var:heroOffset}", "next"))
             ], spacing=5), "bottom", {"height": 28}, top=5),
             region(hero_rows_zone, "centre")
-        ]), "left", {"width": 298}, right=12),
+        ]), "left", {"width": 366}, right=12),
         region(view("border", [
-            region(episode_art, "top", {"height": 208}, bottom=6),
+            region(episode_art, "top", {"height": 276}, bottom=6),
             region(episode_copy, "centre")
         ]), "centre")
     ], id="episodePanel", hidden=True, shortcuts=[shortcut("⌘L", focus("search"))])
@@ -221,7 +223,7 @@ def ui():
     ], id="seasonCell", padding=3, cornerradius=7)
     season_activate = action("hero-season", "{var:heroID}", "{value:seasonGrid.selected.itemID}", "{var:heroOriginID}")
     season_grid = dataview("seasonGrid", season_cell, 181, cols=6, spacing=5, hidden=True,
-                          events=[event("actioned", season_activate)], accessibility={"label": "Seasons"})
+                          events=[event("doubleclicked", season_activate)], accessibility={"label": "Seasons"})
     compact_focus(season_grid, "seasonCell", "seasonFrame")
     season_zone = view("stack", [season_grid], id="seasonZone", hidden=True, shortcuts=keys("seasonGrid", season_activate, grid=True))
     movie_summary = inline("vertical", [
@@ -288,7 +290,7 @@ def ui():
         region(label("catalogRowTitle", size=13, weight="medium"), "centre")
     ], id="catalogCard", padding=7, cornerradius=6)
     catalog_rows = dataview("catalogRows", catalog_card, 40, cols=2, spacing=4,
-                           events=[event("actioned", catalog_open)], accessibility={"label": "Catalogs"})
+                           events=[event("doubleclicked", catalog_open)], accessibility={"label": "Catalogs"})
     catalog_zone = view("stack", [catalog_rows], shortcuts=keys("catalogRows", catalog_open, grid=True))
     catalog_panel = view("border", [
         region(inline("vertical", [

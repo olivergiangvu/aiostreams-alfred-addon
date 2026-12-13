@@ -164,7 +164,9 @@ import Foundation
         assert(PreviewPresentation.episodeRelease(epMetadata, now: fixedNow) == "Aired 1 Dec 2026")
         assert(PreviewPresentation.episodeOverview(epMetadata) == "An episode synopsis.")
         assert(PreviewPresentation.episodePreviewFacts(epMetadata).contains("TV-MA"))
-        assert(PreviewPresentation.episodePreviewFacts(epMetadata).contains("★ 8.5"))
+        assert(!PreviewPresentation.episodePreviewFacts(epMetadata).contains("★"))
+        assert(PreviewPresentation.episodeRating(epMetadata) == "★ 8.5")
+        assert(PreviewPresentation.episodeRating(nextProgress).isEmpty)
         assert(PreviewPresentation.episodeActionLabel(epMetadata) == "Resume S01E02")
         assert(PreviewPresentation.episodeState(epMetadata).hasPrefix("▶ Resume"))
         let futureEP = try item("""
