@@ -336,7 +336,7 @@ enum PreviewPrefetch {
               var status = ids["status"] as? UI, let label = status["text"] as? String,
               (result["variables"] as? UI)?["activeView"] != nil else { return result }
         var output = result
-        status["text"] = label + " · " + PreviewPresentation.latencyLabel(elapsed)
+        status["text"] = label + " · Handler " + PreviewPresentation.latencyLabel(elapsed)
         ids["status"] = status
         changes["ids"] = ids
         output["update"] = changes
@@ -388,7 +388,7 @@ enum PreviewPrefetch {
             case "movie":
                 legend = "⌘P Play · ⌘S Sources · ⌘I Info · ⌘[ Back"
             case "source":
-                legend = "↵ Play · ⌘R Refresh · ⌘⇧D Desktop selector · ⌘[ Back"
+                legend = "↵ Play · ⌘R Refresh · ⌘⇧C Copy filename · ⌘⇧D Desktop · ⌘[ Back"
             case "settings":
                 legend = "⌘⌥1–3 Preferences · ⌘⌥4–5 Clear cache · ⌘[ Done"
             default:
@@ -1216,6 +1216,17 @@ enum PreviewPrefetch {
         if command == "init" {
             return update(["search": ["text": a.first ?? ""], "status": ["text": "Search or choose a library."]])
         }
+        if command == "copy-source-filename" {
+            guard a.count == 4, a[0] == "source", a[1] != "1", a[2] != "1" else { return [:] }
+            guard let filename = PreviewPresentation.safeSourceFilename(a[3]) else {
+                return update(["status": ["text": "Filename not reported by provider."]])
+            }
+            let copied = await MainActor.run {
+                NSPasteboard.general.clearContents()
+                return NSPasteboard.general.setString(filename, forType: .string)
+            }
+            return update(["status": ["text": copied ? "Original filename copied." : "Could not copy filename."]])
+        }
         if command == "focus-zone" {
             guard a.count == 4 else { return [:] }
             let target = a[2] == "1" ? "sourceCancel" : (a[3] == "1" ? "shortcutDone" : PreviewPresentation.contentFocusTarget(view: a[0], preferred: a[1]))
@@ -1448,13 +1459,17 @@ enum PreviewPrefetch {
                     if source.isNotice { noticeCount += 1; continue }
                     guard let version = source.explicitVersionID(itemID: id), seenVersions.insert(version).inserted else { continue }
                     let columns = PreviewPresentation.sourceColumns(source)
-                    rows.append(["uid": version, "itemID": id, "kind": "Source", "resume": String(resume), "version": version,
-                                 "sourceName.text": PreviewPresentation.sourceTitle(source, index: index),
-                                 "sourceFilename.text": PreviewPresentation.sourceFilename(source),
-                                 "sourceFilename.tooltip": PreviewPresentation.sourceFilename(source),
-                                 "sourceProvider.text": columns[4], "sourceVideo.text": columns[0],
-                                 "sourceAudio.text": columns[1], "sourceLanguages.text": columns[2],
-                                 "sourceSubtitles.text": columns[3]])
+                    let filename = PreviewPresentation.sourceFilename(source)
+                    var row: UI = ["uid": version, "itemID": id, "kind": "Source",
+                                   "resume": String(resume), "version": version, "filename": filename,
+                                   "sourceName.text": PreviewPresentation.sourceTitle(source, index: index),
+                                   "sourceFilename.text": filename, "sourceFilename.tooltip": filename,
+                                   "sourceProvider.text": columns[4], "sourceProvider.tooltip": columns[4]]
+                    for (position, field) in ["sourceVideo", "sourceAudio", "sourceLanguages", "sourceSubtitles"].enumerated() {
+                        row[field + ".text"] = PreviewPresentation.compactSourceField(columns[position])
+                        row[field + ".tooltip"] = columns[position]
+                    }
+                    rows.append(row)
                 }
                 let count = "\(rows.count) playable " + (rows.count == 1 ? "version" : "versions")
                 let notices = noticeCount > 0 ? " · \(noticeCount) provider notices hidden" : ""
