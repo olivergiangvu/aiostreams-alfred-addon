@@ -392,7 +392,7 @@ def ui():
                            ("collections", "Collections"), ("other", "Other"), ("favorites", "Favorites")]
     ], spacing=8)
     catalog_favorite = action("catalog-favorite", "{var:activeView}", "{value:catalogRows.selected.uid}",
-                              "{var:catalogGroup}", "{var:catalogTerm}")
+                              "{var:catalogGroup}", "{var:catalogTerm}", "{var:sourceLoadingActive}", "{var:helpOpen}")
     catalog_card = view("border", [
         region({"type": "imageview", "id": "catalogRowIcon", "resize": "centre",
                 "image": {"type": "symbol", "src": "folder", "size": {"width": 19}}},
