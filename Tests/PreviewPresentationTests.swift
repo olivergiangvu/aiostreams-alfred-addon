@@ -31,6 +31,34 @@ import Foundation
         assert(fields[0].contains("2160p") && fields[0].contains("DV"))
         assert(fields[1].contains("Atmos") && fields[1].contains("6 ch"))
         assert(fields[2] == "eng" && fields[3] == "1 track · vie")
+        // Loading feedback must identify the same item as the action handler.
+        let episodeTitle = "Workers · S01E02 · Episode 2"
+        assert(PreviewPresentation.sourceLoadingTitle(["sources", "e1", "Episode", "0", "", "episode", episodeTitle]) == episodeTitle)
+        assert(PreviewPresentation.sourceLoadingTitle(["sources", "m1", "Movie", "0", "", "movie", ""]) == "Selected movie")
+        assert(PreviewPresentation.sourceLoadingTitle(["sources", "s1", "Series", "0", "", "grid", "Series"]) == nil)
+        assert(PreviewPresentation.sourceLoadingTitle(["source-refresh", "source", "e1", "Episode", "0", "episode", episodeTitle]) == episodeTitle)
+        assert(PreviewPresentation.sourceLoadingTitle(["source-refresh", "grid", "e1", "Episode", "0", "episode", episodeTitle]) == nil)
+        let dispatch = ["dispatch", "sources", "grid", "l1", "Movie", "0", "", "e1", "Episode", "0", "", "Other title", episodeTitle]
+        assert(PreviewPresentation.sourceLoadingTitle(dispatch) == episodeTitle)
+        var keyboard = Array(repeating: "", count: 29)
+        keyboard[0] = "context-key"; keyboard[1] = "sources"; keyboard[2] = "grid"
+        keyboard[8] = "e1"; keyboard[9] = "Episode"; keyboard[12] = episodeTitle
+        assert(PreviewPresentation.sourceLoadingTitle(keyboard) == episodeTitle)
+        keyboard[2] = "hero"; keyboard[13] = "e1"; keyboard[14] = "Episode"; keyboard[17] = episodeTitle
+        assert(PreviewPresentation.sourceLoadingTitle(keyboard) == episodeTitle)
+        keyboard[2] = "season"; keyboard[18] = "e1"; keyboard[19] = "Episode"; keyboard[21] = episodeTitle
+        assert(PreviewPresentation.sourceLoadingTitle(keyboard) == episodeTitle)
+        keyboard[2] = "movie"; keyboard[18] = "m1"; keyboard[19] = "Movie"; keyboard[21] = "Movie title"
+        assert(PreviewPresentation.sourceLoadingTitle(keyboard) == "Movie title")
+        keyboard[2] = "source"
+        assert(PreviewPresentation.sourceLoadingTitle(keyboard) == nil)
+        assert(PreviewPresentation.sourceLoadingTitle(["context-key", "sources"]) == nil)
+        var back = Array(repeating: "", count: 19)
+        back[0] = "navigate-back"; back[18] = "1"
+        assert(PreviewPresentation.isSourceLoadingBack(back))
+        back[18] = "0"
+        assert(!PreviewPresentation.isSourceLoadingBack(back))
+        assert(!PreviewPresentation.isSourceLoadingBack(["navigate-back"]))
         let bare = try JSONDecoder().decode(JellyfinMediaSource.self, from: Data("{\"Name\":\"Test\"}".utf8))
         assert(PreviewPresentation.sourceColumns(bare)[3] == "Not reported")
         assert(PreviewPresentation.pageCommand(direction: "next", view: "grid", allowed: "1", mode: "catalog", key: "a|B", offset: "12", size: "12", series: "", season: "", episodeOffset: "0") == ["page","next","catalog|a|B","12","12"])
