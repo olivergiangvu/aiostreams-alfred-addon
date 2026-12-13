@@ -246,6 +246,7 @@ enum PreviewPrefetch {
                           season: args[10].components(separatedBy: "|").first ?? "",
                           episodeOffset: args[10].components(separatedBy: "|").last ?? "") else { emit([:]); return }
                 let id = try PreviewRequest.begin()
+                let started = ProcessInfo.processInfo.systemUptime
                 do {
                     var result = try await handle(command, requestID: id)
                     guard PreviewRequest.current(id) else { emit([:]); return }
@@ -255,7 +256,7 @@ enum PreviewPrefetch {
                     vars["clickBefore"] = ""
                     result["variables"] = vars
                     if result["pulse"] == nil { result["pulse"] = ["interval": 0] }
-                    emit(completed(result))
+                    emit(completed(timed(result, elapsed: ProcessInfo.processInfo.systemUptime - started)))
                 } catch {
                     guard PreviewRequest.current(id) else { emit([:]); return }
                     emit(completed(["variables": ["requestID": id, "clickArm": "", "clickBefore": ""],
@@ -266,6 +267,7 @@ enum PreviewPrefetch {
                 guard args.count >= 6, PreviewRequest.current(args[1]),
                       PreviewPresentation.acceptsClick(previous: args[2], target: args[3], uid: args[4]) else { emit([:]); return }
                 let id = try PreviewRequest.begin()
+                let started = ProcessInfo.processInfo.systemUptime
                 do {
                     var result = try await handle(Array(args.dropFirst(5)), requestID: id)
                     guard PreviewRequest.current(id) else { emit([:]); return }
@@ -277,7 +279,7 @@ enum PreviewPrefetch {
                     variables["clickBefore"] = ""
                     result["variables"] = variables
                     if result["pulse"] == nil { result["pulse"] = ["interval": 0] }
-                    emit(result)
+                    emit(timed(result, elapsed: ProcessInfo.processInfo.systemUptime - started))
                 } catch {
                     emit(PreviewRequest.current(id) ? ["variables": ["requestID": id, "clickArm": "", "clickBefore": ""],
                         "pulse": ["interval": 0],
