@@ -388,10 +388,14 @@ enum PreviewDetailCache {
             // Resolve the current selection on Alfred's event thread, AFTER
             // the previous pulse has replaced the rows. Never use the UID
             // selected before an asynchronous image request.
-            return ["variables": ["artworkCurrentImage": "{value:heroRows.selected.previewImage}"],
-                    "update": ["relayout": false, "ids": ["episodeImage": [
-                        "image": ["type": "file", "src": "{var:artworkCurrentImage}"]]]],
-                    "pulse": FileManager.default.fileExists(atPath: file.path) ? artworkPulse("episode-artwork") : ["interval": 0]]
+            let variables: UI = ["artworkCurrentImage": "{value:heroRows.selected.previewImage}"]
+            let image: UI = ["type": "file", "src": "{var:artworkCurrentImage}"]
+            let episodeImage: UI = ["image": image]
+            let ids: UI = ["episodeImage": episodeImage]
+            let changes: UI = ["relayout": false, "ids": ids]
+            let pulse: UI = FileManager.default.fileExists(atPath: file.path)
+                ? artworkPulse("episode-artwork") : ["interval": 0]
+            return ["variables": variables, "update": changes, "pulse": pulse]
         }
         guard let bytes = try? Data(contentsOf: file),
               let jobs = (try? JSONSerialization.jsonObject(with: bytes)) as? [UI], !jobs.isEmpty,

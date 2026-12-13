@@ -150,3 +150,7 @@ Cache decoded metadata for item details, seasons, scoped Next Up, count batches 
 ## Preview 3.17 — progressive detail artwork
 
 Detail renders cached artwork and metadata first. Missing header art is fetched first via request-scoped Alfred Pulse, then season art in batches of four. Episode pages render immediately with cached clean thumbnails or placeholders; missing thumbnails load in batches with the initially selected episode prioritized. A separate refresh pulse resolves the current selected row on the event thread after each successful batch, avoiding a captured stale selection. Data replacements use UID and autoselect=false; no network request is triggered by arrow keys. No-season fallback keeps header synchronous and retains the episode pulse. Cast art remains unchanged. Full macOS/Alfred runtime validation pending.
+
+## Preview 3.17.1 — Swift compiler hotfix
+
+Split the nested episode artwork refresh JSON expression into explicitly typed UI dictionaries. Preserves the same payload, pulse continuation and selection behavior. The isolated replacement expression compiled with Swift -O on Linux and passed JSON shape checks for both queue-present and queue-empty cases. Full macOS universal build and Alfred runtime validation pending.
