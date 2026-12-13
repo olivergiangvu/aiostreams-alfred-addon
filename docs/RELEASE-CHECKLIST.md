@@ -22,6 +22,9 @@ The release builder requires macOS, clean checkout, both Swift suites and the ex
 - [ ] Review all reachable Git history, branches, tags and screenshots for private data and rights; current-tree cleanup alone is insufficient.
 - [ ] Add authentic Episode List image when raw file is available; review all gallery captions and personal viewing history.
 - [x] Preserve owner changes; promote verified stable source and release documentation to main and development branch.
-- [ ] Verify the private draft GitHub Release with its five verified files. Review notes and all open gates before making the repository public and publishing.
+- [x] Private draft v0.1.0 created and all five assets uploaded (release ID 480401511; [draft workflow](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/49111875196)). Installer digest matches CI.
+- [ ] Review release notes and all open gates before making the repository public and publishing.
+
+The one-time private draft creation workflow was removed from the active tree after success. Its execution and source remain in Git history; the repeatable macOS build workflow is retained.
 
 Do not publish with an unverified installer, claim notarization, or add an unapproved license. Manual update via GitHub Releases is the initial distribution mechanism; no background auto-update code.

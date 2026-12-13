@@ -4,7 +4,7 @@
 
 A native keyboard-first media companion for AIOStreams Desktop. Browse your server, find a title, choose a source and hand off playback to Desktop.
 
-**0.1.0 — stable build verified; public publication pending.** Independent project, not an official AIOStreams or Alfred release.
+**0.1.0 — stable build verified; private release draft ready.** Independent project, not an official AIOStreams or Alfred release.
 
 ![Continue Watching — RC2](docs/screenshots/rc2-continue-watching.webp)
 
@@ -31,7 +31,7 @@ python3 build.py
 open .build/aio-preview/AIOStreams-Addon-Preview.alfredworkflow
 ```
 
-Existing users import as an update. The old `python3 preview/build.py` command, package path and installed identity are retained. Local ad-hoc signed builds may prompt for Keychain access. Public prebuilt downloads are not available yet. Maintainers: run `python3 scripts/build-release.py` for a versioned installer, SHA-256 manifest and notices. See [release checklist](docs/RELEASE-CHECKLIST.md).
+Existing users import as an update. The old `python3 preview/build.py` command, package path and installed identity are retained. Local ad-hoc signed builds may prompt for Keychain access. A verified installer is attached to the private release draft; public downloads are not available yet. Maintainers: run `python3 scripts/build-release.py` for a versioned installer, SHA-256 manifest and notices. See [release checklist](docs/RELEASE-CHECKLIST.md).
 
 ## Connect your account
 
