@@ -1,5 +1,18 @@
 # 0.1.0 beta — release notes
 
+## RC1.2 — native Search event and visible progress
+
+The owner reports slow or absent Search response from Continue Watching and Favorites in RC1.1. Exact native event failure is not reproduced here.
+
+- Replace scoped Return binding with the documented TextField actioned event, passing self.text. The magnifier passes search.text; both share the same asynchronous search-action handler. No competing Return shortcut is installed in the search input zone.
+- Apply lightweight JSON status feedback (Searching… or Opening search results…) and stop the old artwork/prefetch pulse before the asynchronous script. The handler retains the existing request UUID guard and returns either the result grid or an explicit message. Previously running transfers may still complete, but stale responses are rejected.
+- Separate Search API-stage timing from total handler duration in the footer when timing is enabled. Cached search windows show Search cache hit. If both separate search requests fail, show an explicit failure; if one fails, retain existing partial-result behavior. Preserve current API timeout policy, search limits, account configuration and server data.
+- Cmd+1 still returns to the last search result scope/page; Cmd+L focuses input. Blank/short input still produces guidance. Stopping the pulse on submission can pause unfinished artwork even for invalid input; reopening the browse view resumes normal artwork loading.
+
+Acceptance: from Continue Watching and Favorites, try Return and magnifier separately, during and after initial artwork loading. Observe immediate status, API/handler timing, result transition and repeated queries. Validate blank input, Cmd+1, source playback and global hotkey. Static audit only; full Mac build and runtime verification pending. No claim of confirmed native fix until owner tests.
+
+Earlier RC1.1 event binding notes below are historical.
+
 ## RC1.1 — search submission and return to results
 
 - Reported regression: pressing Return after typing did not display results reliably on the owner's Mac, while Cmd+1 did. Exact native event failure has not been reproduced in this environment.
