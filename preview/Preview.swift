@@ -302,6 +302,7 @@ enum PreviewRequest {
             "episodeState": ["text": selected?["previewState"] as? String ?? ""],
             "episodeImage": ["image": ["type": "file", "src": selected?["previewImage"] as? String ?? placeholder]],
             "episodePlay": ["text": selected?["previewPlay"] as? String ?? "Play", "enabled": !rows.isEmpty],
+            "episodeDesktop": ["enabled": !rows.isEmpty],
             "heroEpisodeSources": ["enabled": !rows.isEmpty],
             "heroSeasonBack": ["enabled": !seasonID.isEmpty],
             "heroPrevious": ["enabled": offset > 0],
@@ -442,7 +443,9 @@ enum PreviewRequest {
                 return try await heroEpisodes(seriesID: a[1], seasonID: a[8], offset: max(0, min(100_000, Int(a[9]) ?? 0)),
                                               account: account, client: client, preferredID: a[11])
             }
-            if a.count >= 8, a[0] == "hero" {
+            // A provider with no season objects falls directly into the episode
+            // browser; Back must leave it rather than reopen the same fallback.
+            if a.count >= 10, a[0] == "hero", !a[8].isEmpty {
                 return try await detail(a[5].isEmpty ? a[1] : a[5], account: account, client: client)
             }
             if a.count >= 8, a[0] == "info" {
