@@ -2,7 +2,21 @@
 
 Independent development project for a native Alfred companion to AIOStreams Desktop. Not an official AIOStreams release. The project owner has confirmed permission to reuse and rebrand the original source. Original source: [Popped by Emilio Ayala](https://github.com/ayala/popped); original commit history and attribution are retained.
 
-**Status: foundation prototype; not an installable alpha.** The inherited workflow is still the original baseline. Do not distribute a package from this branch until the backend and branding migration is complete.
+**Status: 0.1.0-beta.1 — personal-use beta candidate.** Preview 3.24 was accepted by the project owner. This beta candidate is built locally on macOS; it is not a public release or a notarized installer. The inherited workflow remains the upstream baseline and is not the AIOStreams package.
+
+## Install or update the beta
+
+Requires Alfred 6 with workflow support, AIOStreams Desktop, a compatible AIOStreams Jellyfin endpoint, Python 3 and macOS with Swift command line tools. Build targets macOS 13 or later on arm64 and x86_64; actual OS compatibility also depends on Alfred and Desktop.
+
+```sh
+git pull --ff-only
+python3 preview/build.py
+open .build/aio-preview/AIOStreams-Addon-Preview.alfredworkflow
+```
+
+Existing preview users keep the same bundle identifier, keyword `aiop`, local settings and Keychain service. First-time users run `bash preview/setup.sh` after building. Use the same server/profile in Desktop. The locally ad-hoc-signed executable may prompt for Keychain access again after rebuilding.
+
+See [beta release notes and acceptance](docs/BETA-0.1.0.md) and [setup details / historical preview notes](preview/README.md).
 
 ## Target
 
