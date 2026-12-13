@@ -51,11 +51,11 @@ struct PreviewPreferences: Codable, Equatable {
 
     var resolvedHomeView: String { Self.validHome(homeView) }
     static func validHome(_ value: String?) -> String {
-        let allowed = ["resume", "catalogs", "favorites"]
+        let allowed = ["resume", "catalogs", "watchlist", "favorites"]
         return allowed.contains(value ?? "") ? (value ?? "resume") : "resume"
     }
     var homeLabel: String {
-        ["resume": "Continue Watching", "catalogs": "Catalogs", "favorites": "Favorites"][resolvedHomeView] ?? "Continue Watching"
+        ["resume": "Continue Watching", "catalogs": "Catalogs", "watchlist": "Favorites", "favorites": "Pinned Catalogs"][resolvedHomeView] ?? "Continue Watching"
     }
 
     static var location: URL {
@@ -84,7 +84,7 @@ struct PreviewPreferences: Codable, Equatable {
         case "timings": showTimings = !timingVisible
         case "pin-order": favoritesFirst = !pinFirst
         case "home":
-            let options = ["resume", "catalogs", "favorites"]
+            let options = ["resume", "catalogs", "watchlist", "favorites"]
             homeView = options[((options.firstIndex(of: resolvedHomeView) ?? 0) + 1) % options.count]
         default: return false
         }
@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "0.1.0-beta.5"
+    static let version = "0.1.0-beta.5.1"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -219,7 +219,7 @@ enum PreviewDiagnostics {
             "Search grouping: " + (prefs.combineSearch == true ? "Combined" : "Separate movies and shows"),
             "Default home: " + prefs.homeLabel,
             "Timing display: " + (prefs.timingVisible ? "On" : "Off"),
-            "Catalog order: " + (prefs.pinFirst ? "Favorites first" : "Provider order")
+            "Catalog order: " + (prefs.pinFirst ? "Pinned first" : "Provider order")
         ].joined(separator: "\n")
     }
 }
@@ -389,6 +389,7 @@ enum PreviewPresentation {
         if !term.isEmpty { return ["search", term] }
         switch PreviewPreferences.validHome(home) {
         case "catalogs": return ["catalogs", ""]
+        case "watchlist": return ["watchlist"]
         case "favorites": return ["catalogs", "", "favorites"]
         default: return ["resume"]
         }
