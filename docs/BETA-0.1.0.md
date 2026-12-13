@@ -1,5 +1,12 @@
 # 0.1.0 beta — release notes
 
+## RC1.3 — minimal search feedback refinement
+
+- Keep the RC1.2 layout, toolbar, 6×2 poster grid, scopes and footer timings. Replace the existing 24-point heading slot temporarily with a compact high-contrast purple Searching… / Opening search results… indicator (16-point semibold), immediately below the search input. No new persistent banner, window size change, web view or animation.
+- Show it using the immediate native JSON action before the async helper. Restore the original heading on completion, invalid input, error or superseding navigation. Existing request UUID guards remain; no API, timeout, query scope or playback changes.
+- User screenshot in RC1.2 reported 11.77 s Search API-stage and 11.82 s Handler, so this iteration addresses visibility rather than promising server acceleration.
+- Acceptance: test Return, magnifier and Cmd+1 from Continue Watching/Favorites/Catalogs, successful/empty/error results, and superseding navigation. Confirm no grid shift and normal heading restored. Static source audit only; native Mac rendering and full build remain pending.
+
 ## RC1.2 — native Search event and visible progress
 
 The owner reports slow or absent Search response from Continue Watching and Favorites in RC1.1. Exact native event failure is not reproduced here.
