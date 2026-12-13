@@ -17,14 +17,14 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "0.1.0-beta.5"
+VERSION = "0.1.0-beta.5.1"
 
 # Shared inventory for button hints, shortcut help and binding validation.
 SHORTCUT_GROUPS = (
     ("Navigation", (
         ("⌘L", "Focus search", ()), ("⌘1", "Search", ("find",)),
         ("⌘2", "Continue Watching", ("resume",)), ("⌘3", "Catalogs", ("catalogs",)),
-        ("⌘4", "Favorite catalogs", ()), ("⌘5", "Watchlist (server favorites)", ("watchlist",)),
+        ("⌘4", "Favorites", ("watchlist",)), ("⌘5", "Pinned Catalogs", ("pinnedCatalogs",)),
         ("⌘↓", "Focus content", ()), ("⌘[", "Back / Done / Cancel", ("back", "settingsDone", "sourceCancel")),
         ("⌘⇧←", "Back (alternative)", ()), ("⌘←", "Previous page", ("previousPage", "heroPrevious")),
         ("⌘→", "Next page", ("nextPage", "heroNext")), ("⌘K", "Keyboard shortcuts", ("shortcutHelp",)),
@@ -36,13 +36,13 @@ SHORTCUT_GROUPS = (
         ("⌘P", "Play / Resume", ("heroPlay", "episodePlay")), ("⌘↑", "Seasons", ("heroSeasonBack",)),
         ("⌘R", "Refresh sources", ("sourceRefresh",)), ("⌘⇧D", "Desktop source selector", ("sourceNative",)),
         ("⌘⇧C", "Copy original filename (Sources)", ()),
-        ("⌘⇧B", "Add / remove title from Watchlist", ("watchToggle",)),
+        ("⌘⇧B", "Add / remove title from Favorites", ("watchToggle",)),
     )),
     ("Catalogs", (
         ("⌘F", "Focus source / catalog filter", ()), ("⌘⇧F", "Clear source filter", ("sourceFilterClear",)), ("⌥1", "All (Search / Catalogs)", ("cat-all", "searchAll")),
         ("⌥2", "Shows / Series", ("cat-series", "searchShows")), ("⌥3", "Movies", ("cat-movies", "searchMovies")),
         ("⌥4", "Collections", ("cat-collections",)), ("⌥5", "Other", ("cat-other",)),
-        ("⌥6", "Favorites", ("cat-favorites",)), ("⌘⇧P", "Pin / unpin selected catalog", ("catalogFavorite",)),
+        ("⌥6", "Pinned Catalogs", ("cat-favorites",)), ("⌘⇧P", "Pin / unpin selected catalog", ("catalogFavorite",)),
     )),
     ("Settings", (
         ("⌘,", "Settings", ("settingsButton",)), ("⌘⌥1", "Browse backdrop", ("settingBrowse",)),
@@ -51,7 +51,7 @@ SHORTCUT_GROUPS = (
         ("⌘⌥6", "Combine movie/show search", ("settingSearch",)),
         ("⌘⌥7", "Cycle default home view", ("settingHome",)),
         ("⌘⌥8", "Show timing in footer", ("settingTimings",)),
-        ("⌘⌥9", "Prioritize favorite catalogs", ("settingPinOrder",)),
+        ("⌘⌥9", "Prioritize pinned catalogs", ("settingPinOrder",)),
         ("⌘⌥D", "Run connection diagnostics", ("diagnosticRun",)),
         ("⌘⌥C", "Copy support report", ("diagnosticCopy",)),
     )),
@@ -122,7 +122,7 @@ def ui():
         return {**component, "constraints": {"size": size}}
     def icon_button(identifier, title, symbol, command, **props):
         # Alfred overlays button image and text. Use one or the other.
-        if identifier in ("details", "desktop", "sources", "settingsButton", "watchlist", "watchToggle"):
+        if identifier in ("details", "desktop", "sources", "settingsButton", "watchlist", "watchToggle", "pinnedCatalogs"):
             return button(identifier, "", command,
                           image={"type": "symbol", "src": symbol, "size": {"width": 16}},
                           constraints={"size": {"width": 36, "height": 28}},
@@ -185,11 +185,12 @@ def ui():
         icon_button("find", "Search", "magnifyingglass", action("search", "{value:search.text}")),
         icon_button("resume", "Continue Watching", "play.circle", action("resume")),
         icon_button("catalogs", "Catalogs", "square.grid.2x2", action("catalogs", "")),
-        icon_button("watchlist", "Watchlist", "heart", action("watchlist")),
-        icon_button("watchToggle", "Add / remove Watchlist", "heart.circle", watch_toggle, hidden=True),
+        icon_button("watchlist", "Favorites", "heart", action("watchlist")),
+        icon_button("pinnedCatalogs", "Pinned Catalogs", "pin", action("catalogs", "", "favorites")),
         icon_button("details", "Details", "info.circle", dispatch("hero")),
         icon_button("desktop", "Desktop", "display", dispatch("details")),
         icon_button("sources", "Sources", "list.bullet.rectangle", dispatch("sources")),
+        icon_button("watchToggle", "Add / remove Favorites", "plusminus.circle", watch_toggle, hidden=True),
         icon_button("settingsButton", "Settings", "gearshape", settings_action)
     ], spacing=8, constraints={"size": {"height": 30}})
     row = view("border", [
@@ -397,7 +398,7 @@ def ui():
     catalog_filters = inline("horizontal", [
         button("cat-" + key, title, action("catalog-filter", key, "{value:catalogFilter.text}"), tooltip="⌥" + str(("all", "series", "movies", "collections", "other", "favorites").index(key) + 1))
         for key, title in [("all", "All"), ("series", "Series"), ("movies", "Movies"),
-                           ("collections", "Collections"), ("other", "Other"), ("favorites", "Favorites")]
+                           ("collections", "Collections"), ("other", "Other"), ("favorites", "Pinned")]
     ], spacing=8)
     catalog_favorite = action("catalog-favorite", "{var:activeView}", "{value:catalogRows.selected.uid}",
                               "{var:catalogGroup}", "{var:catalogTerm}", "{var:sourceLoadingActive}", "{var:helpOpen}")
@@ -525,7 +526,7 @@ def ui():
                 preference_row("settingBrowse", "Browse backdrop", "Cached background artwork.", "browse", "⌘⌥1"),
                 preference_row("settingDetail", "Detail backdrop", "Cinematic title artwork.", "detail", "⌘⌥2"),
                 preference_row("settingHome", "Default home", "Cycle startup screen.", "home", "⌘⌥7"),
-                preference_row("settingPinOrder", "Favorites first", "Off: keep provider order.", "pin-order", "⌘⌥9")
+                preference_row("settingPinOrder", "Pinned first", "Off: keep provider order.", "pin-order", "⌘⌥9")
             ], spacing=3), "left", {"width": 420}, right=12),
             region(inline("vertical", [
                 label("settingsPerformance", "Search & Performance", size=15, weight="semibold"),
@@ -611,7 +612,7 @@ def ui():
     ], id="searchScopes", hidden=True, spacing=4)
     root = inline("vertical", [
         view("border", [
-            region(toolbar, "right", {"width": 530}, left=10),
+            region(toolbar, "right", {"width": 574}, left=10),
             region(view("stack", [search],
                         shortcuts=[shortcut("↓", action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}")),
                                    *tab_content(), *tab_content(backwards=True)]), "centre")
@@ -644,8 +645,8 @@ def ui():
                    shortcut("⌘1", action("search", "{value:search.text}")),
                    shortcut("⌘2", action("resume")),
                    shortcut("⌘3", action("catalogs", "")),
-                   shortcut("⌘4", action("catalogs", "", "favorites")),
-                   shortcut("⌘5", action("watchlist")),
+                   shortcut("⌘4", action("watchlist")),
+                   shortcut("⌘5", action("catalogs", "", "favorites")),
                    shortcut("⌘⇧B", watch_toggle),
                    shortcut("⌘⇧P", catalog_favorite),
                    shortcut("⌘I", context_key("info")),
@@ -845,10 +846,11 @@ def validate_navigation_layout(document):
     assert components["searchScopes"]["hidden"] is True
     for key, identifier in (("⌥1", "searchAll"), ("⌥2", "searchShows"), ("⌥3", "searchMovies")):
         assert components[identifier]["events"][0]["action"] == global_keys[key]
-    assert components["watchlist"]["events"][0]["action"] == global_keys["⌘5"]
+    assert components["watchlist"]["events"][0]["action"] == global_keys["⌘4"]
+    assert components["pinnedCatalogs"]["events"][0]["action"] == global_keys["⌘5"]
     assert components["watchToggle"]["events"][0]["action"] == global_keys["⌘⇧B"]
     assert components["catalogFavorite"]["events"][0]["action"] == global_keys["⌘⇧P"]
-    assert global_keys["⌘4"][1]["args"][2:] == ["catalogs", "", "favorites"]
+    assert global_keys["⌘5"][1]["args"][2:] == ["catalogs", "", "favorites"]
     assert global_keys["⌥6"][1]["args"][2] == "category-key"
     assert components["diagnosticCopy"]["enabled"] is False
     assert "diagnosticProfile" in components
