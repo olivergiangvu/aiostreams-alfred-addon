@@ -175,10 +175,17 @@ import Foundation
         assert(PreviewPresentation.episodeRelease(futureEP, now: fixedNow) == "Airs 2 Jan 2030")
         assert(PreviewPresentation.episodeOverview(futureEP) == "No episode synopsis available.")
         assert(PreviewPresentation.episodeRelease(nextProgress, now: fixedNow) == "Release date unavailable")
-        assert(PreviewPresentation.acceptsFocusedClick(before: "a", selected: "a"))
-        assert(!PreviewPresentation.acceptsFocusedClick(before: "a", selected: "b"))
-        assert(!PreviewPresentation.acceptsFocusedClick(before: "", selected: "a"))
-        assert(!PreviewPresentation.acceptsFocusedClick(before: "null", selected: "null"))
+        assert(PreviewPresentation.unwatchedBadge(aggregate) == "3")
+        assert(PreviewPresentation.unwatchedBadge(watchedProgress) == nil)
+        assert(PreviewPresentation.unwatchedBadge(nextProgress) == nil)
+        let bigSeason = try item("""
+        {"Id":"season","Name":"Specials","Type":"Season","ChildCount":258,"UserData":{"UnplayedItemCount":258,"Played":false}}
+        """)
+        assert(PreviewPresentation.unwatchedBadge(bigSeason) == "99+")
+        let doneSeason = try item("""
+        {"Id":"season","Name":"Season 1","Type":"Season","ChildCount":12,"UserData":{"UnplayedItemCount":0,"Played":true}}
+        """)
+        assert(PreviewPresentation.unwatchedBadge(doneSeason) == nil)
         assert(PreviewPresentation.episodeRowProgress(episodeProgress) == 0.25)
         assert(PreviewPresentation.episodeRowProgress(watchedProgress) == nil)
         assert(PreviewPresentation.episodeRowProgress(nextProgress) == nil)

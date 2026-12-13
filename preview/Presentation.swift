@@ -228,8 +228,11 @@ enum PreviewPresentation {
         return facts.joined(separator: " · ")
     }
 
-    static func acceptsFocusedClick(before: String, selected: String) -> Bool {
-        !before.isEmpty && before == selected && !["null", "(null)"].contains(before.lowercased())
+    static func unwatchedBadge(_ item: JellyfinItem) -> String? {
+        guard ["Series", "Season"].contains(item.Type ?? ""),
+              !artworkComplete(item),
+              let remaining = item.UserData?.UnplayedItemCount, remaining > 0 else { return nil }
+        return remaining > 99 ? "99+" : String(remaining)
     }
 
     static func episodeRowProgress(_ item: JellyfinItem) -> Double? {

@@ -131,3 +131,7 @@ Only double-click and Return activate data rows; explicit buttons remain single-
 ## Preview 3.11 interaction and artwork
 
 Mouse-down captures selected row UID; changed invalidates it; actioned passes the snapshot to guarded async click dispatch. Return remains direct. Episode preview requests undecorated artwork; row native progress and rating/tick are independent. Root stack uses the already cached hero backdrop with a dark wash, disabled on browse/catalog. No extra metadata requests on highlight.
+
+## Preview 3.12
+
+Native DataView hover + actioned replaces mouse-down click snapshot. Poster mouse action uses browse-click and opens unified detail for playable media. Unwatched count badges use server UserData; watched derivatives reuse original cached images. Last-use timestamps are approximate (one touch per hour). No new server requests on highlight.

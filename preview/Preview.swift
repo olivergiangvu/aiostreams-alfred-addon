@@ -52,23 +52,6 @@ enum PreviewRequest {
                 let id = try PreviewRequest.begin()
                 emit(["variables": ["requestID": id],
                       "update": ["relayout": false, "ids": ["status": ["text": "Loading…"]]]])
-            case "click":
-                // Never create a request or touch Keychain on a selection-only click.
-                guard args.count >= 5,
-                      PreviewPresentation.acceptsFocusedClick(before: args[1], selected: args[2]),
-                      PreviewRequest.current(args[3]) else { emit([:]); return }
-                let requestID = try PreviewRequest.begin()
-                do {
-                    var result = try await handle(Array(args.dropFirst(4)), requestID: requestID)
-                    guard PreviewRequest.current(requestID) else { emit([:]); return }
-                    var vars = result["variables"] as? UI ?? [:]
-                    vars["requestID"] = requestID
-                    result["variables"] = vars
-                    emit(result)
-                } catch {
-                    guard PreviewRequest.current(requestID) else { emit([:]); return }
-                    emit(["variables": ["requestID": requestID], "update": ["ids": ["status": ["text": "Request failed. Try again."]]]])
-                }
             case "load":
                 guard args.count >= 3, PreviewRequest.current(args[1]) else { emit([:]); return }
                 let requestID = args[1]
@@ -138,7 +121,9 @@ enum PreviewRequest {
                            "rowTitle.text": heading, "rowSubtitle.text": subtitle,
                            "posterTitle.text": type == "Episode" ? (item.SeriesName ?? name) : name,
                            "posterSubtitle.text": PreviewPresentation.compactPosterSubtitle(item, hasArtwork: artwork[item.Id] != nil) + (nextIDs.contains(item.Id) && resume == 0 && !PreviewPresentation.isWatched(item) ? " · Next" : ""),
-                           "posterImage.hidden": artwork[item.Id] == nil]
+                           "posterImage.hidden": artwork[item.Id] == nil,
+                           "posterCount.hidden": PreviewPresentation.unwatchedBadge(item) == nil,
+                           "posterCountText.text": PreviewPresentation.unwatchedBadge(item) ?? ""]
             if let path = artwork[item.Id] { row["posterImage.image"] = ["type": "file", "src": path] }
             else { row["posterImage.image"] = NSNull() }
             return row
@@ -255,7 +240,9 @@ enum PreviewRequest {
                 var row: UI = ["uid": sid, "itemID": sid, "kind": "Season",
                                "seasonName.text": season.Name, "seasonProgress.text": PreviewPresentation.seasonFacts(season),
                                "seasonImage.hidden": seasonArt[season.Id] == nil,
-                               "seasonPlaceholder.hidden": seasonArt[season.Id] != nil]
+                               "seasonPlaceholder.hidden": seasonArt[season.Id] != nil,
+                               "seasonCount.hidden": PreviewPresentation.unwatchedBadge(season) == nil,
+                               "seasonCountText.text": PreviewPresentation.unwatchedBadge(season) ?? ""]
                 if let path = seasonArt[season.Id] { row["seasonImage.image"] = ["type": "file", "src": path] }
                 return row
             }
@@ -330,7 +317,7 @@ enum PreviewRequest {
             "heroPrevious": ["enabled": offset > 0],
             "heroNext": ["enabled": more],
             "previousPage": ["enabled": false], "nextPage": ["enabled": false],
-            "status": ["text": "\(range) · Click selected / ↵ Play"]
+            "status": ["text": "\(range) · Click / ↵ Play"]
         ]
         // Navigation into the split panel never exposes stale grid actions.
         for key in ["details", "desktop", "sources"] { ids[key] = ["hidden": true, "enabled": false] }
@@ -456,6 +443,14 @@ enum PreviewRequest {
             return try await catalogPicker(group: a.count > 1 ? a[1] : "all", term: a.first ?? "", account: account, client: client)
         case "catalog-filter":
             return try await catalogPicker(group: a.first ?? "all", term: a.count > 1 ? a[1] : "", account: account, client: client)
+        case "browse-click":
+            // Mouse browsing never starts a movie/episode accidentally.
+            // Return and explicit Play retain the original playback route.
+            guard a.count >= 2 else { return [:] }
+            if ["Movie", "Series", "Episode"].contains(a[1]) {
+                return try await detail(a[0], account: account, client: client)
+            }
+            return try await handle(["open"] + a, requestID: requestID)
         case "hero":
             guard a.count >= 2, ["Movie", "Series", "Episode"].contains(a[1]) else {
                 return update(["status": ["text": "Choose a movie, series or episode first."]])

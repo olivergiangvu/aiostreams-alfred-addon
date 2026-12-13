@@ -149,8 +149,27 @@ struct PreviewArtwork {
         let fm = FileManager.default
         // The tag and watched state are already part of the key. Do not
         // re-download unchanged artwork just because seven days elapsed.
-        if fm.fileExists(atPath: file.path) { return file.path }
+        if fm.fileExists(atPath: file.path) {
+            touchIfNeeded(file)
+            return file.path
+        }
         guard !Task.isCancelled else { return nil }
+        // Decorated variants are derived from the clean cached original.
+        // A watch-state transition must not download the same artwork again.
+        if watched && kind == "Primary" {
+            guard let original = await fetch(id: id, tag: tag, watched: false, kind: kind),
+                  !Task.isCancelled,
+                  let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: original) as CFURL, nil),
+                  let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+            let output = NSMutableData()
+            guard let dest = CGImageDestinationCreateWithData(output as CFMutableData, "public.jpeg" as CFString, 1, nil) else { return nil }
+            CGImageDestinationAddImage(dest, Self.watchedImage(image), [kCGImageDestinationLossyCompressionQuality: 0.88] as CFDictionary)
+            guard CGImageDestinationFinalize(dest), !Task.isCancelled else { return nil }
+            do {
+                try (output as Data).write(to: file, options: .atomic)
+                return file.path
+            } catch { return nil }
+        }
         do {
             let maxWidth = kind == "Backdrop" ? 960 : (kind == "Logo" ? 480 : 342)
             let request = try client.artworkRequest(itemID: id, kind: kind, tag: tag, maxWidth: maxWidth)
@@ -189,7 +208,10 @@ struct PreviewArtwork {
         let identity = "v2|" + URL(fileURLWithPath: original).lastPathComponent + "|" + String(percent)
         let file = folder.appendingPathComponent(Self.digest(identity) + ".jpg")
         let fm = FileManager.default
-        if fm.fileExists(atPath: file.path) { return file.path }
+        if fm.fileExists(atPath: file.path) {
+            touchIfNeeded(file)
+            return file.path
+        }
         guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: original) as CFURL, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return original }
         let width = image.width, height = image.height
@@ -253,6 +275,15 @@ struct PreviewArtwork {
         ctx.addLine(to: CGPoint(x: x + radius * 0.52, y: y + radius * 0.38))
         ctx.strokePath()
         return ctx.makeImage() ?? image
+    }
+
+    // Treat the modification date as approximate last use, throttled to
+    // one touch per hour. Frequently viewed assets survive cache pruning.
+    private func touchIfNeeded(_ url: URL) {
+        let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        if modified.map({ Date().timeIntervalSince($0) > 3600 }) ?? true {
+            try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
+        }
     }
 
     private func prune() {
