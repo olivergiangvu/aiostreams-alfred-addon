@@ -175,6 +175,13 @@ import Foundation
         assert(PreviewPresentation.episodeRelease(futureEP, now: fixedNow) == "Airs 2 Jan 2030")
         assert(PreviewPresentation.episodeOverview(futureEP) == "No episode synopsis available.")
         assert(PreviewPresentation.episodeRelease(nextProgress, now: fixedNow) == "Release date unavailable")
+        assert(PreviewPresentation.acceptsFocusedClick(before: "a", selected: "a"))
+        assert(!PreviewPresentation.acceptsFocusedClick(before: "a", selected: "b"))
+        assert(!PreviewPresentation.acceptsFocusedClick(before: "", selected: "a"))
+        assert(!PreviewPresentation.acceptsFocusedClick(before: "null", selected: "null"))
+        assert(PreviewPresentation.episodeRowProgress(episodeProgress) == 0.25)
+        assert(PreviewPresentation.episodeRowProgress(watchedProgress) == nil)
+        assert(PreviewPresentation.episodeRowProgress(nextProgress) == nil)
         print("Preview presentation tests passed")
     }
 }

@@ -52,6 +52,23 @@ enum PreviewRequest {
                 let id = try PreviewRequest.begin()
                 emit(["variables": ["requestID": id],
                       "update": ["relayout": false, "ids": ["status": ["text": "Loading…"]]]])
+            case "click":
+                // Never create a request or touch Keychain on a selection-only click.
+                guard args.count >= 5,
+                      PreviewPresentation.acceptsFocusedClick(before: args[1], selected: args[2]),
+                      PreviewRequest.current(args[3]) else { emit([:]); return }
+                let requestID = try PreviewRequest.begin()
+                do {
+                    var result = try await handle(Array(args.dropFirst(4)), requestID: requestID)
+                    guard PreviewRequest.current(requestID) else { emit([:]); return }
+                    var vars = result["variables"] as? UI ?? [:]
+                    vars["requestID"] = requestID
+                    result["variables"] = vars
+                    emit(result)
+                } catch {
+                    guard PreviewRequest.current(requestID) else { emit([:]); return }
+                    emit(["variables": ["requestID": requestID], "update": ["ids": ["status": ["text": "Request failed. Try again."]]]])
+                }
             case "load":
                 guard args.count >= 3, PreviewRequest.current(args[1]) else { emit([:]); return }
                 let requestID = args[1]
@@ -136,6 +153,7 @@ enum PreviewRequest {
         return ["variables": ["activeView": grid ? "grid" : "list", "browseMode": mode, "browseKey": key,
                               "browseOffset": String(offset), "browsePageSize": String(pageSize)],
                 "update": ["relayout": true, "ids": [
+                    "windowBackdrop": ["hidden": true], "windowBackdropWash": ["hidden": true],
                     "hero": ["hidden": true], "episodePanel": ["hidden": true], "infoPanel": ["hidden": true], "catalogPanel": ["hidden": true], "details": ["hidden": false, "enabled": true], "desktop": ["hidden": false, "enabled": true], "sources": ["hidden": false, "enabled": true], "heading": ["text": title], "status": ["text": "\(countLabel)\(watchedSummary)\(notice) · ↵ Open"],
                     "resultsZone": ["hidden": grid], "postersZone": ["hidden": !grid],
                     "results": grid ? ["hidden": true] : data.merging(["hidden": false, "focus": !rows.isEmpty]) { _, n in n },
@@ -183,8 +201,10 @@ enum PreviewRequest {
             "heading": ["text": series ? "Series details" : "Title details"],
             "heroTitle": ["text": item.Name, "hidden": images["hero-logo"] != nil],
             "heroLogo": images["hero-logo"].map { ["hidden": false, "image": ["type": "file", "src": $0]] } ?? ["hidden": true],
-            "heroBackdrop": images["hero-backdrop"].map { ["hidden": false, "image": ["type": "file", "src": $0]] } ?? ["hidden": true],
-            "heroBackdropWash": ["hidden": images["hero-backdrop"] == nil],
+            "windowBackdrop": images["hero-backdrop"].map { ["hidden": false, "image": ["type": "file", "src": $0]] } ?? ["hidden": true],
+            "windowBackdropWash": ["hidden": images["hero-backdrop"] == nil],
+            "heroHeader": ["background": images["hero-backdrop"] == nil ? "#24242B" : "#10101866"],
+            "heroBackdrop": ["hidden": true], "heroBackdropWash": ["hidden": true],
             "movieSummary": ["hidden": series],
             "movieCreditsHeading": ["hidden": PreviewPresentation.cast(item).isEmpty],
             "movieStudioHeading": ["hidden": (item.Studios ?? []).compactMap(\.Name).isEmpty],
@@ -260,7 +280,7 @@ enum PreviewRequest {
                              account: PreviewAccount, client: JellyfinClient, preferredID: String = "") async throws -> UI {
         let page = try await client.episodes(seriesID: seriesID, seasonID: seasonID.isEmpty ? nil : seasonID, start: offset, limit: 12)
         let items = page.Items.filter { $0.Type == "Episode" }
-        let artwork = await PreviewArtwork(client: client, account: account).paths(for: items, preferSeriesPoster: false)
+        let artwork = await PreviewArtwork(client: client, account: account).paths(for: items, preferSeriesPoster: false, decorated: false)
         let placeholder = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
             .appendingPathComponent("AIOStreams.alfredui/assets/episode-placeholder.svg").path
         let rows: [UI] = items.compactMap { item in
@@ -268,15 +288,21 @@ enum PreviewRequest {
             let code = PreviewPresentation.episodeCode(item) ?? "Episode"
             let title = item.Name.replacingOccurrences(of: "\n", with: " ")
             let state = PreviewPresentation.episodeState(item)
-            let facts = [code, PreviewPresentation.episodePreviewFacts(item), state].joined(separator: " · ")
+            let facts = [code, PreviewPresentation.episodePreviewFacts(item)].joined(separator: " · ")
+            let complete = PreviewPresentation.artworkComplete(item)
+            let progress = PreviewPresentation.episodeRowProgress(item)
             let path = artwork[item.Id] ?? placeholder
             return ["uid": id, "itemID": id, "kind": "Episode",
                     "resume": String(PreviewPresentation.resumeMS(item)),
                     "heroRowTitle.text": title,
-                    "heroRowSubtitle.text": code + " · " + state,
+                    "heroRowSubtitle.text": code + (complete ? "" : " · " + state),
+                    "heroRowTick.text": complete ? "✓" : "",
+                    "heroRowRating.text": PreviewPresentation.episodeRating(item),
+                    "heroRowProgress.progress": progress ?? 0.0,
+                    "heroRowProgress.hidden": progress == nil,
                     "previewTitle": title, "previewFacts": facts,
                     "previewOverview": PreviewPresentation.episodeOverview(item),
-                    "previewRating": PreviewPresentation.episodeRating(item), "previewImage": path,
+                    "previewImage": path,
                     "previewPlay": PreviewPresentation.episodeActionLabel(item)]
         }
         let preferred = (try? AIOStreamsLink.normalizedID(preferredID)) ?? ""
@@ -296,7 +322,6 @@ enum PreviewRequest {
             "episodeTitle": ["text": selected?["previewTitle"] as? String ?? "No episodes available"],
             "episodeFacts": ["text": selected?["previewFacts"] as? String ?? ""],
             "episodeOverview": ["text": selected?["previewOverview"] as? String ?? ""],
-            "episodeRating": ["text": selected?["previewRating"] as? String ?? ""],
             "episodeImage": ["image": ["type": "file", "src": selected?["previewImage"] as? String ?? placeholder]],
             "episodePlay": ["text": selected?["previewPlay"] as? String ?? "Play", "enabled": !rows.isEmpty],
             "episodeDesktop": ["enabled": !rows.isEmpty],
@@ -305,7 +330,7 @@ enum PreviewRequest {
             "heroPrevious": ["enabled": offset > 0],
             "heroNext": ["enabled": more],
             "previousPage": ["enabled": false], "nextPage": ["enabled": false],
-            "status": ["text": "\(range) · Double click / ↵ Play"]
+            "status": ["text": "\(range) · Click selected / ↵ Play"]
         ]
         // Navigation into the split panel never exposes stale grid actions.
         for key in ["details", "desktop", "sources"] { ids[key] = ["hidden": true, "enabled": false] }
@@ -352,6 +377,7 @@ enum PreviewRequest {
                          "catalogRowIcon.image": ["type": "symbol", "src": symbol]])
         }
         var ids: UI = [
+            "windowBackdrop": ["hidden": true], "windowBackdropWash": ["hidden": true],
             "catalogPanel": ["hidden": false], "hero": ["hidden": true], "episodePanel": ["hidden": true], "infoPanel": ["hidden": true],
             "postersZone": ["hidden": true], "resultsZone": ["hidden": true],
             "posters": ["hidden": true], "results": ["hidden": true],

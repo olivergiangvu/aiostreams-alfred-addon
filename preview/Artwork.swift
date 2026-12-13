@@ -42,13 +42,13 @@ struct PreviewArtwork {
         session = URLSession(configuration: cfg, delegate: ArtworkRedirects(), delegateQueue: nil)
     }
 
-    func paths(for items: [JellyfinItem], preferSeriesPoster: Bool = true) async -> [String: String] {
+    func paths(for items: [JellyfinItem], preferSeriesPoster: Bool = true, decorated: Bool = true) async -> [String: String] {
         defer { session.finishTasksAndInvalidate() }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                   attributes: [.posixPermissions: 0o700])
         let result = await bounded(items) { item in
-            let original = await path(for: item, preferSeriesPoster: preferSeriesPoster)
-            return (item.Id, progressPath(original, for: item))
+            let original = await path(for: item, preferSeriesPoster: preferSeriesPoster, decorated: decorated)
+            return (item.Id, decorated ? progressPath(original, for: item) : original)
         }
         prune()
         return result
@@ -113,7 +113,7 @@ struct PreviewArtwork {
         }
     }
 
-    private func path(for item: JellyfinItem, preferSeriesPoster: Bool) async -> String? {
+    private func path(for item: JellyfinItem, preferSeriesPoster: Bool, decorated: Bool = true) async -> String? {
         let seriesPoster = preferSeriesPoster && item.Type == "Episode" && item.SeriesId != nil && item.SeriesPrimaryImageTag != nil
         let ownTag = item.ImageTags?["Primary"]
         let seasonFallback = item.Type == "Season" && item.SeriesId != nil &&
@@ -121,9 +121,9 @@ struct PreviewArtwork {
         let useSeries = seriesPoster || seasonFallback
         let id = useSeries ? (item.SeriesId ?? item.Id) : item.Id
         let tag = useSeries ? item.SeriesPrimaryImageTag : ownTag
-        if let path = await fetch(id: id, tag: tag, watched: PreviewPresentation.artworkComplete(item)) { return path }
+        if let path = await fetch(id: id, tag: tag, watched: decorated && PreviewPresentation.artworkComplete(item)) { return path }
         if item.Type == "Season", !useSeries, let sid = item.SeriesId, let stag = item.SeriesPrimaryImageTag {
-            return await fetch(id: sid, tag: stag, watched: PreviewPresentation.artworkComplete(item))
+            return await fetch(id: sid, tag: stag, watched: decorated && PreviewPresentation.artworkComplete(item))
         }
         return nil
     }

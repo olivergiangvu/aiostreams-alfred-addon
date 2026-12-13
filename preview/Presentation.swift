@@ -228,6 +228,14 @@ enum PreviewPresentation {
         return facts.joined(separator: " · ")
     }
 
+    static func acceptsFocusedClick(before: String, selected: String) -> Bool {
+        !before.isEmpty && before == selected && !["null", "(null)"].contains(before.lowercased())
+    }
+
+    static func episodeRowProgress(_ item: JellyfinItem) -> Double? {
+        artworkProgress(item).map { Double($0) / 100 }
+    }
+
     static func episodeRating(_ item: JellyfinItem) -> String {
         guard let score = item.CommunityRating, score.isFinite, score > 0, score <= 10 else { return "" }
         return String(format: "★ %.1f", score)

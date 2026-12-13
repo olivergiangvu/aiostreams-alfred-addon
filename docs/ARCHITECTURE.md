@@ -127,3 +127,7 @@ The episode list page is the source of truth for selection metadata; a native ch
 ## Preview 3.10 safe selection
 
 Only double-click and Return activate data rows; explicit buttons remain single-click. Episode selected-row JSON action updates the single artwork, rating and detail header without playback or API work. Border header has a single top child with sequential labels. Existing cache and playback paths unchanged.
+
+## Preview 3.11 interaction and artwork
+
+Mouse-down captures selected row UID; changed invalidates it; actioned passes the snapshot to guarded async click dispatch. Return remains direct. Episode preview requests undecorated artwork; row native progress and rating/tick are independent. Root stack uses the already cached hero backdrop with a dark wash, disabled on browse/catalog. No extra metadata requests on highlight.

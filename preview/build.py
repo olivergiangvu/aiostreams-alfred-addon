@@ -15,7 +15,7 @@ from poster_ui import view, inline, label, button, dataview, event, shortcut, re
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on Preview"
-VERSION = "0.1.0-preview.3.10"
+VERSION = "0.1.0-preview.3.11"
 
 def action(*args):
     if args[0] in ("init", "focus-content"):
@@ -35,6 +35,22 @@ def ui():
         return [shortcut("↑", move(target, "up")), shortcut("↓", move(target, "down")),
                 *([shortcut("←", move(target, "left")), shortcut("→", move(target, "right"))] if grid else []),
                 shortcut("↩", activate), shortcut("⌘L", focus("search"))]
+    def focused_click(target, activate, changed=None):
+        # Snapshot selection before the mouse changes it. A changed event
+        # invalidates the snapshot. No timer or double-click interval.
+        arm = "clickArm_" + target
+        uid = "{value:" + target + ".selected.uid}"
+        reset = {"type": "json", "variables": {arm: ""}, "src": {}}
+        # The existing action contains begin/load. The guarded click backend
+        # starts a request only after validating the mouse-down snapshot.
+        args = activate[1]["args"][2:]
+        guarded = {"type": "script", "src": "run", "async": True,
+                   "args": ["click", "{var:" + arm + "}", uid, "{var:requestID}", *args]}
+        return [
+            event("mousedown", {"type": "json", "variables": {arm: uid}, "src": {}}),
+            event("changed", [reset, changed] if changed else reset),
+            event("actioned", [guarded, reset])
+        ]
     def sized(component, height, width=None):
         size = {"height": height}
         if width is not None:
@@ -95,7 +111,7 @@ def ui():
         region(label("rowTitle", size=14, weight="semibold"), "top", {"height": 24}),
         region(label("rowSubtitle", size=12, secondary=True), "centre")
     ], id="resultRow", padding=8, cornerradius=7)
-    results = dataview("results", row, 58, events=[event("doubleclicked", action("open", *selected))],
+    results = dataview("results", row, 58, events=focused_click("results", action("open", *selected)),
                        constraints={"size": {"height": 405}}, accessibility={"label": "Media results"})
     results_zone = view("stack", [results], id="resultsZone",
                         shortcuts=keys("results", action("open", *selected)))
@@ -106,7 +122,7 @@ def ui():
                                     label("posterSubtitle", size=10, secondary=True)], spacing=1), "centre")
     ], id="posterRow", padding=3, cornerradius=8)
     posters = dataview("posters", poster, 220, cols=6, spacing=5, hidden=True,
-                       events=[event("doubleclicked", action("open", *poster_selected))],
+                       events=focused_click("posters", action("open", *poster_selected)),
                        constraints={"size": {"height": 445}}, accessibility={"label": "Media poster grid"})
     compact_focus(posters, "posterRow", "posterFrame")
     posters_zone = view("stack", [posters], id="postersZone", hidden=True,
@@ -145,39 +161,42 @@ def ui():
                 region(view("border", [region(hero_buttons, "left")]), "bottom", {"height": 28})
             ]), "centre")
         ], padding=10)
-    ], background="#24242B", cornerradius=10, cliptobounds=True)
-    # Selection is native and non-activating. Double click or Return plays.
+    ], id="heroHeader", background="#24242B", cornerradius=10, cliptobounds=True)
+    # Selection updates preview locally. A guarded click or Return plays.
     ep_fields = ("previewTitle", "previewFacts", "previewOverview",
-                 "previewRating", "previewImage", "previewPlay")
+                 "previewImage", "previewPlay")
     episode_changed = {"type": "json",
         "variables": {field: "{value:heroRows.selected." + field + "}" for field in ep_fields},
         "src": {"update": {"relayout": False, "ids": {
             "episodeTitle": {"text": "{var:previewTitle}"},
             "episodeFacts": {"text": "{var:previewFacts}"},
             "episodeOverview": {"text": "{var:previewOverview}"},
-            "episodeRating": {"text": "{var:previewRating}"},
             "episodeImage": {"image": {"type": "file", "src": "{var:previewImage}"}},
             "episodePlay": {"text": "{var:previewPlay}"}
         }}}}
     hero_row = view("border", [
         region(inline("vertical", [
-            sized(label("heroRowTitle", size=13, weight="semibold"), 19),
-            sized(label("heroRowSubtitle", size=11, secondary=True), 15)
+            sized(label("heroRowTick", size=14, weight="semibold", colour="#B39AFA", textalign="right"), 18),
+            sized(label("heroRowRating", size=11, secondary=True, textalign="right"), 14)
+        ], spacing=1), "right", {"width": 48}, left=6),
+        region(inline("vertical", [
+            sized(label("heroRowTitle", size=13, weight="semibold"), 18),
+            sized(label("heroRowSubtitle", size=11, secondary=True), 14),
+            sized({"type": "progress", "id": "heroRowProgress", "style": "linear",
+                   "progress": 0.0, "thickness": 4, "colour": "#A176EF",
+                   "background": "#626269", "hidden": True}, 4)
         ], spacing=1), "centre")
-    ], id="heroRow", padding=6, cornerradius=6)
+    ], id="heroRow", padding=4, cornerradius=6)
     hero_activate = action("hero-row", "{var:heroID}", *hero_selected)
-    hero_rows = dataview("heroRows", hero_row, 48, spacing=3,
-                         events=[event("changed", episode_changed), event("doubleclicked", hero_activate)],
-                         accessibility={"label": "Episodes. Double click or Return to play."})
+    hero_rows = dataview("heroRows", hero_row, 44, spacing=2,
+                         events=focused_click("heroRows", hero_activate, episode_changed),
+                         accessibility={"label": "Episodes. Click selected episode or press Return to play."})
     hero_rows_zone = view("stack", [hero_rows], id="heroRowsZone",
                           shortcuts=keys("heroRows", hero_activate))
     # At the 900pt default window the right pane is ~490 x 276pt.
     # Let imageview fill the allocated region, not a fixed 370pt inner box.
     episode_art = view("stack", [
-        {"type": "imageview", "id": "episodeImage", "resize": "fit", "cornerradius": 8},
-        label("episodeRating", size=13, weight="semibold", colour="#FFFFFF",
-              textalign="right", constraints={"position": "topright",
-              "size": {"width": 108, "height": 24}, "insets": {"top": 8, "right": 10}})
+        {"type": "imageview", "id": "episodeImage", "resize": "fit", "cornerradius": 8}
     ], background="#19191D", cornerradius=8, cliptobounds=True)
     episode_controls = inline("horizontal", [
         button("episodePlay", "Play", hero_activate, constraints={"size": {"width": 150, "height": 30}}),
@@ -223,7 +242,7 @@ def ui():
     ], id="seasonCell", padding=3, cornerradius=7)
     season_activate = action("hero-season", "{var:heroID}", "{value:seasonGrid.selected.itemID}", "{var:heroOriginID}")
     season_grid = dataview("seasonGrid", season_cell, 181, cols=6, spacing=5, hidden=True,
-                          events=[event("doubleclicked", season_activate)], accessibility={"label": "Seasons"})
+                          events=focused_click("seasonGrid", season_activate), accessibility={"label": "Seasons"})
     compact_focus(season_grid, "seasonCell", "seasonFrame")
     season_zone = view("stack", [season_grid], id="seasonZone", hidden=True, shortcuts=keys("seasonGrid", season_activate, grid=True))
     movie_summary = inline("vertical", [
@@ -290,7 +309,7 @@ def ui():
         region(label("catalogRowTitle", size=13, weight="medium"), "centre")
     ], id="catalogCard", padding=7, cornerradius=6)
     catalog_rows = dataview("catalogRows", catalog_card, 40, cols=2, spacing=4,
-                           events=[event("doubleclicked", catalog_open)], accessibility={"label": "Catalogs"})
+                           events=focused_click("catalogRows", catalog_open), accessibility={"label": "Catalogs"})
     catalog_zone = view("stack", [catalog_rows], shortcuts=keys("catalogRows", catalog_open, grid=True))
     catalog_panel = view("border", [
         region(inline("vertical", [
@@ -318,7 +337,12 @@ def ui():
         ], constraints={"size": {"height": 36}}),
         label("heading", NAME, size=19, weight="semibold"),
         content, pager
-    ], spacing=8, padding=16, id="root",
+    ], spacing=8, padding=16, id="foreground")
+    root = view("stack", [
+        {"type": "imageview", "id": "windowBackdrop", "resize": "fill", "hidden": True},
+        view("stack", [], id="windowBackdropWash", background="#15151BE0", hidden=True),
+        root
+    ], id="root", cliptobounds=True,
         events=[event("preload", action("init", "{var:query}")),
                 event("launched", action("search", "{var:query}"))],
         shortcuts=[shortcut("⌘L", focus("search")),
@@ -331,7 +355,8 @@ def ui():
             "heroSeasonID": {"default": ""}, "heroOffset": {"default": "0"},
             "heroTargetID": {"default": ""}, "heroTargetKind": {"default": ""}, "heroOriginID": {"default": ""},
             "catalogGroup": {"default": "all"}, "catalogTerm": {"default": ""},
-            "sourceReturn": {"default": ""}, "sourceOriginID": {"default": ""}},
+            "sourceReturn": {"default": ""}, "sourceOriginID": {"default": ""},
+            **{"clickArm_" + key: {"default": ""} for key in ("results", "posters", "heroRows", "seasonGrid", "catalogRows")}},
             "window": {"title": NAME, "size": {"width": 900, "height": 600}, "padding": 0,
                        "blur": True, "borderless": True, "cornerradius": 18,
                        "movablebybackground": True, "root": root}}
@@ -367,7 +392,11 @@ def validate_navigation_layout(document):
     components = {n["id"]: n for n in nodes if "id" in n and "type" in n}
     for identifier in ("results", "posters", "heroRows", "seasonGrid", "catalogRows"):
         triggers = [e["triggers"] for e in components[identifier]["events"]]
-        assert "doubleclicked" in triggers and "actioned" not in triggers and "clicked" not in triggers, identifier
+        assert triggers == ["mousedown", "changed", "actioned"], identifier
+        guarded = components[identifier]["events"][-1]["action"][0]
+        assert guarded["async"] and guarded["args"][0] == "click", identifier
+        assert guarded["args"][1] == "{var:clickArm_" + identifier + "}", identifier
+        assert guarded["args"][2] == "{value:" + identifier + ".selected.uid}", identifier
     episode_nodes = list(walk(components["episodePanel"]))
     assert not any(n.get("id") in ("heroRowImage", "heroRowDate") for n in episode_nodes)
     assert sum(n.get("id") == "episodeImage" for n in episode_nodes) == 1
@@ -376,7 +405,9 @@ def validate_navigation_layout(document):
             regions = [c.get("constraints", {}).get("region") for c in node["components"]]
             assert None not in regions and len(regions) == len(set(regions)), regions
     changed = next(e["action"] for e in components["heroRows"]["events"] if e["triggers"] == "changed")
-    assert changed["type"] == "json" and not changed["src"]["update"]["relayout"]
+    assert isinstance(changed, list) and changed[-1]["type"] == "json" and not changed[-1]["src"]["update"]["relayout"]
+    assert components["heroRowProgress"]["type"] == "progress"
+    assert not any(n.get("id") == "episodeRating" for n in episode_nodes)
     assert components["episodePlay"]["events"][0]["triggers"] == "actioned"
     print("Preview navigation/layout checks passed")
 
