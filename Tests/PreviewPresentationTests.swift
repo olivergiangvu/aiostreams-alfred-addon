@@ -81,6 +81,26 @@ import Foundation
         assert(PreviewPresentation.restoredSelection(preferred: "previous-version", available: ["new-version", "previous-version"]) == "previous-version")
         let bare = try JSONDecoder().decode(JellyfinMediaSource.self, from: Data("{\"Name\":\"Test\"}".utf8))
         assert(PreviewPresentation.sourceColumns(bare)[3] == "Not reported")
+        assert(PreviewPresentation.sourceFilename(bare) == "Filename not reported")
+        func sourceWithFilename(_ name: String) throws -> JellyfinMediaSource {
+            let data = try JSONSerialization.data(withJSONObject: ["Name": "Formatter label", "aiostreams": ["filename": name]])
+            return try JSONDecoder().decode(JellyfinMediaSource.self, from: data)
+        }
+        let original = try sourceWithFilename("Crash.S02E07.1080p.WEB-DL.DDP5.1-GROUP.mkv")
+        assert(PreviewPresentation.sourceFilename(original) == "Crash.S02E07.1080p.WEB-DL.DDP5.1-GROUP.mkv")
+        let spaced = try sourceWithFilename("Folder/[Group] Crash  S02E07.mkv")
+        assert(PreviewPresentation.sourceFilename(spaced) == "[Group] Crash  S02E07.mkv")
+        let windows = try sourceWithFilename("C:\\Media\\Original.mkv")
+        assert(PreviewPresentation.sourceFilename(windows) == "Original.mkv")
+        for invalid in ["https://example.com/file.mkv?token=abc", "file.mkv?api_key=abc", "file.mkv#secret", "token=secret", "", "folder/", "a\nb.mkv"] {
+            let candidate = try sourceWithFilename(invalid)
+            assert(PreviewPresentation.sourceFilename(candidate) == "Filename not reported")
+        }
+        assert(PreviewPresentation.latencyLabel(0.125) == "125 ms")
+        assert(PreviewPresentation.latencyLabel(1.25) == "1.25 s")
+        assert(PreviewPresentation.latencyLabel(-1) == "Timing unavailable")
+        assert(PreviewPresentation.latencyLabel(.infinity) == "Timing unavailable")
+
         assert(PreviewPresentation.pageCommand(direction: "next", view: "grid", allowed: "1", mode: "catalog", key: "a|B", offset: "12", size: "12", series: "", season: "", episodeOffset: "0") == ["page","next","catalog|a|B","12","12"])
         assert(PreviewPresentation.pageCommand(direction: "previous", view: "grid", allowed: "0", mode: "catalog", key: "a", offset: "0", size: "12", series: "", season: "", episodeOffset: "0") == nil)
         assert(PreviewPresentation.pageCommand(direction: "next", view: "hero", allowed: "1", mode: "", key: "", offset: "0", size: "0", series: "s", season: "ss", episodeOffset: "12") == ["hero-episode-page","s","ss","12","next"])
