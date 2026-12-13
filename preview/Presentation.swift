@@ -334,6 +334,56 @@ enum PreviewPresentation {
         return String(clean.prefix(300))
     }
 
+    // Use only fields returned by PlaybackInfo, never infer tracks from a filename.
+    static func sourceColumns(_ source: JellyfinMediaSource) -> [String] {
+        let ext = source.aiostreams
+        let streams = source.MediaStreams ?? []
+        let video = streams.first { $0.Type?.lowercased() == "video" }
+        let audio = streams.filter { $0.Type?.lowercased() == "audio" }
+        let subs = streams.filter { $0.Type?.lowercased() == "subtitle" }
+        func joined(_ raw: [String?]) -> String {
+            var seen = Set<String>()
+            return raw.compactMap(sourceText).filter { seen.insert($0.lowercased()).inserted }.joined(separator: " · ")
+        }
+        let picture = joined([ext?.resolution ?? video?.Height.map { "\($0)p" },
+                              ext?.quality, ext?.encode ?? video?.Codec?.uppercased()] +
+                             (ext?.visualTags ?? []).map { Optional($0) })
+        let sound = joined((ext?.audioTags ?? []).map { Optional($0) } +
+                           (ext?.audioChannels ?? []).map { Optional($0) } +
+                           (audio.first?.Channels.map { ["\($0) ch"] } ?? []).map { Optional($0) } +
+                           [audio.first?.Codec?.uppercased()])
+        let languages = joined((ext?.languages ?? []).map { Optional($0) } +
+                               audio.map { $0.Language })
+        let subtitles = joined(subs.map { $0.Language })
+        let subText = subs.isEmpty ? "Not reported" : "\(subs.count) tracks" + (subtitles.isEmpty ? "" : " · " + subtitles)
+        let bytes = (ext?.size).flatMap { $0.isFinite && $0 > 0 ? ByteCountFormatter.string(fromByteCount: Int64(min($0, 9e15)), countStyle: .file) : nil }
+        let provider = joined([ext?.addon, ext?.service, bytes, ext?.cached == true ? "⚡ Cached" : nil])
+        return [picture.isEmpty ? "Not reported" : picture,
+                sound.isEmpty ? "Not reported" : sound,
+                languages.isEmpty ? "Not reported" : languages, subText, provider]
+    }
+
+    static func sourceContext(_ item: JellyfinItem) -> String {
+        if item.Type == "Episode" {
+            return [item.SeriesName, episodeCode(item), item.Name].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        }
+        return [item.Name, item.ProductionYear.map(String.init)].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    static func pageCommand(direction: String, view: String, allowed: String, mode: String, key: String,
+                            offset: String, size: String, series: String, season: String, episodeOffset: String) -> [String]? {
+        guard allowed == "1", ["previous", "next"].contains(direction) else { return nil }
+        if view == "grid" || view == "list" {
+            guard ["search", "catalog", "resume"].contains(mode), let start = Int(offset), start >= 0,
+                  let count = Int(size), count > 0, direction != "previous" || start > 0 else { return nil }
+            return ["page", direction, mode + "|" + key, offset, size]
+        }
+        if view == "hero", let start = Int(episodeOffset), start >= 0, direction != "previous" || start > 0 {
+            return ["hero-episode-page", series, season, episodeOffset, direction]
+        }
+        return nil
+    }
+
     static func sourceTitle(_ source: JellyfinMediaSource, index: Int) -> String {
         sourceText(source.aiostreams?.name) ?? sourceText(source.Name) ?? "Version \(index + 1)"
     }

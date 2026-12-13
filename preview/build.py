@@ -15,14 +15,14 @@ from poster_ui import view, inline, label, button, dataview, event, shortcut, re
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on Preview"
-VERSION = "0.1.0-preview.3.19"
+VERSION = "0.1.0-preview.3.20"
 
 def action(*args):
     if args[0] in ("init", "focus-content"):
         return {"type": "script", "src": "run", "args": ["ui", *args], "async": False}
     # Match Popped's short begin + asynchronous load pattern.
     return [
-        {"type": "script", "src": "run", "args": ["begin"], "async": False},
+        {"type": "script", "src": "run", "args": ["begin", *args], "async": False},
         {"type": "script", "src": "run", "args": ["load", "{var:requestID}", *args], "async": True},
     ]
 
@@ -102,7 +102,8 @@ def ui():
     poster_selected = selection("posters")
     poster_activate = action("browse-open", *poster_selected, "{var:browseMode}")
     def dispatch(command):
-        return action("dispatch", command, "{var:activeView}", *selected, *poster_selected)
+        return action("dispatch", command, "{var:activeView}", *selected, *poster_selected,
+                      "{value:results.selected.sourceContext}", "{value:posters.selected.sourceContext}")
     def page(direction):
         return action("page", direction, "{var:browseMode}|{var:browseKey}", "{var:browseOffset}", "{var:browsePageSize}")
     search = {
@@ -156,7 +157,7 @@ def ui():
     hero_buttons = inline("horizontal", [
         icon_button("heroPlay", "Play", "play.fill", action("open", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", ""),
                     constraints={"size": {"width": 150, "height": 28}}),
-        icon_button("heroSources", "Sources", "list.bullet.rectangle", action("sources", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", "")),
+        icon_button("heroSources", "Sources", "list.bullet.rectangle", action("sources", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", "", "{var:activeView}", "{var:heroSourceTitle}")),
         icon_button("heroDesktop", "Desktop", "display", action("details", "{var:heroID}", "{var:heroKind}", "{var:heroResume}", "")),
         icon_button("heroMore", "Info", "info.circle", action("hero-info", "{var:heroID}"))
     ], spacing=6)
@@ -223,7 +224,7 @@ def ui():
     ], background="#19191D", cornerradius=8, cliptobounds=True)
     episode_controls = inline("horizontal", [
         button("episodePlay", "Play", hero_activate, constraints={"size": {"width": 150, "height": 30}}),
-        button("heroEpisodeSources", "Sources", action("sources", *hero_selected, "", "episode")),
+        button("heroEpisodeSources", "Sources", action("sources", *hero_selected, "", "episode", "{value:heroRows.selected.sourceContext}")),
         button("episodeDesktop", "Desktop", action("details", *hero_selected, ""))
     ], spacing=7)
     # Border supports one component per region. Keep title and facts in a
@@ -346,11 +347,66 @@ def ui():
         ], spacing=4), "top", {"height": 66}, bottom=6),
         region(catalog_zone, "centre")
     ], id="catalogPanel", hidden=True)
-    content = view("stack", [results_zone, posters_zone, hero_panel, episode_panel, info_panel, catalog_panel], constraints={"size": {"height": 445}})
+    def source_metric(identifier, symbol):
+        return view("border", [
+            region({"type": "imageview", "resize": "fit", "image": {"type": "symbol", "src": symbol, "size": {"width": 15}}}, "left", {"width": 18}, right=4),
+            region(label(identifier, size=11, secondary=True), "centre")
+        ])
+    source_cell = view("border", [
+        region(label("sourceName", size=14, weight="semibold"), "top", {"height": 19}),
+        region(label("sourceProvider", size=11, secondary=True), "bottom", {"height": 15}),
+        region(view("grid", [source_metric("sourceVideo", "tv"), source_metric("sourceAudio", "speaker.wave.2"),
+                            source_metric("sourceLanguages", "globe"), source_metric("sourceSubtitles", "captions.bubble")],
+                    cols=2, rows=2, spacing=3), "centre")
+    ], id="sourceCell", padding=8, cornerradius=7)
+    source_selected = selection("sourceRows")
+    source_activate = action("open", *source_selected)
+    source_rows = dataview("sourceRows", source_cell, 83, spacing=3,
+                           events=native_activation("sourceRows", source_activate), behaviour=click_selection,
+                           accessibility={"label": "Playable versions"})
+    source_zone = view("stack", [source_rows], shortcuts=keys("sourceRows", source_activate))
+    source_retry = action("source-refresh", "{var:activeView}", "{var:sourceOriginID}", "{var:sourceKind}",
+                          "{var:sourceResume}", "{var:sourceReturn}", "{var:sourceTitle}")
+    source_native = action("source-native", "{var:activeView}", "{var:sourceOriginID}", "{var:sourceResume}")
+    source_panel = view("border", [
+        region(inline("vertical", [
+            sized(label("sourceHeading", size=19, weight="semibold"), 25),
+            sized(label("sourceSummary", size=11, secondary=True), 16),
+            sized(inline("horizontal", [
+                button("sourceNative", "Desktop selector", source_native, tooltip="⌘⇧D"),
+                button("sourceRefresh", "Refresh", source_retry, tooltip="⌘R")
+            ], spacing=8), 28)
+        ], spacing=4), "top", {"height": 79}, bottom=6),
+        region(source_zone, "centre")
+    ], id="sourcePanel", hidden=True)
+    loading_panel = view("stack", [
+        view("stack", [], background="#16161EF5"),
+        inline("vertical", [
+            {"type": "imageview", "resize": "fit", "image": {"type": "symbol", "src": "hourglass", "size": {"width": 32}}},
+            label("sourceLoadingTitle", "Selected title", size=20, weight="semibold", textalign="centre"),
+            label("sourceLoadingCaption", "Finding versions…", size=15, textalign="centre"),
+            label("sourceLoadingNote", "Waiting for AIOStreams · ⌘[ Back", size=12, secondary=True, textalign="centre")
+        ], spacing=12, constraints={"position": "centre", "size": {"width": 600, "height": 160}})
+    ], id="sourceLoading", hidden=True, cornerradius=9)
+    def page_key(direction):
+        allowed = "canPrevious" if direction == "previous" else "canNext"
+        return {"type": "script", "src": "run", "async": True,
+                "args": ["page-key", "{var:requestID}", direction, "{var:activeView}", "{var:" + allowed + "}",
+                         "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}", "{var:browsePageSize}",
+                         "{var:heroID}", "{var:heroSeasonID}|{var:heroOffset}"]}
+    def context_key(key):
+        return action("context-key", key, "{var:activeView}",
+                      *selected, "{value:results.selected.sourceContext}",
+                      *poster_selected, "{value:posters.selected.sourceContext}",
+                      *hero_selected, "{value:sourceRows.selected.version}", "{value:heroRows.selected.sourceContext}",
+                      "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", "{var:heroSourceTitle}",
+                      "{var:heroID}", "{var:heroKind}",
+                      *source_selected[:3])
+    content = view("stack", [results_zone, posters_zone, hero_panel, episode_panel, info_panel, catalog_panel, source_panel, loading_panel], constraints={"size": {"height": 445}})
     pager = inline("horizontal", [
-        button("back", "‹ Back", back_action()),
-        button("previousPage", "‹ Previous", page("previous"), enabled=False),
-        button("nextPage", "Next ›", page("next"), enabled=False),
+        button("back", "⌘[ Back", back_action()),
+        button("previousPage", "⌘← Prev", page("previous"), enabled=False),
+        button("nextPage", "⌘→ Next", page("next"), enabled=False),
         label("status", "Connecting…", size=11, secondary=True),
         label("buildVersion", VERSION, size=10, secondary=True)
     ], spacing=8)
@@ -376,7 +432,22 @@ def ui():
                 event("launched", action("search", "{var:query}"))],
         shortcuts=[shortcut("⌘L", focus("search")),
                    shortcut("⌘↓", action("focus-content", "{var:activeView}")),
-                   shortcut("⌘←", back_action())])
+                   shortcut("⌘←", page_key("previous")),
+                   shortcut("⌘→", page_key("next")),
+                   shortcut("⌘[", back_action()),
+                   shortcut("⌘⇧←", back_action()),
+                   shortcut("⌘1", action("search", "{value:search.text}")),
+                   shortcut("⌘2", action("resume")),
+                   shortcut("⌘3", action("catalogs", "")),
+                   shortcut("⌘I", context_key("info")),
+                   shortcut("⌘D", context_key("desktop")),
+                   shortcut("⌘S", context_key("sources")),
+                   shortcut("⌘P", context_key("play")),
+                   shortcut("⌘↑", context_key("seasons")),
+                   shortcut("⌘R", source_retry),
+                   shortcut("⌘⇧D", source_native),
+                   *[shortcut("⌥" + str(i + 1), action("catalog-key", "{var:activeView}", group, "{value:catalogFilter.text}"))
+                     for i, group in enumerate(("all", "series", "movies", "collections", "other"))]])
     return {"bundleid": BUNDLE, "variablesconfig": {"query": {"src": "args[0]", "default": ""},
             "requestID": {"default": ""}, "clickArm": {"default": ""}, "clickBefore": {"default": ""}, "activeView": {"default": "list"}, "browseMode": {"default": "resume"},
             "prefetchID": {"default": ""}, "prefetchKind": {"default": ""},
@@ -387,7 +458,9 @@ def ui():
             "heroSeasonID": {"default": ""}, "heroOffset": {"default": "0"},
             "heroTargetID": {"default": ""}, "heroTargetKind": {"default": ""}, "heroOriginID": {"default": ""},
             "catalogGroup": {"default": "all"}, "catalogTerm": {"default": ""},
-            "sourceReturn": {"default": ""}, "sourceOriginID": {"default": ""}},
+            "sourceReturn": {"default": ""}, "sourceOriginID": {"default": ""},
+            "sourceTitle": {"default": ""}, "sourceKind": {"default": ""}, "sourceResume": {"default": "0"},
+            "heroSourceTitle": {"default": ""}, "canPrevious": {"default": "0"}, "canNext": {"default": "0"}},
             "window": {"title": NAME, "size": {"width": 900, "height": 600}, "padding": 0,
                        "blur": True, "borderless": True, "cornerradius": 18,
                        "movablebybackground": True, "root": root}}
@@ -450,6 +523,15 @@ def validate_navigation_layout(document):
     assert components["heroRowProgress"]["type"] == "progress"
     assert not any(n.get("id") == "episodeRating" for n in episode_nodes)
     assert components["episodePlay"]["events"][0]["triggers"] == "actioned"
+    global_keys = {x["shortcut"]: x["action"] for x in document["window"]["root"]["shortcuts"]}
+    assert global_keys["⌘←"]["args"][0] == "page-key"
+    assert global_keys["⌘→"]["args"][0] == "page-key"
+    assert global_keys["⌘["][1]["args"][2] == "navigate-back"
+    assert len(global_keys["⌘S"][1]["args"]) == 29
+    assert components["sourcePanel"]["hidden"] and components["sourceLoading"]["hidden"]
+    assert components["sourceRows"]["events"][0]["action"][-1]["args"][0] == "focused-click"
+    for key in ("⌘1", "⌘2", "⌘3", "⌘I", "⌘D", "⌘S", "⌘P", "⌘↑", "⌘R", "⌘⇧D", "⌥1", "⌥2", "⌥3", "⌥4", "⌥5"):
+        assert key in global_keys
     print("Preview navigation/layout checks passed")
 
 

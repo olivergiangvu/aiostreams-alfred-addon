@@ -13,6 +13,18 @@ import Foundation
         assert(PreviewPresentation.browseActivation(kind: "Series", mode: "catalog") == "open")
         assert(PreviewPresentation.browseActivation(kind: "Episode", mode: "resume") == "open")
         assert(PreviewPresentation.browseActivation(kind: "Folder", mode: "catalog") == "open")
+        let stream = try JSONDecoder().decode(JellyfinMediaSource.self, from: Data("""
+        {"Name":"Test","aiostreams":{"resolution":"2160p","quality":"WEB-DL","visualTags":["DV"],"audioTags":["Atmos"]},"MediaStreams":[{"Type":"Audio","Codec":"eac3","Channels":6,"Language":"eng"},{"Type":"Subtitle","Language":"vie"}]}
+        """.utf8))
+        let fields = PreviewPresentation.sourceColumns(stream)
+        assert(fields[0].contains("2160p") && fields[0].contains("DV"))
+        assert(fields[1].contains("Atmos") && fields[1].contains("6 ch"))
+        assert(fields[2] == "eng" && fields[3] == "1 tracks · vie")
+        let bare = try JSONDecoder().decode(JellyfinMediaSource.self, from: Data("{\"Name\":\"Test\"}".utf8))
+        assert(PreviewPresentation.sourceColumns(bare)[3] == "Not reported")
+        assert(PreviewPresentation.pageCommand(direction: "next", view: "grid", allowed: "1", mode: "catalog", key: "a|B", offset: "12", size: "12", series: "", season: "", episodeOffset: "0") == ["page","next","catalog|a|B","12","12"])
+        assert(PreviewPresentation.pageCommand(direction: "previous", view: "grid", allowed: "0", mode: "catalog", key: "a", offset: "0", size: "12", series: "", season: "", episodeOffset: "0") == nil)
+        assert(PreviewPresentation.pageCommand(direction: "next", view: "hero", allowed: "1", mode: "", key: "", offset: "0", size: "0", series: "s", season: "ss", episodeOffset: "12") == ["hero-episode-page","s","ss","12","next"])
         let watched = try item("""
         {"Id":"1","Name":"Example","Type":"Series","ProductionYear":2026,"UserData":{"Played":true}}
         """)

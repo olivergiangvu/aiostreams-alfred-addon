@@ -219,9 +219,48 @@ enum PreviewPrefetch {
                 print("Local session removed.")
             case "begin":
                 let id = try PreviewRequest.begin()
+                let command = Array(args.dropFirst())
+                let direct = command.first == "sources" || (command.first == "source-refresh" && command.dropFirst().first == "source")
+                let dispatch = command.first == "dispatch" && command.dropFirst().first == "sources"
+                let keyboard = command.first == "context-key" && command.dropFirst().first == "sources"
+                var title = ""
+                if direct && command.count > 6 { title = command[6] }
+                else if dispatch && command.count > 12 { title = command[2] == "grid" ? command[12] : command[11] }
+                else if keyboard && command.count == 27 {
+                    let view = command[2]
+                    if view == "grid" || view == "list" { title = view == "grid" ? command[12] : command[7] }
+                    else { title = view == "hero" ? command[17] : command[21] }
+                } 
+                let loading = direct || dispatch || keyboard
                 emit(["variables": ["requestID": id, "clickArm": "", "clickBefore": ""],
                       "pulse": ["interval": 0],
-                      "update": ["relayout": false, "ids": ["status": ["text": "Loading…"]]]])
+                      "update": ["relayout": false, "ids": [
+                        "sourceLoading": ["hidden": !loading],
+                        "sourceLoadingTitle": ["text": title.isEmpty ? "Selected title" : title],
+                        "status": ["text": loading ? "Finding versions… · ⌘[ Back" : "Loading…"]
+                      ]]])
+            case "page-key":
+                guard args.count == 11, PreviewRequest.current(args[1]),
+                      let command = PreviewPresentation.pageCommand(direction: args[2], view: args[3], allowed: args[4],
+                          mode: args[5], key: args[6], offset: args[7], size: args[8], series: args[9],
+                          season: args[10].components(separatedBy: "|").first ?? "",
+                          episodeOffset: args[10].components(separatedBy: "|").last ?? "") else { emit([:]); return }
+                let id = try PreviewRequest.begin()
+                do {
+                    var result = try await handle(command, requestID: id)
+                    guard PreviewRequest.current(id) else { emit([:]); return }
+                    var vars = result["variables"] as? UI ?? [:]
+                    vars["requestID"] = id
+                    if vars["clickArm"] == nil { vars["clickArm"] = "" }
+                    vars["clickBefore"] = ""
+                    result["variables"] = vars
+                    if result["pulse"] == nil { result["pulse"] = ["interval": 0] }
+                    emit(completed(result))
+                } catch {
+                    guard PreviewRequest.current(id) else { emit([:]); return }
+                    emit(completed(["variables": ["requestID": id, "clickArm": "", "clickBefore": ""],
+                                    "pulse": ["interval": 0], "update": ["ids": ["status": ["text": "Page unavailable. Try again."]]]]))
+                }
             case "focused-click":
                 // Selection-only click does not begin a request or access Keychain.
                 guard args.count >= 6, PreviewRequest.current(args[1]),
@@ -264,7 +303,7 @@ enum PreviewPrefetch {
                 guard args.count >= 3, PreviewRequest.current(args[1]) else { emit([:]); return }
                 let requestID = args[1]
                 let result = try await handle(Array(args.dropFirst(2)), requestID: requestID)
-                emit(PreviewRequest.current(requestID) ? result : [:])
+                emit(PreviewRequest.current(requestID) ? completed(result) : [:])
             case "ui":
                 let result = try await handle(Array(args.dropFirst()))
                 emit(result)
@@ -280,10 +319,20 @@ enum PreviewPrefetch {
             if args.first == "begin" {
                 emit(["variables": ["requestID": ""], "update": ["ids": ["status": ["text": message]]]])
             } else if args.first == "load" {
-                emit(args.count > 1 && PreviewRequest.current(args[1]) ? update(["status": ["text": message]]) : [:])
+                emit(args.count > 1 && PreviewRequest.current(args[1]) ? completed(update(["status": ["text": message]])) : [:])
             } else if args.first == "ui" { emit(update(["status": ["text": message]])) }
             else { print(message); exit(1) }
         }
+    }
+
+    static func completed(_ result: UI) -> UI {
+        var output = result
+        var changes = output["update"] as? UI ?? [:]
+        var ids = changes["ids"] as? UI ?? [:]
+        ids["sourceLoading"] = ["hidden": true]
+        changes["ids"] = ids
+        output["update"] = changes
+        return output
     }
 
     static func emit(_ value: UI) {
@@ -291,9 +340,17 @@ enum PreviewPrefetch {
         // Browse background is independent of the detail/episode background.
         // A selection update can never replace the cinematic detail artwork.
         if let variables = output["variables"] as? UI,
-           let view = variables["activeView"] as? String, view != "grid",
+           let view = variables["activeView"] as? String,
            var changes = output["update"] as? UI, var ids = changes["ids"] as? UI {
-            ids["browseBackdropLayer"] = ["hidden": true]
+            if view != "grid" { ids["browseBackdropLayer"] = ["hidden": true] }
+            if view != "source" { ids["sourcePanel"] = ["hidden": true] }
+            var vars = variables
+            let browse = view == "grid" || view == "list"
+            let previous = view == "hero" ? "heroPrevious" : "previousPage"
+            let next = view == "hero" ? "heroNext" : "nextPage"
+            vars["canPrevious"] = (browse || view == "hero") && ((ids[previous] as? UI)?["enabled"] as? Bool == true) ? "1" : "0"
+            vars["canNext"] = (browse || view == "hero") && ((ids[next] as? UI)?["enabled"] as? Bool == true) ? "1" : "0"
+            output["variables"] = vars
             changes["ids"] = ids
             output["update"] = changes
         }
@@ -356,7 +413,7 @@ enum PreviewPrefetch {
             let backdropPath = PreviewArtwork.cachedBackdropPath(key: backdropKey, directory: artworkStore.directory)
                 ?? neutralBackdrop
             var row: UI = ["uid": id, "itemID": id, "kind": kind, "resume": String(resume), "version": "",
-                           "rowTitle.text": heading, "rowSubtitle.text": subtitle,
+                           "rowTitle.text": heading, "rowSubtitle.text": subtitle, "sourceContext": PreviewPresentation.sourceContext(item),
                            "posterTitle.text": type == "Episode" ? (item.SeriesName ?? name) : name,
                            "posterSubtitle.text": PreviewPresentation.compactPosterSubtitle(item, hasArtwork: artwork[item.Id] != nil) + (nextIDs.contains(item.Id) && resume == 0 && !PreviewPresentation.isWatched(item) ? " · Next" : ""),
                            "browseBackdropKey": backdropKey ?? "",
@@ -700,7 +757,7 @@ enum PreviewPrefetch {
             "seasonZone": ["hidden": true],
             "heroSection": ["hidden": !series, "text": "Seasons"],
             "previousPage": ["enabled": false], "nextPage": ["enabled": false],
-            "status": ["text": "⌘← Back · ⌘L Search"]
+            "status": ["text": "⌘[ Back · ⌘L Search"]
         ]
         let ratings = PreviewPresentation.ratingBadges(item)
         let assetRoot = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
@@ -722,7 +779,7 @@ enum PreviewPrefetch {
         ids["heroScores"] = ["hidden": ratings.isEmpty]
         var variables: UI = ["activeView": series ? "hero" : "movie", "heroID": id, "heroKind": type,
                              "heroResume": String(targetResume), "heroTargetID": targetID, "heroTargetKind": targetType,
-                             "heroOriginID": originID,
+                             "heroOriginID": originID, "heroSourceTitle": PreviewPresentation.sourceContext(target),
                              "heroSeasonID": "", "heroOffset": "0"]
         if series {
             let seasonArt = images
@@ -796,7 +853,7 @@ enum PreviewPrefetch {
                     "heroRowRating.text": PreviewPresentation.episodeRating(item),
                     "heroRowProgress.progress": progress ?? 0.0,
                     "heroRowProgress.hidden": progress == nil,
-                    "previewTitle": title, "previewFacts": facts,
+                    "previewTitle": title, "sourceContext": PreviewPresentation.sourceContext(item), "previewFacts": facts,
                     "previewOverview": PreviewPresentation.episodeOverview(item),
                     "previewImage": path,
                     "previewPlay": PreviewPresentation.episodeActionLabel(item)]
@@ -913,10 +970,58 @@ enum PreviewPrefetch {
         var command = args.first ?? ""
         let restoringBack = command == "back"
         var a = Array(args.dropFirst())
+        if command == "source-refresh" {
+            guard a.count == 6, a[0] == "source" else { return [:] }
+            return try await handle(["sources", a[1], a[2], a[3], "", a[4], a[5]], requestID: requestID)
+        }
+        if command == "source-native" {
+            guard a.count == 3, a[0] == "source" else { return [:] }
+            return try await handle(["open", a[1], "Source", a[2], ""], requestID: requestID)
+        }
+        if command == "catalog-key" {
+            guard a.count == 3, a[0] == "catalogPicker" else { return [:] }
+            return try await handle(["catalog-filter", a[1], a[2]], requestID: requestID)
+        }
+        if command == "context-key" {
+            // Same commands as visible buttons, with explicit screen guards.
+            guard a.count == 26 else { return [:] }
+            let key = a[0], view = a[1]
+            let grid = view == "grid", browse = grid || view == "list"
+            let selected = grid ? Array(a[7...10]) : Array(a[2...5])
+            let selectedTitle = grid ? a[11] : a[6]
+            let episode = Array(a[12...14])
+            let target = Array(a[17...19])
+            var route: [String]? = nil
+            switch key {
+            case "info":
+                if browse { route = ["hero"] + selected }
+                else if ["season", "movie"].contains(view) { route = ["hero-info", a[21]] }
+            case "desktop":
+                if browse { route = ["details"] + selected }
+                else if view == "hero" { route = ["details"] + episode + [""] }
+                else if ["season", "movie"].contains(view) { route = ["details", a[21], a[22], "0", ""] }
+            case "sources":
+                if browse { route = ["sources"] + selected + [view, selectedTitle] }
+                else if view == "hero" { route = ["sources"] + episode + ["", "episode", a[16]] }
+                else if ["season", "movie"].contains(view) { route = ["sources"] + target + ["", view, a[20]] }
+            case "play":
+                if view == "hero" { route = ["hero-row", a[21]] + episode }
+                else if ["season", "movie"].contains(view) { route = ["open"] + target + [""] }
+                else if view == "source" { route = ["open"] + Array(a[23...25]) + [a[15]] }
+            case "seasons":
+                if view == "hero", !a[21].isEmpty { route = ["hero-seasons", a[21]] }
+            default: break
+            }
+            guard let route else { return update(["status": ["text": "Shortcut is not available in this view."]]) }
+            return try await handle(route, requestID: requestID)
+        }
         if command == "dispatch" {
-            guard a.count == 10, ["grid", "list"].contains(a[1]) else { return [:] }
+            guard a.count == 12, ["grid", "list"].contains(a[1]) else { return [:] }
             command = a[0]
-            a = a[1] == "grid" ? Array(a[6...9]) : Array(a[2...5])
+            let view = a[1]
+            let title = view == "grid" ? a[11] : a[10]
+            a = view == "grid" ? Array(a[6...9]) : Array(a[2...5])
+            if command == "sources" { a += [view, title] }
         }
         if command == "browse-open" {
             guard a.count == 5 else { return [:] }
@@ -945,7 +1050,7 @@ enum PreviewPrefetch {
             return update(["search": ["text": a.first ?? ""], "status": ["text": "Search or choose a library."]])
         }
         if command == "focus-content" {
-            let targets = ["grid": "posters", "hero": "heroRows", "season": "seasonGrid", "info": "infoRows", "movie": "heroPlay", "catalogPicker": "catalogRows"]
+            let targets = ["grid": "posters", "hero": "heroRows", "season": "seasonGrid", "info": "infoRows", "movie": "heroPlay", "catalogPicker": "catalogRows", "source": "sourceRows"]
             let target = targets[a.first ?? ""] ?? "results"
             return ["update": ["relayout": false, "ids": [target: ["focus": true]]]]
         }
@@ -988,6 +1093,9 @@ enum PreviewPrefetch {
             }
             return try await detail(a[0], account: account, client: client, requestID: requestID)
         case "navigate-back":
+            if a.count >= 12, a[0] == "source", ["season", "movie"].contains(a[10]) {
+                return try await detail(a[5].isEmpty ? a[1] : a[5], account: account, client: client, requestID: requestID)
+            }
             if a.count >= 12, a[0] == "source", a[10] == "episode" {
                 return try await heroEpisodes(seriesID: a[1], seasonID: a[8], offset: max(0, min(100_000, Int(a[9]) ?? 0)),
                                               account: account, client: client, preferredID: a[11], requestID: requestID)
@@ -1024,7 +1132,7 @@ enum PreviewPrefetch {
             var ids: UI = [
                 "hero": ["hidden": true], "episodePanel": ["hidden": true], "infoPanel": ["hidden": false], "catalogPanel": ["hidden": true], "heading": ["text": item.Name + " · Info"],
                 "castSection": ["hidden": people.isEmpty],
-                "status": ["text": "Metadata from AIOStreams · ⌘← Back"]
+                "status": ["text": "Metadata from AIOStreams · ⌘[ Back"]
             ]
             for i in 0..<5 {
                 let key = "cast\(i)"
@@ -1097,31 +1205,39 @@ enum PreviewPrefetch {
             }
             let resume = max(0, Int64(a.count > 2 ? a[2] : "") ?? 0)
             if command == "sources" && ["Movie", "Episode"].contains(kind) {
+                let hint = a.count > 5 ? a[5].trimmingCharacters(in: .whitespacesAndNewlines) : ""
+                let context: String
+                if !hint.isEmpty { context = hint }
+                else if let item = try? await client.item(itemID: id) { context = PreviewPresentation.sourceContext(item) }
+                else { context = kind == "Episode" ? "Selected episode" : "Selected movie" }
                 let info = try await client.playbackInfo(itemID: id)
-                var rows: [UI] = [["uid": id, "itemID": id, "kind": "Source", "resume": String(resume), "version": "",
-                                  "rowTitle.text": "Choose in AIOStreams Desktop", "rowSubtitle.text": "Native selector · fallback"]]
+                var rows: [UI] = []
                 var seenVersions = Set<String>()
-                var notices: [UI] = []
+                var noticeCount = 0
                 for (index, source) in info.availableSources.enumerated() {
-                    if source.isNotice {
-                        let error = source.aiostreams?.type == "error" || (source.Name ?? "").contains("429")
-                        notices.append(["uid": "notice-\(index)", "itemID": id, "kind": "Notice", "resume": "0", "version": "",
-                                        "rowTitle.text": (error ? "⚠ " : "ⓘ ") + PreviewPresentation.noticeTitle(source),
-                                        "rowSubtitle.text": PreviewPresentation.noticeFacts(source)])
-                        continue
-                    }
+                    if source.isNotice { noticeCount += 1; continue }
                     guard let version = source.explicitVersionID(itemID: id), seenVersions.insert(version).inserted else { continue }
+                    let columns = PreviewPresentation.sourceColumns(source)
                     rows.append(["uid": version, "itemID": id, "kind": "Source", "resume": String(resume), "version": version,
-                                 "rowTitle.text": "▶ " + PreviewPresentation.sourceTitle(source, index: index),
-                                 "rowSubtitle.text": PreviewPresentation.sourceFacts(source)])
+                                 "sourceName.text": PreviewPresentation.sourceTitle(source, index: index),
+                                 "sourceProvider.text": columns[4], "sourceVideo.text": columns[0],
+                                 "sourceAudio.text": columns[1], "sourceLanguages.text": columns[2],
+                                 "sourceSubtitles.text": columns[3]])
                 }
-                let versionCount = rows.count - 1
-                rows += notices
-                return ["variables": ["activeView": "source", "sourceReturn": a.count > 4 && a[4] == "episode" ? "episode" : "", "sourceOriginID": id],
+                let status = "\(rows.count) versions · \(noticeCount) provider notices hidden"
+                return ["variables": ["activeView": "source", "sourceReturn": a.count > 4 ? a[4] : "", "sourceOriginID": id,
+                                      "sourceKind": kind, "sourceResume": String(resume), "sourceTitle": context],
                         "update": ["relayout": true, "ids": [
-                            "hero": ["hidden": true], "episodePanel": ["hidden": true], "infoPanel": ["hidden": true], "catalogPanel": ["hidden": true], "details": ["hidden": true, "enabled": false], "desktop": ["hidden": true, "enabled": false], "sources": ["hidden": true, "enabled": false], "heading": ["text": "Select source"], "status": ["text": "\(versionCount) versions · \(notices.count) notices · ↵ Play"],
-                            "postersZone": ["hidden": true], "resultsZone": ["hidden": false],
-                            "posters": ["hidden": true], "results": ["hidden": false, "focus": true, "data": ["type": "basic", "src": rows]],
+                            "hero": ["hidden": true], "episodePanel": ["hidden": true], "infoPanel": ["hidden": true], "catalogPanel": ["hidden": true],
+                            "windowBackdrop": ["hidden": true], "windowBackdropWash": ["hidden": true],
+                            "details": ["hidden": true, "enabled": false], "desktop": ["hidden": true, "enabled": false], "sources": ["hidden": true, "enabled": false],
+                            "heading": ["text": "Select source"], "sourceHeading": ["text": context],
+                            "sourceSummary": ["text": status], "status": ["text": "↵ Play · ⌘R Refresh · ⌘[ Back"],
+                            "postersZone": ["hidden": true], "resultsZone": ["hidden": true],
+                            "posters": ["hidden": true], "results": ["hidden": true],
+                            "sourcePanel": ["hidden": false], "sourceRows": ["focus": !rows.isEmpty, "data": ["type": "basic", "src": rows],
+                               "placeholder": "No explicit versions available. Try Refresh or Desktop selector."],
+                            "sourceNative": ["focus": rows.isEmpty],
                             "previousPage": ["enabled": false], "nextPage": ["enabled": false]
                         ]]]
             }
