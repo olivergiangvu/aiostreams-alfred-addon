@@ -312,6 +312,17 @@ struct JellyfinClient {
         ], body: body)
     }
 
+    // Bounded metadata-only batch for ambiguous completed season aggregates.
+    func seasonProgressEpisodes(seriesID: String) async throws -> JellyfinPage {
+        let id = try AIOStreamsLink.normalizedID(seriesID)
+        return try await request("Shows/\(id)/Episodes", query: userQuery() + [
+            .init(name: "EnableUserData", value: "true"),
+            .init(name: "Fields", value: ""),
+            .init(name: "StartIndex", value: "0"),
+            .init(name: "Limit", value: "2000")
+        ], timeout: 3)
+    }
+
     func episodes(seriesID: String, seasonID: String? = nil, start: Int = 0, limit: Int = 100) async throws -> JellyfinPage {
         guard let login else { throw AIOClientError.unauthenticated }
         let id = try AIOStreamsLink.normalizedID(seriesID)

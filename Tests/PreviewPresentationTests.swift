@@ -251,6 +251,29 @@ import Foundation
         {"Id":"e","Name":"Future","Type":"Episode","LocationType":"Virtual"}
         """)
         assert(PreviewPresentation.isUnaired(virtualEpisode))
+        assert(PreviewPresentation.seasonTotalProgress(partialSeason) == 60)
+        assert(PreviewPresentation.artworkProgress(partialSeason) == 60)
+        assert(PreviewPresentation.seasonTotalProgress(allFuture) == 0)
+        assert(!PreviewPresentation.artworkComplete(allFuture))
+        assert(PreviewPresentation.artworkProgress(allFuture) == nil)
+        assert(PreviewPresentation.seasonTotalProgress(caughtUp) == nil)
+        assert(!PreviewPresentation.artworkComplete(caughtUp))
+        let completeSeason = try item("""
+        {"Id":"s","Name":"Season","Type":"Season","IndexNumber":2,"ChildCount":2,"UserData":{"Played":true,"UnplayedItemCount":0,"PlayedPercentage":100}}
+        """)
+        let played1 = try item("""
+        {"Id":"e1","Name":"A","Type":"Episode","ParentIndexNumber":2,"UserData":{"Played":true}}
+        """)
+        let played2 = try item("""
+        {"Id":"e2","Name":"B","Type":"Episode","ParentIndexNumber":2,"UserData":{"Played":true}}
+        """)
+        let upcoming2 = try item("""
+        {"Id":"e2","Name":"B","Type":"Episode","ParentIndexNumber":2,"PremiereDate":"2099-01-01T00:00:00Z","UserData":{"Played":false}}
+        """)
+        assert(PreviewPresentation.seasonTotalProgress(completeSeason, episodes: [played1, upcoming2]) == 50)
+        assert(PreviewPresentation.seasonTotalProgress(completeSeason, episodes: [played1, played2]) == 100)
+        assert(PreviewPresentation.seasonTotalProgress(completeSeason, episodes: [played1]) == nil)
+        assert(PreviewPresentation.seasonFacts(completeSeason, episodes: [played1, upcoming2]) == "1/1 watched · 1 unaired")
         print("Preview presentation tests passed")
     }
 }

@@ -62,7 +62,7 @@ struct PreviewArtwork {
 
     // All visible hero art, including season posters, shares the existing
     // two-second deadline and four-connection session. No request on keypress.
-    func heroAssets(for item: JellyfinItem, seasons: [JellyfinItem]) async -> [String: String] {
+    func heroAssets(for item: JellyfinItem, seasons: [JellyfinItem], seasonProgress: [String: Int] = [:]) async -> [String: String] {
         defer { session.finishTasksAndInvalidate() }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                   attributes: [.posixPermissions: 0o700])
@@ -79,9 +79,13 @@ struct PreviewArtwork {
         let result = await bounded(jobs) { job in
             switch job {
             case .poster(let media):
+                if media.Type == "Season" {
+                    let percent = seasonProgress[media.Id]
+                    let original = await path(for: media, preferSeriesPoster: true, watchedOverride: percent == 100)
+                    return (media.Id, progressPath(original, percent: percent))
+                }
                 let original = await path(for: media, preferSeriesPoster: true)
-                // Hero poster itself stays clean; season tiles get aggregate progress.
-                return (media.Id, media.Type == "Season" ? progressPath(original, for: media) : original)
+                return (media.Id, original)
             case .logo(let id, let tag): return ("hero-logo", await fetch(id: id, tag: tag, watched: false, kind: "Logo"))
             case .backdrop(let id, let tag): return ("hero-backdrop", await fetch(id: id, tag: tag, watched: false, kind: "Backdrop"))
             }
@@ -113,7 +117,7 @@ struct PreviewArtwork {
         }
     }
 
-    private func path(for item: JellyfinItem, preferSeriesPoster: Bool, decorated: Bool = true, cacheOnly: Bool = false) async -> String? {
+    private func path(for item: JellyfinItem, preferSeriesPoster: Bool, decorated: Bool = true, cacheOnly: Bool = false, watchedOverride: Bool? = nil) async -> String? {
         let seriesPoster = preferSeriesPoster && item.Type == "Episode" && item.SeriesId != nil && item.SeriesPrimaryImageTag != nil
         let ownTag = item.ImageTags?["Primary"]
         let seasonFallback = item.Type == "Season" && item.SeriesId != nil &&
@@ -121,9 +125,9 @@ struct PreviewArtwork {
         let useSeries = seriesPoster || seasonFallback
         let id = useSeries ? (item.SeriesId ?? item.Id) : item.Id
         let tag = useSeries ? item.SeriesPrimaryImageTag : ownTag
-        if let path = await fetch(id: id, tag: tag, watched: decorated && PreviewPresentation.artworkComplete(item), cacheOnly: cacheOnly) { return path }
+        if let path = await fetch(id: id, tag: tag, watched: decorated && (watchedOverride ?? PreviewPresentation.artworkComplete(item)), cacheOnly: cacheOnly) { return path }
         if item.Type == "Season", !useSeries, let sid = item.SeriesId, let stag = item.SeriesPrimaryImageTag {
-            return await fetch(id: sid, tag: stag, watched: decorated && PreviewPresentation.artworkComplete(item), cacheOnly: cacheOnly)
+            return await fetch(id: sid, tag: stag, watched: decorated && (watchedOverride ?? PreviewPresentation.artworkComplete(item)), cacheOnly: cacheOnly)
         }
         return nil
     }
@@ -203,7 +207,11 @@ struct PreviewArtwork {
     // tick if applicable), then generate a small derivative locally.
     // Separate cache prevents playback changes evicting downloaded artwork.
     private func progressPath(_ original: String?, for item: JellyfinItem) -> String? {
-        guard let original, let percent = PreviewPresentation.artworkProgress(item),
+        progressPath(original, percent: PreviewPresentation.artworkProgress(item))
+    }
+
+    private func progressPath(_ original: String?, percent: Int?) -> String? {
+        guard let original, let percent, percent > 0, percent < 100,
               !Task.isCancelled else { return original }
         let folder = directory.appendingPathComponent("progress-v1", isDirectory: true)
         let identity = "v2|" + URL(fileURLWithPath: original).lastPathComponent + "|" + String(percent)

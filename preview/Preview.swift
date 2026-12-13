@@ -384,7 +384,21 @@ enum PreviewBrowseCache {
             playLabel = (targetResume > 0 ? "Resume " : "Play ") + code
         } else { playLabel = targetResume > 0 ? "Resume" : "Play" }
         let seasonItems = (seasonPage?.Items ?? []).filter { $0.Type == "Season" }
-        let images = await PreviewArtwork(client: client, account: account).heroAssets(for: item, seasons: seasonItems)
+        // Only request episodes when the aired-only ratio cannot establish
+        // total progress. One bounded batch for the entire show, not N seasons.
+        let needsCounts = seasonItems.contains {
+            $0.ChildCount ?? 0 > 0 && PreviewPresentation.seasonTotalProgress($0) == nil
+        }
+        let countPage = needsCounts ? (try? await client.seasonProgressEpisodes(seriesID: id)) : nil
+        let countEpisodes: [JellyfinItem]? = countPage.flatMap { page in
+            guard let total = page.TotalRecordCount, total == page.Items.count else { return nil }
+            return page.Items
+        }
+        var seasonProgress: [String: Int] = [:]
+        for season in seasonItems {
+            seasonProgress[season.Id] = PreviewPresentation.seasonTotalProgress(season, episodes: countEpisodes)
+        }
+        let images = await PreviewArtwork(client: client, account: account).heroAssets(for: item, seasons: seasonItems, seasonProgress: seasonProgress)
         let image: UI = images[item.Id].map { ["image": ["type": "file", "src": $0], "hidden": false] } ?? ["hidden": true]
         var ids: UI = [
             "hero": ["hidden": false], "episodePanel": ["hidden": true], "infoPanel": ["hidden": true], "catalogPanel": ["hidden": true], "resultsZone": ["hidden": true], "postersZone": ["hidden": true],
@@ -444,7 +458,7 @@ enum PreviewBrowseCache {
             let seasonArt = images
             let seasons: [UI] = seasonItems.compactMap { season in
                 guard let sid = try? AIOStreamsLink.normalizedID(season.Id) else { return nil }
-                let facts = PreviewPresentation.seasonFacts(season).components(separatedBy: " · ")
+                let facts = PreviewPresentation.seasonFacts(season, episodes: countEpisodes).components(separatedBy: " · ")
                 var row: UI = ["uid": sid, "itemID": sid, "kind": "Season",
                                "seasonName.text": season.Name, "seasonProgress.text": facts.first ?? "",
                                "seasonExtra.text": facts.dropFirst().joined(separator: " · "),

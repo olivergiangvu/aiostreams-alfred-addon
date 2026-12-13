@@ -137,6 +137,7 @@ enum PreviewPresentation {
     static func progressPercent(_ item: JellyfinItem) -> Int? {
         let kind = item.Type ?? ""
         guard ["Movie", "Episode", "Series", "Season"].contains(kind) else { return nil }
+        if kind == "Season" { return seasonTotalProgress(item) }
         if isWatched(item) { return 100 }
         if let pct = item.UserData?.PlayedPercentage, pct.isFinite, pct > 0 {
             return pct >= 100 ? 100 : min(99, max(1, Int(pct.rounded())))
@@ -154,7 +155,7 @@ enum PreviewPresentation {
     }
 
     static func artworkProgress(_ item: JellyfinItem) -> Int? {
-        guard let percent = progressPercent(item), percent < 100 else { return nil }
+        guard let percent = progressPercent(item), percent > 0, percent < 100 else { return nil }
         return percent
     }
 
@@ -456,7 +457,38 @@ enum PreviewPresentation {
         return aired
     }
 
-    static func seasonFacts(_ item: JellyfinItem) -> String {
+    // Season artwork measures completion of the entire planned season,
+    // unlike the API's aired-only watch percentage.
+    static func seasonTotalProgress(_ item: JellyfinItem, episodes: [JellyfinItem]? = nil) -> Int? {
+        guard item.Type == "Season", let total = item.ChildCount, total > 0 else { return nil }
+        let watched: Int
+        if let aired = airedSeasonCount(item), let remaining = item.UserData?.UnplayedItemCount {
+            watched = aired - remaining
+        } else if let episodes, let number = item.IndexNumber {
+            let members = episodes.filter { $0.Type == "Episode" && $0.ParentIndexNumber == number }
+            guard members.count == total, Set(members.map(\.Id)).count == total else { return nil }
+            watched = members.filter { !isUnaired($0) && $0.UserData?.Played == true }.count
+        } else if item.UserData?.PlayedPercentage == 0 {
+            watched = 0
+        } else {
+            return nil
+        }
+        if watched == total { return 100 }
+        if watched == 0 { return 0 }
+        return min(99, max(1, Int((100 * Double(watched) / Double(total)).rounded())))
+    }
+
+    static func seasonFacts(_ item: JellyfinItem, episodes: [JellyfinItem]? = nil) -> String {
+        if let episodes, let number = item.IndexNumber, let total = item.ChildCount, total > 0 {
+            let members = episodes.filter { $0.Type == "Episode" && $0.ParentIndexNumber == number }
+            if members.count == total, Set(members.map(\.Id)).count == total {
+                let aired = members.filter { !isUnaired($0) }
+                let watched = aired.filter { $0.UserData?.Played == true }.count
+                let future = total - aired.count
+                if aired.isEmpty { return "\(total) unaired" }
+                return "\(watched)/\(aired.count) watched" + (future > 0 ? " · \(future) unaired" : "")
+            }
+        }
         if let total = item.ChildCount, let remaining = item.UserData?.UnplayedItemCount,
            let aired = airedSeasonCount(item) {
             let future = total - aired

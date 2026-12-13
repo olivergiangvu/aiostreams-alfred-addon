@@ -138,3 +138,7 @@ AIOStreams ChildCount includes scheduled episodes, while UnplayedItemCount and P
 ### Back-only browse snapshot cache
 
 Search and Catalog pages retain a private account-scoped UI snapshot for 45 seconds, up to 16 pages. Back restores rows, page and artwork jobs without another metadata request; missing/evicted artwork or expired data falls back to the usual fetch. Explicit Search/Catalog navigation and Continue Watching always use fresh metadata. Reconfiguration/disconnect clears snapshots. No raw responses or stream tokens are stored. Scroll restoration remains best-effort via selected UID; season/episode/info screens are not yet cached. Local build/runtime tests pending.
+
+### Preview 3.15.1 — full-season artwork progress
+
+Season progress uses watched / ChildCount (including unaired); captions and remaining badges retain aired-only semantics. A complete aired aggregate is ambiguous, so one show-wide episode batch (3-second timeout, up to 2000 records) is used only where necessary. Incomplete batches or unverifiable season counts suppress the bar/tick instead of guessing. Full-season 100% renders only a tick. No change to movie/episode or series browse progress. macOS/live validation pending.
