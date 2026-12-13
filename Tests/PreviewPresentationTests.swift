@@ -122,6 +122,22 @@ import Foundation
         assert(report.contains("Last PlaybackInfo: 6.60 s"))
         assert(!report.contains("secret.invalid") && !report.contains("token=abc") && !report.contains("private-filename"))
         assert(PreviewPresentation.contentFocusTarget(view: "settings", preferred: "diagnosticCopy") == "diagnosticCopy")
+        // Optional workflow configuration must preserve existing sessions.
+        let emptyConfig = PreviewConnectionConfiguration(environment: [:])
+        assert(emptyConfig.matches(server: "https://private.example/jellyfin", username: nil))
+        let configured = PreviewConnectionConfiguration(environment: [
+            "aio_server": " HTTPS://Example.COM:443/jellyfin/ ", "aio_username": " viewer "])
+        assert(configured.matches(server: "https://example.com/jellyfin", username: "viewer"))
+        assert(!configured.matches(server: "https://other.example/jellyfin", username: "viewer"))
+        assert(!configured.matches(server: "https://example.com/other", username: "viewer"))
+        assert(!configured.matches(server: "https://example.com/jellyfin", username: "other"))
+        assert(!configured.matches(server: "https://example.com/jellyfin", username: nil))
+        assert(PreviewConnectionConfiguration.normalizedServer("https://example.com/a%2Fb/") == "https://example.com/a%2Fb")
+        for value in ["http://example.com", "https://user:pass@example.com", "https://example.com?token=abc",
+                      "https://example.com/#secret", "https://", "not a URL"] {
+            assert(PreviewConnectionConfiguration.normalizedServer(value) == nil)
+        }
+        assert(!PreviewConnectionConfiguration(environment: ["aio_server": "bad"]).matches(server: "bad", username: nil))
         let legacyPrefs = try JSONDecoder().decode(PreviewPreferences.self,
             from: Data("{\"browseBackdrop\":true,\"detailBackdrop\":false,\"prefetch\":true}".utf8))
         assert(legacyPrefs.combineSearch != true && !legacyPrefs.detailBackdrop)
