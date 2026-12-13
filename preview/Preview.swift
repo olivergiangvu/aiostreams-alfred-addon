@@ -653,11 +653,11 @@ enum PreviewPrefetch {
             case "catalogPicker":
                 legend = "↵ Open · ⌘⇧P Pin / Unpin · ⌥1–6 Category · ⌘F Filter · ⌘[ Back"
             case "season":
-                legend = "↵ Episodes · ⌘P Play · ⌘S Sources · ⌘[ Back"
+                legend = "↵ Episodes · ⌘P Play · ⌘S Sources · ⌘⇧B Watchlist · ⌘[ Back"
             case "hero":
-                legend = "↵ Play · ⌘S Sources · ⌘↑ Seasons · ⌘←/→ Page"
+                legend = "↵ Play · ⌘S Sources · ⌘⇧B Watchlist · ⌘↑ Seasons · ⌘←/→ Page"
             case "movie":
-                legend = "⌘P Play · ⌘S Sources · ⌘I Info · ⌘[ Back"
+                legend = "⌘P Play · ⌘S Sources · ⌘⇧B Watchlist · ⌘I Info · ⌘[ Back"
             case "source":
                 legend = "↵ Play · ⌘F Filter · ⌘⇧F Clear · ⌘R Refresh · ⌘⇧C Copy · ⌘[ Back"
             case "settings":
@@ -694,7 +694,10 @@ enum PreviewPrefetch {
             vars["contentFocus"] = target
             vars["focusZone"] = target
             let browse = view == "grid" || view == "list"
-            ids["watchToggle"] = ["hidden": !(browse || ["movie", "season", "hero", "info"].contains(view))]
+            var watchControl = ids["watchToggle"] as? UI ?? [:]
+            watchControl["hidden"] = !(browse || ["movie", "season", "hero", "info"].contains(view))
+            if browse { watchControl["image"] = ["type": "symbol", "src": "heart.circle", "size": ["width": 16]] as UI }
+            ids["watchToggle"] = watchControl
             for pager in ["previousPage", "nextPage"] {
                 var control = ids[pager] as? UI ?? [:]
                 control["hidden"] = !browse
@@ -1107,6 +1110,7 @@ enum PreviewPrefetch {
                             "hidden": (item.Studios ?? []).compactMap(\.Name).isEmpty],
             "movieRelease": ["text": [item.PremiereDate.map { String($0.prefix(10)) }, item.ProductionLocations?.joined(separator: ", ")].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")],
             "heroFacts": ["text": PreviewPresentation.heroFacts(item)],
+            "watchToggle": ["image": ["type": "symbol", "src": item.UserData?.IsFavorite == true ? "heart.fill" : "heart.circle", "size": ["width": 16]]],
             
             "heroGenres": ["text": (item.Genres ?? []).joined(separator: " · ")],
             "heroMore": ["hidden": false],
@@ -1802,7 +1806,7 @@ enum PreviewPrefetch {
                     return refreshed
                 } catch { return update(["status": ["text": message + " · Reopen to refresh display."]]) }
             }
-            return update(["status": ["text": message]])
+            return update(["status": ["text": message], "watchToggle": ["image": ["type": "symbol", "src": current ? "heart.circle" : "heart.fill", "size": ["width": 16]]]])
         case "resume", "next": return try await continuePage(offset: offset, account: account, client: client, requestID: requestID)
         case "catalog":
             guard let key = a.first else { return [:] }
