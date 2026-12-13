@@ -119,3 +119,7 @@ AIOStreams server aggregate percentage and playback percentage are distinct by i
 ## Preview 3.8 UI refinements
 
 Artwork-only completion can display a tick for exact 100% even if Played has not yet propagated; watch state is not written. Never round incomplete progress to 100. Partial progress derivative reserves a dark footer, with v2 cache key, existing pruning and no extra request. Larger 16:9 episode rows and fixed primary action width. Existing episode paging and selection remain unchanged.
+
+## Preview 3.9 split episode browser
+
+The episode list page is the source of truth for selection metadata; a native changed JSON action updates the right pane from row fields, including its cached artwork path. Separate panel avoids competing with the series hero. Explicit selected ID and resume position continue to drive playback, with no new API work on highlight. Source Back retains episode page/selection. No modification to server watch state.

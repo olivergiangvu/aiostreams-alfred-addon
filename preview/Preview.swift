@@ -136,7 +136,7 @@ enum PreviewRequest {
         return ["variables": ["activeView": grid ? "grid" : "list", "browseMode": mode, "browseKey": key,
                               "browseOffset": String(offset), "browsePageSize": String(pageSize)],
                 "update": ["relayout": true, "ids": [
-                    "hero": ["hidden": true], "infoPanel": ["hidden": true], "catalogPanel": ["hidden": true], "details": ["hidden": false, "enabled": true], "desktop": ["hidden": false, "enabled": true], "sources": ["hidden": false, "enabled": true], "heading": ["text": title], "status": ["text": "\(countLabel)\(watchedSummary)\(notice) · ↵ Open"],
+                    "hero": ["hidden": true], "episodePanel": ["hidden": true], "infoPanel": ["hidden": true], "catalogPanel": ["hidden": true], "details": ["hidden": false, "enabled": true], "desktop": ["hidden": false, "enabled": true], "sources": ["hidden": false, "enabled": true], "heading": ["text": title], "status": ["text": "\(countLabel)\(watchedSummary)\(notice) · ↵ Open"],
                     "resultsZone": ["hidden": grid], "postersZone": ["hidden": !grid],
                     "results": grid ? ["hidden": true] : data.merging(["hidden": false, "focus": !rows.isEmpty]) { _, n in n },
                     "posters": grid ? data.merging(["hidden": false, "focus": !rows.isEmpty]) { _, n in n } : ["hidden": true],
@@ -177,7 +177,7 @@ enum PreviewRequest {
         let images = await PreviewArtwork(client: client, account: account).heroAssets(for: item, seasons: seasonItems)
         let image: UI = images[item.Id].map { ["image": ["type": "file", "src": $0], "hidden": false] } ?? ["hidden": true]
         var ids: UI = [
-            "hero": ["hidden": false], "infoPanel": ["hidden": true], "catalogPanel": ["hidden": true], "resultsZone": ["hidden": true], "postersZone": ["hidden": true],
+            "hero": ["hidden": false], "episodePanel": ["hidden": true], "infoPanel": ["hidden": true], "catalogPanel": ["hidden": true], "resultsZone": ["hidden": true], "postersZone": ["hidden": true],
             "results": ["hidden": true], "posters": ["hidden": true],
             "details": ["hidden": true, "enabled": false], "desktop": ["hidden": true, "enabled": false], "sources": ["hidden": true, "enabled": false],
             "heading": ["text": series ? "Series details" : "Title details"],
@@ -200,13 +200,9 @@ enum PreviewRequest {
             "heroMore": ["hidden": false],
             "heroOverview": ["text": item.Overview.flatMap { $0.isEmpty ? nil : $0 } ?? "No synopsis available."],
             "heroImage": image, "heroPlay": ["hidden": !playable, "focus": playable && !series, "text": playLabel], "heroSources": ["hidden": !playable],
-            "heroRows": ["hidden": true, "data": ["type": "basic", "src": []]],
             "seasonGrid": ["hidden": true, "data": ["type": "basic", "src": []]],
-            "seasonZone": ["hidden": true], "heroRowsZone": ["hidden": true],
-            "heroPages": ["hidden": true],
+            "seasonZone": ["hidden": true],
             "heroSection": ["hidden": !series, "text": "Seasons"],
-            "heroSeasonBack": ["hidden": true], "heroEpisodeSources": ["hidden": true],
-            "heroPrevious": ["hidden": true], "heroNext": ["hidden": true],
             "previousPage": ["enabled": false], "nextPage": ["enabled": false],
             "status": ["text": "⌘← Back · ⌘L Search"]
         ]
@@ -252,7 +248,7 @@ enum PreviewRequest {
             } else {
                 // Some providers do not expose explicit seasons. Preserve the working
                 // all-episodes route instead of making those series inaccessible.
-                let fallback = try await heroEpisodes(seriesID: id, seasonID: "", offset: 0, account: account, client: client)
+                let fallback = try await heroEpisodes(seriesID: id, seasonID: "", offset: 0, account: account, client: client, preferredID: targetID)
                 if let changes = (fallback["update"] as? UI)?["ids"] as? UI { ids.merge(changes) { _, new in new } }
                 if let vars = fallback["variables"] as? UI { variables.merge(vars) { _, new in new } }
             }
@@ -261,36 +257,62 @@ enum PreviewRequest {
     }
 
     static func heroEpisodes(seriesID: String, seasonID: String, offset: Int,
-                             account: PreviewAccount, client: JellyfinClient) async throws -> UI {
+                             account: PreviewAccount, client: JellyfinClient, preferredID: String = "") async throws -> UI {
         let page = try await client.episodes(seriesID: seriesID, seasonID: seasonID.isEmpty ? nil : seasonID, start: offset, limit: 12)
         let items = page.Items.filter { $0.Type == "Episode" }
         let artwork = await PreviewArtwork(client: client, account: account).paths(for: items, preferSeriesPoster: false)
+        let placeholder = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+            .appendingPathComponent("AIOStreams.alfredui/assets/episode-placeholder.svg").path
         let rows: [UI] = items.compactMap { item in
             guard let id = try? AIOStreamsLink.normalizedID(item.Id) else { return nil }
-            let title = [PreviewPresentation.episodeCode(item), item.Name].compactMap { $0 }.joined(separator: " · ")
-            var row: UI = ["uid": id, "itemID": id, "kind": "Episode",
-                           "resume": String(PreviewPresentation.resumeMS(item)),
-                           "heroRowTitle.text": title, "heroRowSubtitle.text": PreviewPresentation.episodeFacts(item, hasArtwork: artwork[item.Id] != nil),
-                           "heroRowImage.hidden": artwork[item.Id] == nil,
-                           "heroRowPlaceholder.hidden": artwork[item.Id] != nil]
-            if let path = artwork[item.Id] { row["heroRowImage.image"] = ["type": "file", "src": path] }
-            return row
+            let code = PreviewPresentation.episodeCode(item) ?? "Episode"
+            let title = item.Name.replacingOccurrences(of: "\n", with: " ")
+            let state = PreviewPresentation.episodeState(item)
+            let facts = PreviewPresentation.episodePreviewFacts(item)
+            let path = artwork[item.Id] ?? placeholder
+            return ["uid": id, "itemID": id, "kind": "Episode",
+                    "resume": String(PreviewPresentation.resumeMS(item)),
+                    "heroRowTitle.text": title,
+                    "heroRowSubtitle.text": code + " · " + state,
+                    "heroRowDate.text": PreviewPresentation.episodeRelease(item),
+                    "heroRowImage.image": ["type": "file", "src": path],
+                    "previewTitle": title, "previewCode": code, "previewFacts": facts,
+                    "previewOverview": PreviewPresentation.episodeOverview(item),
+                    "previewState": state, "previewImage": path,
+                    "previewPlay": PreviewPresentation.episodeActionLabel(item)]
         }
+        let preferred = (try? AIOStreamsLink.normalizedID(preferredID)) ?? ""
+        let selected = rows.first(where: { ($0["uid"] as? String) == preferred }) ?? rows.first
+        let selectedID = selected?["uid"] as? String ?? ""
         let more = page.Items.count >= 12 && (page.TotalRecordCount.map { offset + page.Items.count < $0 } ?? true)
         let watched = items.filter(PreviewPresentation.isWatched).count
         let range = rows.isEmpty ? "No episodes" : "\(offset + 1)–\(offset + page.Items.count) / \(page.TotalRecordCount.map(String.init) ?? "?")"
+        var ids: UI = [
+            "hero": ["hidden": true], "episodePanel": ["hidden": false],
+            "resultsZone": ["hidden": true], "postersZone": ["hidden": true], "infoPanel": ["hidden": true], "catalogPanel": ["hidden": true],
+            "results": ["hidden": true], "posters": ["hidden": true],
+            "heading": ["text": items.first?.SeriesName.map { $0 + " · Episodes" } ?? "Episodes"],
+            "episodeListHeading": ["text": "\(watched)/\(items.count) watched · \(range)"],
+            "heroRows": ["hidden": false, "focus": !rows.isEmpty, "select": selectedID,
+                         "data": ["type": "basic", "src": rows]],
+            "episodeTitle": ["text": selected?["previewTitle"] as? String ?? "No episodes available"],
+            "episodeCode": ["text": selected?["previewCode"] as? String ?? ""],
+            "episodeFacts": ["text": selected?["previewFacts"] as? String ?? ""],
+            "episodeOverview": ["text": selected?["previewOverview"] as? String ?? ""],
+            "episodeState": ["text": selected?["previewState"] as? String ?? ""],
+            "episodeImage": ["image": ["type": "file", "src": selected?["previewImage"] as? String ?? placeholder]],
+            "episodePlay": ["text": selected?["previewPlay"] as? String ?? "Play", "enabled": !rows.isEmpty],
+            "heroEpisodeSources": ["enabled": !rows.isEmpty],
+            "heroSeasonBack": ["enabled": !seasonID.isEmpty],
+            "heroPrevious": ["enabled": offset > 0],
+            "heroNext": ["enabled": more],
+            "previousPage": ["enabled": false], "nextPage": ["enabled": false],
+            "status": ["text": "\(range) · ↑↓ Select · ↵ Play"]
+        ]
+        // Navigation into the split panel never exposes stale grid actions.
+        for key in ["details", "desktop", "sources"] { ids[key] = ["hidden": true, "enabled": false] }
         return ["variables": ["activeView": "hero", "heroSeasonID": seasonID, "heroOffset": String(offset)],
-                "update": ["relayout": true, "ids": [
-                    "movieSummary": ["hidden": true], "seasonGrid": ["hidden": true], "seasonZone": ["hidden": true],
-                    "heroRowsZone": ["hidden": false], "heroPages": ["hidden": offset == 0 && !more],
-                    "heroSection": ["hidden": false, "text": "Episodes · \(watched)/\(items.count) watched (page)"],
-                    "heroRows": ["hidden": false, "focus": !rows.isEmpty, "data": ["type": "basic", "src": rows]],
-                    "heroSeasonBack": ["hidden": seasonID.isEmpty], "heroEpisodeSources": ["hidden": rows.isEmpty],
-                    "heroSources": ["hidden": true],
-                    "heroPrevious": ["hidden": false, "enabled": offset > 0],
-                    "heroNext": ["hidden": false, "enabled": more],
-                    "status": ["text": "\(range) · ↵ Play · Sources"]
-                ]]]
+                "update": ["relayout": true, "ids": ids]]
     }
 
     static func continuePage(offset: Int, account: PreviewAccount, client: JellyfinClient) async throws -> UI {
@@ -332,7 +354,7 @@ enum PreviewRequest {
                          "catalogRowIcon.image": ["type": "symbol", "src": symbol]])
         }
         var ids: UI = [
-            "catalogPanel": ["hidden": false], "hero": ["hidden": true], "infoPanel": ["hidden": true],
+            "catalogPanel": ["hidden": false], "hero": ["hidden": true], "episodePanel": ["hidden": true], "infoPanel": ["hidden": true],
             "postersZone": ["hidden": true], "resultsZone": ["hidden": true],
             "posters": ["hidden": true], "results": ["hidden": true],
             "details": ["hidden": true, "enabled": false], "desktop": ["hidden": true, "enabled": false],
@@ -416,13 +438,20 @@ enum PreviewRequest {
             }
             return try await detail(a[0], account: account, client: client)
         case "navigate-back":
-            if a.count == 8, a[0] == "info" {
+            if a.count >= 12, a[0] == "source", a[10] == "episode" {
+                return try await heroEpisodes(seriesID: a[1], seasonID: a[8], offset: max(0, min(100_000, Int(a[9]) ?? 0)),
+                                              account: account, client: client, preferredID: a[11])
+            }
+            if a.count >= 8, a[0] == "hero" {
                 return try await detail(a[5].isEmpty ? a[1] : a[5], account: account, client: client)
             }
-            if a.count == 8, a[0] == "catalogPicker" {
+            if a.count >= 8, a[0] == "info" {
+                return try await detail(a[5].isEmpty ? a[1] : a[5], account: account, client: client)
+            }
+            if a.count >= 8, a[0] == "catalogPicker" {
                 return try await continuePage(offset: 0, account: account, client: client)
             }
-            if a.count == 8, a[2] == "catalog", ["grid", "list"].contains(a[0]) {
+            if a.count >= 8, a[2] == "catalog", ["grid", "list"].contains(a[0]) {
                 return try await catalogPicker(group: a[6], term: a[7], account: account, client: client)
             }
             if a.count >= 5 { return try await handle(["back", a[2], a[3], a[4]], requestID: requestID) }
@@ -434,7 +463,7 @@ enum PreviewRequest {
             let people = PreviewPresentation.cast(item)
             let portraits = await PreviewArtwork(client: client, account: account).portraits(for: people)
             var ids: UI = [
-                "hero": ["hidden": true], "infoPanel": ["hidden": false], "catalogPanel": ["hidden": true], "heading": ["text": item.Name + " · Info"],
+                "hero": ["hidden": true], "episodePanel": ["hidden": true], "infoPanel": ["hidden": false], "catalogPanel": ["hidden": true], "heading": ["text": item.Name + " · Info"],
                 "castSection": ["hidden": people.isEmpty],
                 "status": ["text": "Metadata from AIOStreams · ⌘← Back"]
             ]
@@ -470,7 +499,7 @@ enum PreviewRequest {
             return ["variables": ["activeView": "info"], "update": ["relayout": true, "ids": ids]]
         case "hero-season":
             guard a.count >= 2, !a[1].isEmpty else { return [:] }
-            return try await heroEpisodes(seriesID: a[0], seasonID: a[1], offset: 0, account: account, client: client)
+            return try await heroEpisodes(seriesID: a[0], seasonID: a[1], offset: 0, account: account, client: client, preferredID: a.count > 2 ? a[2] : "")
         case "hero-episode-page":
             guard a.count == 4, let old = Int(a[2]), old >= 0, old < 100_000 else { return [:] }
             let next = max(0, old + (a[3] == "next" ? 12 : -12))
@@ -516,9 +545,9 @@ enum PreviewRequest {
                 }
                 let versionCount = rows.count - 1
                 rows += notices
-                return ["variables": ["activeView": "source"],
+                return ["variables": ["activeView": "source", "sourceReturn": a.count > 4 && a[4] == "episode" ? "episode" : "", "sourceOriginID": id],
                         "update": ["relayout": true, "ids": [
-                            "hero": ["hidden": true], "infoPanel": ["hidden": true], "catalogPanel": ["hidden": true], "details": ["hidden": true, "enabled": false], "desktop": ["hidden": true, "enabled": false], "sources": ["hidden": true, "enabled": false], "heading": ["text": "Select source"], "status": ["text": "\(versionCount) versions · \(notices.count) notices · ↵ Play"],
+                            "hero": ["hidden": true], "episodePanel": ["hidden": true], "infoPanel": ["hidden": true], "catalogPanel": ["hidden": true], "details": ["hidden": true, "enabled": false], "desktop": ["hidden": true, "enabled": false], "sources": ["hidden": true, "enabled": false], "heading": ["text": "Select source"], "status": ["text": "\(versionCount) versions · \(notices.count) notices · ↵ Play"],
                             "postersZone": ["hidden": true], "resultsZone": ["hidden": false],
                             "posters": ["hidden": true], "results": ["hidden": false, "focus": true, "data": ["type": "basic", "src": rows]],
                             "previousPage": ["enabled": false], "nextPage": ["enabled": false]

@@ -157,6 +157,22 @@ import Foundation
         {"Id":"episode","Name":"Episode","Type":"Episode","RunTimeTicks":1000,"UserData":{"PlaybackPositionTicks":999}}
         """)
         assert(PreviewPresentation.artworkProgress(nearEndPosition) == 99)
+        let epMetadata = try item("""
+        {"Id":"ep","Name":"Episode 2","Type":"Episode","ParentIndexNumber":1,"IndexNumber":2,"PremiereDate":"2026-12-01T00:00:00Z","Overview":"An episode synopsis.","RunTimeTicks":23400000000,"OfficialRating":"TV-MA","CommunityRating":8.5,"UserData":{"Played":false,"PlaybackPositionTicks":6000000000}}
+        """)
+        let fixedNow = Date(timeIntervalSince1970: 1797120000)
+        assert(PreviewPresentation.episodeRelease(epMetadata, now: fixedNow) == "Aired 1 Dec 2026")
+        assert(PreviewPresentation.episodeOverview(epMetadata) == "An episode synopsis.")
+        assert(PreviewPresentation.episodePreviewFacts(epMetadata).contains("TV-MA"))
+        assert(PreviewPresentation.episodePreviewFacts(epMetadata).contains("★ 8.5"))
+        assert(PreviewPresentation.episodeActionLabel(epMetadata) == "Resume S01E02")
+        assert(PreviewPresentation.episodeState(epMetadata).hasPrefix("▶ Resume"))
+        let futureEP = try item("""
+        {"Id":"ep","Name":"Future","Type":"Episode","PremiereDate":"2030-01-02"}
+        """)
+        assert(PreviewPresentation.episodeRelease(futureEP, now: fixedNow) == "Airs 2 Jan 2030")
+        assert(PreviewPresentation.episodeOverview(futureEP) == "No episode synopsis available.")
+        assert(PreviewPresentation.episodeRelease(nextProgress, now: fixedNow) == "Release date unavailable")
         print("Preview presentation tests passed")
     }
 }

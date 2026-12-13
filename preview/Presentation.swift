@@ -201,6 +201,47 @@ enum PreviewPresentation {
         return badges
     }
 
+    static func episodeRelease(_ item: JellyfinItem, now: Date = Date()) -> String {
+        guard let raw = item.PremiereDate, raw.count >= 10 else { return "Release date unavailable" }
+        let day = String(raw.prefix(10))
+        let input = DateFormatter()
+        input.locale = Locale(identifier: "en_US_POSIX")
+        input.timeZone = TimeZone(secondsFromGMT: 0)
+        input.dateFormat = "yyyy-MM-dd"
+        guard let date = input.date(from: day), input.string(from: date) == day else { return "Release date unavailable" }
+        let output = DateFormatter()
+        output.locale = Locale(identifier: "en_US_POSIX")
+        output.timeZone = TimeZone(secondsFromGMT: 0)
+        output.dateFormat = "d MMM yyyy"
+        return (day > input.string(from: now) ? "Airs " : "Aired ") + output.string(from: date)
+    }
+
+    static func episodeOverview(_ item: JellyfinItem) -> String {
+        let summary = (item.Overview ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return summary.isEmpty ? "No episode synopsis available." : summary
+    }
+
+    static func episodePreviewFacts(_ item: JellyfinItem) -> String {
+        var facts = [episodeRelease(item)]
+        if let ticks = item.RunTimeTicks, ticks > 0 { facts.append(durationLabel(ticks / 10_000)) }
+        if let cert = item.OfficialRating, !cert.isEmpty { facts.append(cert) }
+        if let score = item.CommunityRating, score.isFinite, score > 0, score <= 10 {
+            facts.append(String(format: "★ %.1f", score))
+        }
+        return facts.joined(separator: " · ")
+    }
+
+    static func episodeState(_ item: JellyfinItem) -> String {
+        if artworkComplete(item) { return "✓ Watched" }
+        if resumeMS(item) > 0 { return "▶ Resume " + durationLabel(resumeMS(item)) }
+        return item.UserData?.Played == nil ? "Watch state unknown" : "Unwatched"
+    }
+
+    static func episodeActionLabel(_ item: JellyfinItem) -> String {
+        let verb = resumeMS(item) > 0 ? "Resume" : "Play"
+        return episodeCode(item).map { verb + " " + $0 } ?? verb
+    }
+
     static func episodeFacts(_ item: JellyfinItem, hasArtwork: Bool) -> String {
         var facts: [String] = []
         if let ticks = item.RunTimeTicks, ticks > 0 { facts.append("◷ " + durationLabel(ticks / 10_000)) }

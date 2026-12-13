@@ -15,7 +15,7 @@ from poster_ui import view, inline, label, button, dataview, event, shortcut, re
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on Preview"
-VERSION = "0.1.0-preview.3.8"
+VERSION = "0.1.0-preview.3.9"
 
 def action(*args):
     if args[0] in ("init", "focus-content"):
@@ -68,7 +68,7 @@ def ui():
             label(key + "Value", size=12, weight="medium", colour="#FFFFFF")
         ], id=key, hidden=True, spacing=3)
     def back_action():
-        return action("navigate-back", "{var:activeView}", "{var:heroID}", "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}", "{var:heroOriginID}", "{var:catalogGroup}", "{var:catalogTerm}")
+        return action("navigate-back", "{var:activeView}", "{var:heroID}", "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}", "{var:heroOriginID}", "{var:catalogGroup}", "{var:catalogTerm}", "{var:heroSeasonID}", "{var:heroOffset}", "{var:sourceReturn}", "{var:sourceOriginID}")
     def selection(target):
         return tuple("{value:" + target + ".selected." + field + "}" for field in ("itemID", "kind", "resume", "version"))
     selected = selection("results")
@@ -119,9 +119,7 @@ def ui():
                     constraints={"size": {"width": 150, "height": 28}}),
         icon_button("heroSources", "Sources", "list.bullet.rectangle", action("sources", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", "")),
         icon_button("heroDesktop", "Desktop", "display", action("details", "{var:heroID}", "{var:heroKind}", "{var:heroResume}", "")),
-        icon_button("heroMore", "Info", "info.circle", action("hero-info", "{var:heroID}")),
-        icon_button("heroSeasonBack", "Seasons", "chevron.backward", action("hero-seasons", "{var:heroOriginID}"), hidden=True),
-        icon_button("heroEpisodeSources", "Episode sources", "list.bullet.rectangle", action("sources", *hero_selected, ""), hidden=True)
+        icon_button("heroMore", "Info", "info.circle", action("hero-info", "{var:heroID}"))
     ], spacing=6)
     hero_text = inline("vertical", [
         sized(view("stack", [
@@ -148,22 +146,68 @@ def ui():
             ]), "centre")
         ], padding=10)
     ], background="#24242B", cornerradius=10, cliptobounds=True)
+    # Native changed action: snapshot selected row fields before mutating UI.
+    # No executable, network, Keychain, or new request marker on arrow keys.
+    ep_fields = ("previewTitle", "previewCode", "previewFacts", "previewOverview",
+                 "previewState", "previewImage", "previewPlay")
+    episode_changed = {"type": "json",
+        "variables": {field: "{value:heroRows.selected." + field + "}" for field in ep_fields},
+        "src": {"update": {"relayout": False, "ids": {
+            "episodeTitle": {"text": "{var:previewTitle}"},
+            "episodeCode": {"text": "{var:previewCode}"},
+            "episodeFacts": {"text": "{var:previewFacts}"},
+            "episodeOverview": {"text": "{var:previewOverview}"},
+            "episodeState": {"text": "{var:previewState}"},
+            "episodeImage": {"image": {"type": "file", "src": "{var:previewImage}"}},
+            "episodePlay": {"text": "{var:previewPlay}"}
+        }}}}
     hero_row = view("border", [
-        region(view("stack", [
-            {"type": "imageview", "id": "heroRowPlaceholder", "resize": "centre",
-             "image": {"type": "symbol", "src": "film", "size": {"width": 25}}},
-            {"type": "imageview", "id": "heroRowImage", "resize": "fit", "cornerradius": 5, "hidden": True,
-             "constraints": {"position": "centre", "size": {"width": 128, "height": 72}}}
-        ], background="#202024", cornerradius=5), "left", {"width": 128}, right=12),
+        region({"type": "imageview", "id": "heroRowImage", "resize": "fit", "cornerradius": 4},
+               "left", {"width": 74}, right=7),
         region(view("border", [
-            region(label("heroRowTitle", size=13, weight="semibold"), "top", {"height": 19}),
-            region(label("heroRowSubtitle", size=11, secondary=True, linebreak="wordwrap"), "centre")
+            region(label("heroRowTitle", size=12, weight="semibold"), "top", {"height": 17}),
+            region(label("heroRowDate", size=10, secondary=True), "bottom", {"height": 13}),
+            region(label("heroRowSubtitle", size=10, secondary=True), "centre")
         ]), "centre")
-    ], id="heroRow", padding=4, cornerradius=6)
+    ], id="heroRow", padding=5, cornerradius=6)
     hero_activate = action("hero-row", "{var:heroID}", *hero_selected)
-    hero_rows = dataview("heroRows", hero_row, 80, events=[event("actioned", hero_activate)],
-                         accessibility={"label": "Seasons, episodes and metadata"})
-    hero_rows_zone = view("stack", [hero_rows], id="heroRowsZone", hidden=True, shortcuts=keys("heroRows", hero_activate))
+    hero_rows = dataview("heroRows", hero_row, 58, spacing=3,
+                         events=[event("changed", episode_changed), event("actioned", hero_activate)],
+                         accessibility={"label": "Episodes"})
+    hero_rows_zone = view("stack", [hero_rows], id="heroRowsZone",
+                          shortcuts=keys("heroRows", hero_activate))
+    episode_art = view("stack", [
+        {"type": "imageview", "id": "episodeImage", "resize": "fit", "cornerradius": 8,
+         "constraints": {"position": "centre", "size": {"width": 370, "height": 208}}}
+    ], background="#19191D", cornerradius=8, cliptobounds=True)
+    episode_controls = inline("horizontal", [
+        button("episodePlay", "Play", hero_activate, constraints={"size": {"width": 150, "height": 30}}),
+        button("heroEpisodeSources", "Sources", action("sources", *hero_selected, "", "episode")),
+        button("episodeDesktop", "Desktop", action("details", *hero_selected, ""))
+    ], spacing=7)
+    episode_copy = view("border", [
+        region(label("episodeCode", size=11, secondary=True), "top", {"height": 15}),
+        region(label("episodeTitle", "Select an episode", size=19, weight="semibold"), "top", {"height": 25}),
+        region(label("episodeFacts", size=11, secondary=True), "top", {"height": 17}),
+        region(label("episodeState", size=11, weight="medium"), "top", {"height": 17}),
+        region(view("border", [region(episode_controls, "left")]), "bottom", {"height": 32}),
+        region(label("episodeOverview", size=12, linebreak="wordwrap"), "centre", top=3, bottom=3)
+    ], padding=7)
+    episode_panel = view("border", [
+        region(view("border", [
+            region(label("episodeListHeading", size=12, secondary=True), "top", {"height": 22}),
+            region(inline("horizontal", [
+                button("heroSeasonBack", "‹ Seasons", action("hero-seasons", "{var:heroOriginID}")),
+                button("heroPrevious", "‹", action("hero-episode-page", "{var:heroID}", "{var:heroSeasonID}", "{var:heroOffset}", "previous")),
+                button("heroNext", "›", action("hero-episode-page", "{var:heroID}", "{var:heroSeasonID}", "{var:heroOffset}", "next"))
+            ], spacing=5), "bottom", {"height": 28}, top=5),
+            region(hero_rows_zone, "centre")
+        ]), "left", {"width": 298}, right=12),
+        region(view("border", [
+            region(episode_art, "top", {"height": 208}, bottom=6),
+            region(episode_copy, "centre")
+        ]), "centre")
+    ], id="episodePanel", hidden=True, shortcuts=[shortcut("⌘L", focus("search"))])
     season_cell = view("border", [
         region(view("stack", [
             picture_frame("seasonFrame", "seasonImage", 96, 144, {
@@ -175,7 +219,7 @@ def ui():
             label("seasonProgress", size=10, secondary=True, textalign="centre")
         ], spacing=1), "centre")
     ], id="seasonCell", padding=3, cornerradius=7)
-    season_activate = action("hero-season", "{var:heroID}", "{value:seasonGrid.selected.itemID}")
+    season_activate = action("hero-season", "{var:heroID}", "{value:seasonGrid.selected.itemID}", "{var:heroOriginID}")
     season_grid = dataview("seasonGrid", season_cell, 181, cols=6, spacing=5, hidden=True,
                           events=[event("actioned", season_activate)], accessibility={"label": "Seasons"})
     compact_focus(season_grid, "seasonCell", "seasonFrame")
@@ -188,19 +232,14 @@ def ui():
         sized(label("movieStudio", size=13, linebreak="wordwrap"), 25),
         label("movieRelease", size=12, secondary=True)
     ], id="movieSummary", hidden=True, spacing=3, padding=8)
-    hero_content = view("stack", [hero_rows_zone, season_zone,
+    hero_content = view("stack", [season_zone,
                                      {**movie_summary, "constraints": {"position": "top", "stretch": "horizontal", "size": {"height": 158}}}])
-    hero_pages = inline("horizontal", [
-        button("heroPrevious", "‹ Episodes", action("hero-episode-page", "{var:heroID}", "{var:heroSeasonID}", "{var:heroOffset}", "previous"), hidden=True),
-        button("heroNext", "Episodes ›", action("hero-episode-page", "{var:heroID}", "{var:heroSeasonID}", "{var:heroOffset}", "next"), hidden=True)
-    ], spacing=6, id="heroPages", hidden=True)
     hero_panel = view("border", [
         region(hero_header, "top", {"height": 205}, bottom=5),
         region(view("border", [
             region(label("heroSection", "Seasons", size=14, weight="semibold"), "top", {"height": 24}),
             region(hero_content, "centre")
-        ]), "centre"),
-        region(hero_pages, "bottom", {"height": 28})
+        ]), "centre")
     ], id="hero", hidden=True)
     def cast_card(i):
         key = f"cast{i}"
@@ -261,7 +300,7 @@ def ui():
         ], spacing=4), "top", {"height": 66}, bottom=6),
         region(catalog_zone, "centre")
     ], id="catalogPanel", hidden=True)
-    content = view("stack", [results_zone, posters_zone, hero_panel, info_panel, catalog_panel], constraints={"size": {"height": 445}})
+    content = view("stack", [results_zone, posters_zone, hero_panel, episode_panel, info_panel, catalog_panel], constraints={"size": {"height": 445}})
     pager = inline("horizontal", [
         button("back", "‹ Back", back_action()),
         button("previousPage", "‹ Previous", page("previous"), enabled=False),
@@ -289,7 +328,8 @@ def ui():
             "heroID": {"default": ""}, "heroKind": {"default": ""}, "heroResume": {"default": "0"},
             "heroSeasonID": {"default": ""}, "heroOffset": {"default": "0"},
             "heroTargetID": {"default": ""}, "heroTargetKind": {"default": ""}, "heroOriginID": {"default": ""},
-            "catalogGroup": {"default": "all"}, "catalogTerm": {"default": ""}},
+            "catalogGroup": {"default": "all"}, "catalogTerm": {"default": ""},
+            "sourceReturn": {"default": ""}, "sourceOriginID": {"default": ""}},
             "window": {"title": NAME, "size": {"width": 900, "height": 600}, "padding": 0,
                        "blur": True, "borderless": True, "cornerradius": 18,
                        "movablebybackground": True, "root": root}}
@@ -349,6 +389,7 @@ def main():
         z.writestr("info.plist", info_plist)
         z.write(binary, "aio-preview")
         z.writestr(f"{PACKAGE}/ui.json", ui_json)
+        z.write(ROOT / "preview/assets/episode-placeholder.svg", f"{PACKAGE}/assets/episode-placeholder.svg")
         for logo in sorted((ROOT / "preview/assets/ratings").glob("*.svg")):
             z.write(logo, f"{PACKAGE}/assets/ratings/{logo.name}")
         run = ZipInfo(f"{PACKAGE}/run")
