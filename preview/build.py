@@ -10,12 +10,12 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from poster_ui import view, inline, label, button as native_button, dataview, event, shortcut, region
+from poster_ui import view, inline, label, button as native_button, dataview, event, shortcut, region, tab_keys
 
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on Preview"
-VERSION = "0.1.0-preview.3.21"
+VERSION = "0.1.0-preview.3.22"
 
 # Shared inventory for button hints, shortcut help and binding validation.
 SHORTCUT_GROUPS = (
@@ -55,7 +55,7 @@ def button(identifier, title, command, **props):
     return native_button(identifier, title, command, **props)
 
 def action(*args):
-    if args[0] in ("init", "focus-content", "focus-filter"):
+    if args[0] in ("init", "focus-content", "focus-filter", "help-toggle", "focus-zone"):
         return {"type": "script", "src": "run", "args": ["ui", *args], "async": False}
     # Match Popped's short begin + asynchronous load pattern.
     return [
@@ -65,7 +65,12 @@ def action(*args):
 
 def ui():
     def focus(target):
-        return {"type": "json", "src": {"update": {"ids": {target: {"focus": True}}}}}
+        return {"type": "json", "variables": {"focusZone": target},
+                "src": {"update": {"relayout": False, "ids": {target: {"focus": True}}}}}
+    def tab_focus(target, backwards=False):
+        return tab_keys(focus(target), backwards=backwards)
+    def tab_content(backwards=False):
+        return tab_keys(action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}"), backwards=backwards)
     def disarm():
         return {"type": "json", "variables": {"clickArm": "", "clickBefore": ""}, "src": {}}
     def move(target, direction):
@@ -80,7 +85,11 @@ def ui():
     def keys(target, activate, grid=False):
         return [shortcut("↑", move(target, "up")), shortcut("↓", move(target, "down")),
                 *([shortcut("←", move(target, "left")), shortcut("→", move(target, "right"))] if grid else []),
-                shortcut("↩", activate), shortcut("⌘L", focus("search"))]
+                shortcut("↩", activate), shortcut("⌘L", focus("search")),
+                *tab_focus({"catalogRows": "catalogFilter", "sourceRows": "sourceRefresh",
+                            "heroRows": "episodePlay", "seasonGrid": "heroMore"}.get(target, "search")),
+                *tab_focus({"catalogRows": "catalogFilter", "sourceRows": "sourceNative",
+                            "heroRows": "search", "seasonGrid": "search"}.get(target, "search"), backwards=True)]
     # Native actioned, one activation handler only. Remember clicked UID
     # independently of selection-change ordering and mouse hover.
     click_selection = {"selection": {"allowempty": False, "hover": False}}
@@ -149,7 +158,7 @@ def ui():
         "font": {"size": 15}, "events": [event("actioned", action("search", "{value:search.text}"))],
         "constraints": {"size": {"height": 36}}
     }
-    settings_action = action("settings", "{var:activeView}", "{value:posters.selected.uid}", "{value:results.selected.uid}", "{value:heroRows.selected.uid}", "{value:seasonGrid.selected.uid}")
+    settings_action = action("settings", "{var:activeView}", "{value:posters.selected.uid}", "{value:results.selected.uid}", "{value:heroRows.selected.uid}", "{value:seasonGrid.selected.uid}", "{value:catalogRows.selected.uid}", "{value:sourceRows.selected.uid}")
     toolbar = inline("horizontal", [
         icon_button("find", "Search", "magnifyingglass", action("search", "{value:search.text}")),
         icon_button("resume", "Continue Watching", "play.circle", action("resume")),
@@ -199,7 +208,7 @@ def ui():
         icon_button("heroSources", "Sources", "list.bullet.rectangle", action("sources", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", "", "{var:activeView}", "{var:heroSourceTitle}")),
         icon_button("heroDesktop", "Desktop", "display", action("details", "{var:heroID}", "{var:heroKind}", "{var:heroResume}", "")),
         icon_button("heroMore", "Info", "info.circle", action("hero-info", "{var:heroID}"))
-    ], spacing=6)
+    ], spacing=6, shortcuts=[*tab_content(), *tab_focus("search", backwards=True)])
     hero_text = inline("vertical", [
         sized(view("stack", [
             label("heroTitle", size=24, weight="bold", colour="#FFFFFF",
@@ -265,7 +274,7 @@ def ui():
         button("episodePlay", "Play", hero_activate, tooltip="⌘P", constraints={"size": {"width": 150, "height": 30}}),
         button("heroEpisodeSources", "Sources", action("sources", *hero_selected, "", "episode", "{value:heroRows.selected.sourceContext}"), tooltip="⌘S"),
         button("episodeDesktop", "Desktop", action("details", *hero_selected, ""), tooltip="⌘D")
-    ], spacing=7)
+    ], spacing=7, shortcuts=[*tab_focus("search"), *tab_content(backwards=True)])
     # Border supports one component per region. Keep title and facts in a
     # sequential vertical header, not several competing top regions.
     episode_detail_header = inline("vertical", [
@@ -349,7 +358,8 @@ def ui():
     ], id="infoRow", padding=5, cornerradius=5)
     info_rows = dataview("infoRows", info_row, 49, accessibility={"label": "Additional title information"})
     info_zone = view("stack", [info_rows], shortcuts=[
-        shortcut("↑", move("infoRows", "up")), shortcut("↓", move("infoRows", "down"))])
+        shortcut("↑", move("infoRows", "up")), shortcut("↓", move("infoRows", "down")),
+        *tab_focus("search"), *tab_focus("search", backwards=True)])
     info_panel = view("border", [
         region(cast_section, "top", {"height": 166}, bottom=8),
         region(view("border", [
@@ -380,7 +390,7 @@ def ui():
         region(inline("vertical", [
             sized(view("border", [
                 region(label("catalogSummary", size=11, secondary=True, textalign="right"), "right", {"width": 155}, left=8),
-                region(view("stack", [catalog_filter], shortcuts=[shortcut("↓", focus("catalogRows"))]), "centre")
+                region(view("stack", [catalog_filter], shortcuts=[shortcut("↓", focus("catalogRows")), *tab_content(), *tab_focus("search", backwards=True)]), "centre")
             ]), 30),
             sized(catalog_filters, 28)
         ], spacing=4), "top", {"height": 66}, bottom=6),
@@ -389,40 +399,40 @@ def ui():
     def source_metric(identifier, symbol):
         return view("border", [
             region({"type": "imageview", "resize": "fit", "image": {"type": "symbol", "src": symbol, "size": {"width": 15}}}, "left", {"width": 18}, right=4),
-            region(label(identifier, size=11, secondary=True), "centre")
+            region(label(identifier, size=11, secondary=False, opacity=0.80), "centre")
         ])
     source_cell = view("border", [
-        region(label("sourceName", size=14, weight="semibold"), "top", {"height": 19}),
-        region(source_metric("sourceProvider", "externaldrive"), "bottom", {"height": 18}),
+        region(label("sourceName", size=13, weight="semibold"), "top", {"height": 18}),
+        region(source_metric("sourceProvider", "externaldrive"), "bottom", {"height": 16}),
         region(inline("vertical", [
             sized(view("border", [
                 region(source_metric("sourceVideo", "tv"), "left", {"width": 405}, right=8),
                 region(source_metric("sourceAudio", "speaker.wave.2"), "centre")
-            ]), 20),
+            ]), 16),
             sized(view("border", [
                 region(source_metric("sourceLanguages", "globe"), "left", {"width": 405}, right=8),
                 region(source_metric("sourceSubtitles", "captions.bubble"), "centre")
-            ]), 20)
-        ], spacing=2), "centre")
-    ], id="sourceCell", padding=8, cornerradius=7)
+            ]), 16)
+        ], spacing=1), "centre")
+    ], id="sourceCell", padding=5, cornerradius=7)
     source_selected = selection("sourceRows")
     source_activate = action("open", *source_selected)
-    source_rows = dataview("sourceRows", source_cell, 103, spacing=4,
+    source_rows = dataview("sourceRows", source_cell, 78, spacing=3,
                            events=native_activation("sourceRows", source_activate), behaviour=click_selection,
                            accessibility={"label": "Playable versions"})
     source_zone = view("stack", [source_rows], shortcuts=keys("sourceRows", source_activate))
     source_retry = action("source-refresh", "{var:activeView}", "{var:sourceOriginID}", "{var:sourceKind}",
-                          "{var:sourceResume}", "{var:sourceReturn}", "{var:sourceTitle}")
+                          "{var:sourceResume}", "{var:sourceReturn}", "{var:sourceTitle}", "{value:sourceRows.selected.uid}")
     source_native = action("source-native", "{var:activeView}", "{var:sourceOriginID}", "{var:sourceResume}")
     source_panel = view("border", [
-        region(inline("vertical", [
-            sized(label("sourceHeading", size=18, weight="semibold", linebreak="truncatetail"), 26),
-            sized(label("sourceSummary", size=11, secondary=True), 16),
-            sized(inline("horizontal", [
+        region(view("border", [
+            region(label("sourceSummary", size=12, secondary=True), "centre"),
+            region(inline("horizontal", [
                 button("sourceNative", "Desktop selector", source_native, tooltip="⌘⇧D"),
                 button("sourceRefresh", "Refresh", source_retry, tooltip="⌘R")
-            ], spacing=8), 28)
-        ], spacing=4), "top", {"height": 79}, bottom=6),
+            ], spacing=6, shortcuts=[*tab_content(), *tab_focus("search", backwards=True)]),
+                   "right", {"width": 245}, left=8)
+        ]), "top", {"height": 32}, bottom=4),
         region(source_zone, "centre")
     ], id="sourcePanel", hidden=True)
     loading_panel = view("stack", [
@@ -435,7 +445,8 @@ def ui():
             label("sourceLoadingNote", "Waiting for AIOStreams · ⌘[ Cancel", size=12, secondary=True, textalign="centre", colour="#B8B8C2"),
             sized(button("sourceCancel", "Cancel", back_action()), 30, 100)
         ], spacing=12, constraints={"position": "centre", "size": {"width": 720, "height": 205}})
-    ], id="sourceLoading", hidden=True, cornerradius=9)
+    ], id="sourceLoading", hidden=True, cornerradius=9,
+        shortcuts=[*tab_focus("sourceCancel"), *tab_focus("sourceCancel", backwards=True)])
     def page_key(direction):
         allowed = "canPrevious" if direction == "previous" else "canNext"
         return {"type": "script", "src": "run", "async": True,
@@ -477,11 +488,9 @@ def ui():
         button("settingsDone", "Done", back_action())
     ], id="settingsPanel", hidden=True, spacing=7, padding=10)
     def help_action(show):
-        ids = {"shortcutOverlay": {"hidden": not show}}
-        if show:
-            ids["shortcutDone"] = {"focus": True}
-        result = {"type": "json", "src": {"update": {"relayout": True, "ids": ids}}}
-        return result if show else [result, action("focus-content", "{var:activeView}")]
+        return action("help-toggle", "toggle" if show else "close", "{var:activeView}",
+                      "{var:helpOpen}", "{var:focusZone}", "{var:helpOriginFocus}",
+                      "{var:contentFocus}", "{var:sourceLoadingActive}")
     def help_column(index, groups):
         rows = []
         for group, entries in groups:
@@ -505,9 +514,11 @@ def ui():
                 region(help_column(2, SHORTCUT_GROUPS[3:]), "right", {"width": 244}, left=12),
                 region(help_column(1, SHORTCUT_GROUPS[1:3]), "centre")
             ]), "centre"),
-            region(label("helpNavigation", "↑ ↓ ← → Move selection    ·    ↵ Open / Play    ·    Shortcuts are contextual", size=11, secondary=True, colour="#B8B8C2"), "bottom", {"height": 20})
+            region(label("helpNavigation", "↑ ↓ ← → Move selection    ·    ↵ Open / Play    ·    Tab / ⇧Tab Focus zones", size=11, secondary=True, colour="#B8B8C2"), "bottom", {"height": 20})
         ], padding=15)
-    ], id="shortcutOverlay", hidden=True, cornerradius=9)
+    ], id="shortcutOverlay", hidden=True, cornerradius=9,
+        shortcuts=[shortcut("⌘[", help_action(False)), shortcut("⎋", help_action(False)),
+                   *tab_focus("shortcutDone"), *tab_focus("shortcutDone", backwards=True)])
     content = view("stack", [results_zone, posters_zone, hero_panel, episode_panel, info_panel, catalog_panel, source_panel, settings_panel, help_overlay, loading_panel], constraints={"size": {"height": 445}})
     pager = inline("vertical", [
         sized(view("border", [
@@ -531,7 +542,8 @@ def ui():
         view("border", [
             region(toolbar, "right", {"width": 450}, left=10),
             region(view("stack", [search],
-                        shortcuts=[shortcut("↓", action("focus-content", "{var:activeView}"))]), "centre")
+                        shortcuts=[shortcut("↓", action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}")),
+                                   *tab_content(), *tab_content(backwards=True)]), "centre")
         ], constraints={"size": {"height": 36}}),
         label("heading", NAME, size=19, weight="semibold"),
         content, pager
@@ -551,7 +563,7 @@ def ui():
                    shortcut("⌘F", action("focus-filter", "{var:activeView}")),
                    shortcut("⌘K", help_action(True)),
                    shortcut("⌘⇧K", help_action(False)),
-                   shortcut("⌘↓", action("focus-content", "{var:activeView}")),
+                   shortcut("⌘↓", action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}")),
                    shortcut("⌘←", page_key("previous")),
                    shortcut("⌘→", page_key("next")),
                    shortcut("⌘[", back_action()),
@@ -586,7 +598,9 @@ def ui():
             "catalogGroup": {"default": "all"}, "catalogTerm": {"default": ""},
             "sourceReturn": {"default": ""}, "sourceOriginID": {"default": ""},
             "sourceTitle": {"default": ""}, "sourceKind": {"default": ""}, "sourceResume": {"default": "0"},
-            "sourceLoadingActive": {"default": "0"},
+            "sourceLoadingActive": {"default": "0"}, "helpOpen": {"default": "0"},
+            "focusZone": {"default": "search"}, "contentFocus": {"default": "results"},
+            "helpOriginFocus": {"default": ""},
             "heroSourceTitle": {"default": ""}, "canPrevious": {"default": "0"}, "canNext": {"default": "0"},
             "settingsOriginView": {"default": ""}, "settingsOriginUID": {"default": ""}},
             "window": {"title": NAME, "size": {"width": 900, "height": 600}, "padding": 0,
@@ -676,6 +690,14 @@ def validate_navigation_layout(document):
     assert components["shortcutOverlay"]["hidden"] and components["sourceLoading"]["hidden"]
     assert global_keys["⌘F"]["args"][1] == "focus-filter"
     assert components["sourceCancel"]["events"][0]["action"][1]["args"][-1] == "{var:sourceLoadingActive}"
+    assert components["sourceRows"]["cell"]["height"] == 78
+    assert "sourceHeading" not in components
+    assert global_keys["⌘K"]["args"][1] == "help-toggle"
+    assert global_keys["⌘↓"]["args"][1] == "focus-zone"
+    assert len(global_keys["⌘R"][1]["args"]) == 10
+    for identifier in ("resultsZone", "postersZone", "seasonZone", "heroRowsZone"):
+        scoped = {key["shortcut"] for key in components[identifier]["shortcuts"]}
+        assert "⇥" in scoped and "⇧⇥" in scoped, identifier
     print("Preview navigation/layout and keyboard inventory checks passed")
 
 
