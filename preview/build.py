@@ -35,8 +35,8 @@ SHORTCUT_GROUPS = (
         ("⌘⇧C", "Copy original filename (Sources)", ()),
     )),
     ("Catalogs", (
-        ("⌘F", "Focus source / catalog filter", ()), ("⌘⇧F", "Clear source filter", ("sourceFilterClear",)), ("⌥1", "All", ("cat-all",)),
-        ("⌥2", "Series", ("cat-series",)), ("⌥3", "Movies", ("cat-movies",)),
+        ("⌘F", "Focus source / catalog filter", ()), ("⌘⇧F", "Clear source filter", ("sourceFilterClear",)), ("⌥1", "All (Search / Catalogs)", ("cat-all", "searchAll")),
+        ("⌥2", "Shows / Series", ("cat-series", "searchShows")), ("⌥3", "Movies", ("cat-movies", "searchMovies")),
         ("⌥4", "Collections", ("cat-collections",)), ("⌥5", "Other", ("cat-other",)),
     )),
     ("Settings", (
@@ -575,6 +575,14 @@ def ui():
         sized(label("keyboardLegend", "⌘L Search · ⌘2 Continue Watching · ⌘3 Catalogs · ⌘K Shortcuts", size=11,
                     secondary=True, textalign="centre"), 15)
     ], spacing=2)
+    def category_key(group):
+        return action("category-key", "{var:activeView}", "{var:browseMode}", group,
+                      "{value:catalogFilter.text}", "{var:searchTerm}")
+    search_scopes = inline("horizontal", [
+        button("searchAll", "All", category_key("all")),
+        button("searchMovies", "Movies", category_key("movies")),
+        button("searchShows", "Shows", category_key("series"))
+    ], id="searchScopes", hidden=True, spacing=4)
     root = inline("vertical", [
         view("border", [
             region(toolbar, "right", {"width": 450}, left=10),
@@ -582,7 +590,8 @@ def ui():
                         shortcuts=[shortcut("↓", action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}")),
                                    *tab_content(), *tab_content(backwards=True)]), "centre")
         ], constraints={"size": {"height": 36}}),
-        label("heading", NAME, size=19, weight="semibold"),
+        sized(view("border", [region(label("heading", NAME, size=19, weight="semibold"), "centre"),
+                             region(search_scopes, "right", {"width": 224}, left=8)]), 24),
         content, pager
     ], spacing=8, padding=16, id="foreground")
     root = view("stack", [
@@ -625,14 +634,14 @@ def ui():
                    shortcut("⌘⌥5", clear_action("artwork")),
                    shortcut("⌘⌥6", setting_action("search")),
                    shortcut("⌘⌥D", diagnostic_run), shortcut("⌘⌥C", diagnostic_copy),
-                   *[shortcut("⌥" + str(i + 1), action("catalog-key", "{var:activeView}", group, "{value:catalogFilter.text}"))
+                   *[shortcut("⌥" + str(i + 1), category_key(group))
                      for i, group in enumerate(("all", "series", "movies", "collections", "other"))]])
     return {"bundleid": BUNDLE, "variablesconfig": {"query": {"src": "args[0]", "default": ""},
             "requestID": {"default": ""}, "clickArm": {"default": ""}, "clickBefore": {"default": ""}, "activeView": {"default": "list"}, "browseMode": {"default": "resume"},
             "prefetchID": {"default": ""}, "prefetchKind": {"default": ""},
             "prefetchSampleID": {"default": ""}, "prefetchSampleKind": {"default": ""},
             "browseBackdropPath": {"default": ""},
-            "browseKey": {"default": ""}, "browseOffset": {"default": "0"}, "browsePageSize": {"default": "0"},
+            "browseKey": {"default": ""}, "searchTerm": {"default": ""}, "browseOffset": {"default": "0"}, "browsePageSize": {"default": "0"},
             "heroID": {"default": ""}, "heroKind": {"default": ""}, "heroResume": {"default": "0"},
             "heroSeasonID": {"default": ""}, "heroOffset": {"default": "0"},
             "heroTargetID": {"default": ""}, "heroTargetKind": {"default": ""}, "heroOriginID": {"default": ""},
@@ -750,6 +759,9 @@ def validate_navigation_layout(document):
     for identifier in ("resultsZone", "postersZone", "seasonZone", "heroRowsZone"):
         scoped = {key["shortcut"] for key in components[identifier]["shortcuts"]}
         assert "⇥" in scoped and "⇧⇥" in scoped, identifier
+    assert components["searchScopes"]["hidden"] is True
+    for key, identifier in (("⌥1", "searchAll"), ("⌥2", "searchShows"), ("⌥3", "searchMovies")):
+        assert components[identifier]["events"][0]["action"] == global_keys[key]
     assert components["diagnosticCopy"]["enabled"] is False
     assert global_keys["⌘⌥D"][1]["args"][2] == "diagnostic-run"
     assert global_keys["⌘⌥C"]["args"][1] == "diagnostic-copy"
