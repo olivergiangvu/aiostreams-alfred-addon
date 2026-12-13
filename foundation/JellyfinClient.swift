@@ -384,11 +384,12 @@ struct JellyfinClient {
         return try endpoint("Items/\(id)/Images/\(suffix)", query: query)
     }
 
-    func search(_ term: String, start: Int = 0, limit: Int = 30) async throws -> JellyfinPage {
+    func search(_ term: String, start: Int = 0, limit: Int = 48, types: String = "Movie,Series") async throws -> JellyfinPage {
         guard let login else { throw AIOClientError.unauthenticated }
+        guard ["Movie", "Series", "Movie,Series"].contains(types) else { throw AIOClientError.invalidResponse }
         return try await request("Items", query: [
             .init(name: "UserId", value: login.User.Id), .init(name: "SearchTerm", value: term),
-            .init(name: "IncludeItemTypes", value: "Movie,Series"), .init(name: "Recursive", value: "true"),
+            .init(name: "IncludeItemTypes", value: types), .init(name: "Recursive", value: "true"),
             .init(name: "EnableUserData", value: "true"), .init(name: "Fields", value: browseFields),
             .init(name: "StartIndex", value: String(max(0, start))), .init(name: "Limit", value: String(min(100, max(1, limit))))
         ])
