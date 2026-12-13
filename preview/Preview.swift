@@ -302,8 +302,10 @@ enum PreviewPrefetch {
             case "load":
                 guard args.count >= 3, PreviewRequest.current(args[1]) else { emit([:]); return }
                 let requestID = args[1]
+                let started = ProcessInfo.processInfo.systemUptime
                 let result = try await handle(Array(args.dropFirst(2)), requestID: requestID)
-                emit(PreviewRequest.current(requestID) ? completed(result) : [:])
+                let elapsed = ProcessInfo.processInfo.systemUptime - started
+                emit(PreviewRequest.current(requestID) ? completed(timed(result, elapsed: elapsed)) : [:])
             case "ui":
                 let result = try await handle(Array(args.dropFirst()))
                 emit(result)
@@ -323,6 +325,20 @@ enum PreviewPrefetch {
             } else if args.first == "ui" { emit(update(["status": ["text": message]])) }
             else { print(message); exit(1) }
         }
+    }
+
+    // Only display coarse handler latency. Never record URLs, query terms,
+    // filenames, credentials, item IDs or per-user telemetry.
+    static func timed(_ result: UI, elapsed: TimeInterval) -> UI {
+        guard var changes = result["update"] as? UI, var ids = changes["ids"] as? UI,
+              var status = ids["status"] as? UI, let label = status["text"] as? String,
+              (result["variables"] as? UI)?["activeView"] != nil else { return result }
+        var output = result
+        status["text"] = label + " · " + PreviewPresentation.latencyLabel(elapsed)
+        ids["status"] = status
+        changes["ids"] = ids
+        output["update"] = changes
+        return output
     }
 
     static func completed(_ result: UI) -> UI {
@@ -986,8 +1002,27 @@ enum PreviewPrefetch {
         return result
     }
 
-    static func catalogPicker(group: String, term: String, account: PreviewAccount, client: JellyfinClient) async throws -> UI {
-        let all = try await client.views()
+    static func catalogPicker(group: String, term: String, account: PreviewAccount, client: JellyfinClient,
+                              requestID: String? = nil, fresh: Bool = false) async throws -> UI {
+        // Catalog definitions are not playback/watch-state snapshots. Reuse only
+        // a short-lived, account-scoped decoded UserViews page while filtering.
+        // Explicit Catalogs navigation always fetches live data.
+        let directory = PreviewDetailCache.root().appendingPathComponent("catalogs", isDirectory: true)
+            .appendingPathComponent(PreviewDetailCache.directory(account).lastPathComponent, isDirectory: true)
+        let store = JellyfinNavigationCache(directory: directory, allowRead: !fresh, canWrite: {
+            guard let requestID else { return false }
+            return PreviewRequest.current(requestID)
+        })
+        let all: JellyfinPage
+        let cacheHit: Bool
+        if let requestID, PreviewRequest.current(requestID), let cached = store.load("views") {
+            all = cached
+            cacheHit = true
+        } else {
+            all = try await client.views()
+            cacheHit = false
+            store.save(all, key: "views")
+        }
         let category = ["all", "series", "movies", "collections", "other"].contains(group) ? group : "all"
         let items = PreviewPresentation.filteredCatalogs(all.Items, group: category, term: term)
         var rows: [UI] = []
@@ -1011,7 +1046,7 @@ enum PreviewPrefetch {
             "catalogSummary": ["text": "\(rows.count) of \(all.Items.count) catalogs"],
             "catalogRows": ["focus": !rows.isEmpty, "data": ["type": "basic", "src": rows], "placeholder": "No matching catalogs"],
             "previousPage": ["enabled": false], "nextPage": ["enabled": false],
-            "status": ["text": "\(rows.count) catalogs"]
+            "status": ["text": "\(rows.count) catalogs" + (cacheHit ? " · Cache hit" : " · Live")]
         ]
         for key in ["all", "series", "movies", "collections", "other"] {
             let count = all.Items.filter { key == "all" || PreviewPresentation.catalogGroup($0) == key }.count
@@ -1243,9 +1278,9 @@ enum PreviewPrefetch {
             let name = parts.count == 2 ? String(parts[1]) : (a.count > 1 ? a[1] : "Catalog")
             return await render(try await client.catalog(viewID: id, start: offset, limit: 12), title: name, account: account, client: client, grid: true, mode: "catalog", key: id + "|" + name, offset: offset, pageSize: 12, requestID: requestID)
         case "catalogs":
-            return try await catalogPicker(group: a.count > 1 ? a[1] : "all", term: a.first ?? "", account: account, client: client)
+            return try await catalogPicker(group: a.count > 1 ? a[1] : "all", term: a.first ?? "", account: account, client: client, requestID: requestID, fresh: true)
         case "catalog-filter":
-            return try await catalogPicker(group: a.first ?? "all", term: a.count > 1 ? a[1] : "", account: account, client: client)
+            return try await catalogPicker(group: a.first ?? "all", term: a.count > 1 ? a[1] : "", account: account, client: client, requestID: requestID)
         case "hero":
             guard a.count >= 2, ["Movie", "Series", "Episode"].contains(a[1]) else {
                 return update(["status": ["text": "Choose a movie, series or episode first."]])
@@ -1256,7 +1291,7 @@ enum PreviewPrefetch {
                 let originView = a[12], selected = a[13]
                 switch originView {
                 case "catalogPicker":
-                    let result = try await catalogPicker(group: a[6], term: a[7], account: account, client: client)
+                    let result = try await catalogPicker(group: a[6], term: a[7], account: account, client: client, requestID: requestID)
                     return restoreBrowseSelection(result, preferred: selected, targets: ["catalogRows"])
                 case "season", "movie":
                     return try await detail(a[5].isEmpty ? a[1] : a[5], account: account, client: client,
@@ -1293,7 +1328,7 @@ enum PreviewPrefetch {
                 return try await continuePage(offset: 0, account: account, client: client, requestID: requestID)
             }
             if a.count >= 8, a[2] == "catalog", ["grid", "list"].contains(a[0]) {
-                let result = try await catalogPicker(group: a[6], term: a[7], account: account, client: client)
+                let result = try await catalogPicker(group: a[6], term: a[7], account: account, client: client, requestID: requestID)
                 let catalogID = a[3].components(separatedBy: "|").first ?? ""
                 return restoreBrowseSelection(result, preferred: catalogID, targets: ["catalogRows"])
             }
@@ -1396,11 +1431,13 @@ enum PreviewPrefetch {
                 if let requestID, !PreviewRequest.current(requestID) { return [:] }
                 var availableSources: [JellyfinMediaSource] = []
                 var sourceFailed = false
+                let sourceStarted = ProcessInfo.processInfo.systemUptime
                 do {
                     let info = try await client.playbackInfo(itemID: id)
                     if info.ErrorCode == nil { availableSources = info.availableSources }
                     else { sourceFailed = true }
                 } catch { sourceFailed = true }
+                let sourceElapsed = ProcessInfo.processInfo.systemUptime - sourceStarted
                 if let requestID, !PreviewRequest.current(requestID) { return [:] }
                 var rows: [UI] = []
                 var seenVersions = Set<String>()
@@ -1411,6 +1448,8 @@ enum PreviewPrefetch {
                     let columns = PreviewPresentation.sourceColumns(source)
                     rows.append(["uid": version, "itemID": id, "kind": "Source", "resume": String(resume), "version": version,
                                  "sourceName.text": PreviewPresentation.sourceTitle(source, index: index),
+                                 "sourceFilename.text": PreviewPresentation.sourceFilename(source),
+                                 "sourceFilename.tooltip": PreviewPresentation.sourceFilename(source),
                                  "sourceProvider.text": columns[4], "sourceVideo.text": columns[0],
                                  "sourceAudio.text": columns[1], "sourceLanguages.text": columns[2],
                                  "sourceSubtitles.text": columns[3]])
@@ -1432,7 +1471,7 @@ enum PreviewPrefetch {
                     "windowBackdrop": ["hidden": true], "windowBackdropWash": ["hidden": true],
                     "details": ["hidden": true, "enabled": false], "desktop": ["hidden": true, "enabled": false], "sources": ["hidden": true, "enabled": false],
                     "heading": ["text": "Select Source · \(context)"],
-                    "sourceSummary": ["text": status], "status": ["text": sourceFailed ? "Source request failed" : "Choose a version"],
+                    "sourceSummary": ["text": status], "status": ["text": (sourceFailed ? "Source request failed" : "Choose a version") + " · API " + PreviewPresentation.latencyLabel(sourceElapsed)],
                     "postersZone": ["hidden": true], "resultsZone": ["hidden": true],
                     "posters": ["hidden": true], "results": ["hidden": true],
                     "sourcePanel": ["hidden": false], "sourceRows": sourceRowsUpdate,
