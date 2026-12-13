@@ -203,6 +203,18 @@ import Foundation
         assert(!restoredCustomization.timingVisible && !restoredCustomization.pinFirst)
         assert(customization.toggle("timings") && customization.timingVisible)
         assert(customization.toggle("pin-order") && customization.pinFirst)
+        // Server favorites are media titles, never catalog pins or source IDs.
+        assert(PreviewPresentation.watchlistTarget(view: "grid", poster: [favA, "Movie"], list: [], detail: []) == favA)
+        assert(PreviewPresentation.watchlistTarget(view: "list", poster: [], list: [favB, "Series"], detail: []) == favB)
+        assert(PreviewPresentation.watchlistTarget(view: "hero", poster: [], list: [], detail: [favC, "Series"]) == favC)
+        assert(PreviewPresentation.watchlistTarget(view: "source", poster: [favA, "Movie"], list: [], detail: [favC, "Series"]) == nil)
+        assert(PreviewPresentation.watchlistTarget(view: "grid", poster: [favA, "Episode"], list: [], detail: []) == nil)
+        assert(PreviewPresentation.watchlistTarget(view: "grid", poster: [favA, "Folder"], list: [], detail: []) == nil)
+        assert(PreviewPresentation.watchlistTarget(view: "grid", poster: ["bad", "Movie"], list: [], detail: []) == nil)
+        let favoriteTitle = try item("{\"Id\":\"\(favA)\",\"Name\":\"Favorite\",\"Type\":\"Movie\",\"UserData\":{\"IsFavorite\":true,\"Played\":false}}")
+        assert(PreviewPresentation.watchlistBadge(favoriteTitle) == " · ♥")
+        assert(PreviewPresentation.watchlistBadge(catalogA).isEmpty)
+        assert(PreviewPresentation.pageCommand(direction: "next", view: "grid", allowed: "1", mode: "watchlist", key: "", offset: "0", size: "12", series: "", season: "", episodeOffset: "0") == ["page", "next", "watchlist|", "0", "12"])
         var searchPrefs = legacyPrefs
         assert(searchPrefs.toggle("search") && searchPrefs.combineSearch == true)
         assert(searchPrefs.toggle("search") && searchPrefs.combineSearch == false)
