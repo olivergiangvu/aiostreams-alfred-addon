@@ -32,6 +32,7 @@ SHORTCUT_GROUPS = (
         ("⌘S", "Select source", ("sources", "heroSources", "heroEpisodeSources")),
         ("⌘P", "Play / Resume", ("heroPlay", "episodePlay")), ("⌘↑", "Seasons", ("heroSeasonBack",)),
         ("⌘R", "Refresh sources", ("sourceRefresh",)), ("⌘⇧D", "Desktop source selector", ("sourceNative",)),
+        ("⌘⇧C", "Copy original filename (Sources)", ()),
     )),
     ("Catalogs", (
         ("⌘F", "Focus catalog filter / search", ()), ("⌥1", "All", ("cat-all",)),
@@ -55,7 +56,7 @@ def button(identifier, title, command, **props):
     return native_button(identifier, title, command, **props)
 
 def action(*args):
-    if args[0] in ("init", "focus-content", "focus-filter", "help-toggle", "focus-zone"):
+    if args[0] in ("init", "focus-content", "focus-filter", "help-toggle", "focus-zone", "copy-source-filename"):
         return {"type": "script", "src": "run", "args": ["ui", *args], "async": False}
     # Match Popped's short begin + asynchronous load pattern.
     return [
@@ -405,30 +406,32 @@ def ui():
     ], id="catalogPanel", hidden=True)
     def source_metric(identifier, symbol):
         return view("border", [
-            region({"type": "imageview", "resize": "fit", "image": {"type": "symbol", "src": symbol, "size": {"width": 15}}}, "left", {"width": 18}, right=4),
-            region(label(identifier, size=11, secondary=False, opacity=0.80), "centre")
+            region({"type": "imageview", "resize": "fit", "image": {"type": "symbol", "src": symbol, "size": {"width": 12}}}, "left", {"width": 15}, right=3),
+            region(label(identifier, size=10, opacity=0.85), "centre")
         ])
+    # Popped-inspired three-line row: title/provider, original release,
+    # then compact metadata. Fixed slots keep long language lists from
+    # pushing subtitle/audio information out of the available width.
     source_cell = view("border", [
-        region(inline("vertical", [
-            sized(label("sourceName", size=13, weight="semibold"), 18),
-            sized(label("sourceFilename", "Filename not reported", size=10, opacity=0.85,
-                        linebreak="truncatemiddle"), 14)
-        ], spacing=1), "top", {"height": 33}),
-        region(source_metric("sourceProvider", "externaldrive"), "bottom", {"height": 16}),
-        region(inline("vertical", [
-            sized(view("border", [
-                region(source_metric("sourceVideo", "tv"), "left", {"width": 405}, right=8),
-                region(source_metric("sourceAudio", "speaker.wave.2"), "centre")
-            ]), 16),
-            sized(view("border", [
-                region(source_metric("sourceLanguages", "globe"), "left", {"width": 405}, right=8),
-                region(source_metric("sourceSubtitles", "captions.bubble"), "centre")
-            ]), 16)
-        ], spacing=1), "centre")
-    ], id="sourceCell", padding=5, cornerradius=7)
+        region(view("border", [
+            region(label("sourceName", size=13, weight="semibold"), "centre"),
+            region(label("sourceProvider", size=10, opacity=0.82, textalign="right"),
+                   "right", {"width": 350}, left=8)
+        ]), "top", {"height": 18}),
+        region(label("sourceFilename", "Filename not reported", size=10, opacity=0.75,
+                     linebreak="truncatemiddle"), "centre", top=1, bottom=1),
+        region(view("border", [
+            region(source_metric("sourceVideo", "tv"), "left", {"width": 225}, right=6),
+            region(view("border", [
+                region(source_metric("sourceAudio", "speaker.wave.2"), "left", {"width": 195}, right=6),
+                region(source_metric("sourceLanguages", "globe"), "centre")
+            ]), "centre"),
+            region(source_metric("sourceSubtitles", "captions.bubble"), "right", {"width": 130}, left=6)
+        ]), "bottom", {"height": 16})
+    ], id="sourceCell", padding=7, cornerradius=7)
     source_selected = selection("sourceRows")
     source_activate = action("open", *source_selected)
-    source_rows = dataview("sourceRows", source_cell, 93, spacing=3,
+    source_rows = dataview("sourceRows", source_cell, 64, spacing=3,
                            events=native_activation("sourceRows", source_activate), behaviour=click_selection,
                            accessibility={"label": "Playable versions"})
     source_zone = view("stack", [source_rows], shortcuts=keys("sourceRows", source_activate))
@@ -583,6 +586,7 @@ def ui():
                    shortcut("⌘↑", context_key("seasons")),
                    shortcut("⌘R", source_retry),
                    shortcut("⌘⇧D", source_native),
+                   shortcut("⌘⇧C", action("copy-source-filename", "{var:activeView}", "{var:sourceLoadingActive}", "{var:helpOpen}", "{value:sourceRows.selected.filename}")),
                    shortcut("⌘,", settings_action),
                    shortcut("⌘⌥1", setting_action("browse")),
                    shortcut("⌘⌥2", setting_action("detail")),
@@ -697,8 +701,9 @@ def validate_navigation_layout(document):
     assert components["sourceCancel"]["events"][0]["action"][1]["args"][-1] == "{var:sourceLoadingActive}"
     for identifier, direction in (("heroPrevious", "previous"), ("heroNext", "next")):
         assert components[identifier]["events"][0]["action"] == global_keys["⌘←" if direction == "previous" else "⌘→"]
-    assert components["sourceRows"]["cell"]["height"] == 93
+    assert components["sourceRows"]["cell"]["height"] == 64
     assert components["sourceFilename"]["linebreak"] == "truncatemiddle"
+    assert global_keys["⌘⇧C"]["args"][1] == "copy-source-filename"
     assert "sourceHeading" not in components
     assert global_keys["⌘K"]["args"][1] == "help-toggle"
     assert global_keys["⌘↓"]["args"][1] == "focus-zone"
