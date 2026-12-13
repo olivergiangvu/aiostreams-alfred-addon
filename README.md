@@ -66,6 +66,10 @@ Configure Double Option directly in Alfred's optional Hotkey Trigger (or choose 
 
 *Search results · 0.1.0-rc.1.2*
 
+![Series details — Preview 3.15.1](docs/screenshots/preview3.15.1-series-details.webp)
+
+*Series details · 0.1.0-preview.3.15.1 — title artwork, ratings, season grid and watch progress (earlier navigation layout).*
+
 See the [full screenshot gallery](docs/screenshots/README.md) for Sources, Favorites, Settings and development history. All images are actual workflow captures; older builds retain their original version labels.
 
 ## Documentation

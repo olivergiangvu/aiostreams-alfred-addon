@@ -14,6 +14,12 @@ Real captures from the installed workflow. The current release candidate is RC2;
 
 *0.1.0-rc.1.2* — Movie/show scopes, poster ratings and result pagination.
 
+## Series Details
+
+![Series Details — 0.1.0-preview.3.15.1](preview3.15.1-series-details.webp)
+
+*0.1.0-preview.3.15.1* — Dexter: Resurrection, with ClearLogo, backdrop, ratings, title actions, season cards and watch progress. Earlier navigation layout; the image is an authentic historical workflow capture.
+
 ## Server Favorites
 
 ![Server Favorites — 0.1.0-beta.5](beta5-favorites.webp)
