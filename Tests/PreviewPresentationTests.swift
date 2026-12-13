@@ -141,6 +141,31 @@ import Foundation
         let legacyPrefs = try JSONDecoder().decode(PreviewPreferences.self,
             from: Data("{\"browseBackdrop\":true,\"detailBackdrop\":false,\"prefetch\":true}".utf8))
         assert(legacyPrefs.combineSearch != true && !legacyPrefs.detailBackdrop)
+        // Favorites are local normalized catalog IDs, not mutable display names.
+        let favA = String(repeating: "a", count: 32)
+        let favB = String(repeating: "b", count: 32)
+        let favC = String(repeating: "c", count: 32)
+        assert(PreviewPresentation.favoriteIDs([favA, favA.uppercased(), "bad", favB]) == [favA, favB])
+        assert(PreviewPresentation.toggleFavorite(favA, in: [favB]) == [favB, favA])
+        assert(PreviewPresentation.toggleFavorite(favA.uppercased(), in: [favA, favB]) == [favB])
+        assert(PreviewPresentation.toggleFavorite("invalid", in: []) == nil)
+        let catalogA = try item("{\"Id\":\"\(favA)\",\"Name\":\"Popular Movies\",\"Type\":\"CollectionFolder\",\"CollectionType\":\"movies\"}")
+        let catalogB = try item("{\"Id\":\"\(favB)\",\"Name\":\"Trending Shows\",\"Type\":\"CollectionFolder\",\"CollectionType\":\"tvshows\"}")
+        let catalogC = try item("{\"Id\":\"\(favC)\",\"Name\":\"Top Movies\",\"Type\":\"CollectionFolder\",\"CollectionType\":\"movies\"}")
+        let catalogs = [catalogA, catalogB, catalogC]
+        assert(PreviewPresentation.filteredCatalogs(catalogs, group: "favorites", term: "", favorites: [favB, favC]).map(\.Id) == [favB, favC])
+        assert(PreviewPresentation.filteredCatalogs(catalogs, group: "favorites", term: "movies", favorites: [favB, favC]).map(\.Id) == [favC])
+        assert(PreviewPresentation.filteredCatalogs(catalogs, group: "favorites", term: "").isEmpty)
+        assert(PreviewPresentation.favoriteFirst(catalogs, favorites: [favB, favC]).map(\.Id) == [favB, favC, favA])
+        assert(legacyPrefs.resolvedHomeView == "resume")
+        var homePrefs = legacyPrefs
+        assert(homePrefs.toggle("home") && homePrefs.resolvedHomeView == "catalogs")
+        assert(homePrefs.toggle("home") && homePrefs.resolvedHomeView == "favorites")
+        assert(homePrefs.toggle("home") && homePrefs.resolvedHomeView == "resume")
+        assert(PreviewPresentation.launchCommand(query: " Toy Story ", home: "favorites") == ["search", "Toy Story"])
+        assert(PreviewPresentation.launchCommand(query: "", home: "favorites") == ["catalogs", "", "favorites"])
+        assert(PreviewPresentation.launchCommand(query: "", home: "catalogs") == ["catalogs", ""])
+        assert(PreviewPresentation.launchCommand(query: "", home: "invalid") == ["resume"])
         var searchPrefs = legacyPrefs
         assert(searchPrefs.toggle("search") && searchPrefs.combineSearch == true)
         assert(searchPrefs.toggle("search") && searchPrefs.combineSearch == false)
