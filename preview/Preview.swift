@@ -272,8 +272,10 @@ enum PreviewPrefetch {
                 PreviewSourceSnapshot.clear()
                 print("Local session removed.")
             case "begin":
-                let id = try PreviewRequest.begin()
                 let command = Array(args.dropFirst())
+                if command.first == "diagnostic-run",
+                   (command.count != 5 || command[1] != "settings" || command[2] == "1") { emit([:]); return }
+                let id = try PreviewRequest.begin()
                 let title = PreviewPresentation.sourceLoadingTitle(command)
                 let loading = title != nil
                 // Preserve the flag through begin so the following load action can
@@ -287,8 +289,14 @@ enum PreviewPrefetch {
                     "status": ["text": loading ? "Finding available sources…" : (cancel ? "Source search cancelled." : "Loading…")]
                 ]
                 if loading { ids["sourceCancel"] = ["focus": true] }
-                let variables: UI = ["requestID": id, "clickArm": "", "clickBefore": "",
+                var variables: UI = ["requestID": id, "clickArm": "", "clickBefore": "",
                                      "sourceLoadingActive": (loading || cancel) ? "1" : "0", "helpOpen": "0"]
+                if command.first == "diagnostic-run" {
+                    ids["diagnosticSummary"] = ["text": "Checking connection and local caches…"]
+                    ids["diagnosticTiming"] = ["text": ""]
+                    ids["diagnosticCopy"] = ["enabled": false]
+                    variables["diagnosticReport"] = ""
+                }
                 emit(["variables": variables, "pulse": ["interval": 0],
                       "update": ["relayout": loading || cancel, "ids": ids]])
             case "page-key":
