@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Build the isolated AIOStreams native Alfred UI preview on macOS."""
+import hashlib
 import json
 import plistlib
 import subprocess
@@ -15,7 +16,7 @@ from poster_ui import view, inline, label, button as native_button, dataview, ev
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on Preview"
-VERSION = "0.1.0-preview.3.24"
+VERSION = "0.1.0-beta.1"
 
 # Shared inventory for button hints, shortcut help and binding validation.
 SHORTCUT_GROUPS = (
@@ -35,7 +36,7 @@ SHORTCUT_GROUPS = (
         ("⌘⇧C", "Copy original filename (Sources)", ()),
     )),
     ("Catalogs", (
-        ("⌘F", "Focus source / catalog filter", ()), ("⌘⇧F", "Clear source filter", ("sourceFilterClear",)), ("⌥1", "All (Search / Catalogs)", ("cat-all", "searchAll")),
+        ("⌘F", "Focus source / catalog filter", ()), ("⌘⌥F", "Clear source filter", ("sourceFilterClear",)), ("⌥1", "All (Search / Catalogs)", ("cat-all", "searchAll")),
         ("⌥2", "Shows / Series", ("cat-series", "searchShows")), ("⌥3", "Movies", ("cat-movies", "searchMovies")),
         ("⌥4", "Collections", ("cat-collections",)), ("⌥5", "Other", ("cat-other",)),
     )),
@@ -607,7 +608,7 @@ def ui():
                 event("launched", action("search", "{var:query}"))],
         shortcuts=[shortcut("⌘L", focus("search")),
                    shortcut("⌘F", action("focus-filter", "{var:activeView}", "{var:sourceLoadingActive}", "{var:helpOpen}")),
-                   shortcut("⌘⇧F", source_filter_clear),
+                   shortcut("⌘⌥F", source_filter_clear),
                    shortcut("⌘K", help_action(True)),
                    shortcut("⌘⇧K", help_action(False)),
                    shortcut("⌘↓", action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}")),
@@ -742,10 +743,11 @@ def validate_navigation_layout(document):
         assert "⌘" not in node.get("text", "") and "⌥" not in node.get("text", ""), identifier
     assert components["shortcutOverlay"]["hidden"] and components["sourceLoading"]["hidden"]
     assert global_keys["⌘F"]["args"][1] == "focus-filter"
-    assert global_keys["⌘⇧F"]["args"][1] == "source-filter"
+    assert "⌘⇧F" not in global_keys
+    assert global_keys["⌘⌥F"]["args"][1] == "source-filter"
     assert components["sourceFilter"]["events"][0]["action"]["args"][1] == "source-filter"
     assert components["sourceFilter"]["events"][0]["action"]["async"] is False
-    assert components["sourceFilterClear"]["events"][0]["action"] == global_keys["⌘⇧F"]
+    assert components["sourceFilterClear"]["events"][0]["action"] == global_keys["⌘⌥F"]
     assert components["sourceCancel"]["events"][0]["action"][1]["args"][-1] == "{var:sourceLoadingActive}"
     for identifier, direction in (("heroPrevious", "previous"), ("heroNext", "next")):
         assert components[identifier]["events"][0]["action"] == global_keys["⌘←" if direction == "previous" else "⌘→"]
@@ -834,7 +836,17 @@ def main():
             raise RuntimeError("Packaged version mismatch")
         if not (z.getinfo(f"{PACKAGE}/run").external_attr >> 16) & 0o111:
             raise RuntimeError("Workflow launcher not executable")
+        if not (z.getinfo("aio-preview").external_attr >> 16) & 0o111:
+            raise RuntimeError("Packaged runtime not executable")
+        if z.read("aio-preview") != binary.read_bytes():
+            raise RuntimeError("Packaged runtime differs from verified signed binary")
+        if z.read(f"{PACKAGE}/ui.json") != ui_json.encode("utf-8"):
+            raise RuntimeError("Packaged UI differs from validated UI")
+        if plistlib.loads(z.read("info.plist"))["bundleid"] != BUNDLE:
+            raise RuntimeError("Packaged bundle identifier mismatch")
     pending.replace(result)
+    print("Workflow archive and runtime integrity checks passed")
+    print("SHA256:", hashlib.sha256(result.read_bytes()).hexdigest())
     print(f"Build succeeded: {VERSION}")
     print(result)
 
