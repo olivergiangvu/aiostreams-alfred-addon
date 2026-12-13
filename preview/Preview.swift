@@ -479,6 +479,36 @@ enum PreviewPrefetch {
                 }
                 emit(["variables": variables, "pulse": ["interval": 0],
                       "update": ["relayout": loading || cancel, "ids": ids]])
+            case "search-action":
+                let arguments = Array(args.dropFirst())
+                guard let command = PreviewPresentation.searchActionCommand(arguments) else {
+                    let message = arguments.first == "return"
+                        ? "No previous search. Type a title and press Return."
+                        : "Enter at least two characters to search."
+                    emit(["variables": ["focusZone": "search"], "update": ["relayout": false,
+                          "ids": ["search": ["focus": true], "status": ["text": message]]]])
+                    return
+                }
+                let id = try PreviewRequest.begin()
+                let started = ProcessInfo.processInfo.systemUptime
+                do {
+                    var result = try await handle(command, requestID: id)
+                    guard PreviewRequest.current(id) else { emit([:]); return }
+                    var vars = result["variables"] as? UI ?? [:]
+                    vars["requestID"] = id
+                    vars["clickArm"] = ""
+                    vars["clickBefore"] = ""
+                    result["variables"] = vars
+                    if result["pulse"] == nil { result["pulse"] = ["interval": 0] }
+                    emit(completed(timed(result, elapsed: ProcessInfo.processInfo.systemUptime - started, requestID: id)))
+                } catch {
+                    guard PreviewRequest.current(id) else { emit([:]); return }
+                    let message = (error as? AIOClientError)?.description ?? "Search unavailable. Try again."
+                    emit(completed(["variables": ["requestID": id, "clickArm": "", "clickBefore": "",
+                                                   "focusZone": "search"],
+                                    "pulse": ["interval": 0], "update": ["relayout": false,
+                                    "ids": ["search": ["focus": true], "status": ["text": message]]]]))
+                }
             case "page-key":
                 guard args.count == 11, PreviewRequest.current(args[1]),
                       let command = PreviewPresentation.pageCommand(direction: args[2], view: args[3], allowed: args[4],
@@ -649,7 +679,7 @@ enum PreviewPrefetch {
             let legend: String
             switch view {
             case "grid", "list":
-                legend = searchVisible ? "⌥1 All · ⌥2 Shows · ⌥3 Movies · ↵ Open · ⌘S Sources · ⌘←/→ Page" : "⌘1 Submit · ⌘2 Continue Watching · ⌘3 Catalogs · ⌘4 Favorites · ⌘5 Pinned · ↵ Open"
+                legend = searchVisible ? "⌥1 All · ⌥2 Shows · ⌥3 Movies · ↵ Open · ⌘S Sources · ⌘←/→ Page" : "⌘1 Search results · ⌘2 Continue Watching · ⌘3 Catalogs · ⌘4 Favorites · ⌘5 Pinned · ↵ Open"
             case "catalogPicker":
                 legend = "↵ Open · ⌘⇧P Pin / Unpin · ⌥1–6 Category · ⌘F Filter · ⌘[ Back"
             case "season":
@@ -670,7 +700,13 @@ enum PreviewPrefetch {
             if searchVisible {
                 let key = variables["browseKey"] as? String ?? ""
                 let parsed = key.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
-                vars["searchTerm"] = parsed.count == 2 ? String(parsed[1]) : key
+                let term = parsed.count == 2 ? String(parsed[1]) : key
+                vars["searchTerm"] = term
+                vars["lastSearchKey"] = key
+                vars["lastSearchOffset"] = vars["browseOffset"] as? String ?? "0"
+                var searchField = ids["search"] as? UI ?? [:]
+                searchField["text"] = term
+                ids["search"] = searchField
             }
             vars["helpOpen"] = "0"
             let primary = PreviewPresentation.contentFocusTarget(view: view)
@@ -1400,12 +1436,6 @@ enum PreviewPrefetch {
         let restoringBack = command == "back"
         let pagingSearch = command == "page"
         var a = Array(args.dropFirst())
-        if command == "submit-search" {
-            guard let term = PreviewPresentation.submittedSearch(a.first ?? "") else {
-                return update(["search": ["focus": true], "status": ["text": "Enter at least two characters to search."]])
-            }
-            return try await handle(["search", term], requestID: requestID)
-        }
         if command == "launch" {
             PreviewProfileStore.clear()
             return try await handle(PreviewPresentation.launchCommand(query: a.first ?? "", home: PreviewPreferences.load().homeView), requestID: requestID)
