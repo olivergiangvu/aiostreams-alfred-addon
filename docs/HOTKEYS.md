@@ -26,4 +26,8 @@ The keyword remains available even if the trigger is left unassigned. Do not use
 - [Alfred hotkey troubleshooting](https://www.alfredapp.com/help/troubleshooting/workflows/)
 - [BetterTouchTool global and app-specific triggers](https://docs.folivora.ai/docs/configuration/global-vs-app-specific/)
 
-Customizable per-action in-window shortcuts remain a separate feature. The native Alfred global launcher remains optional; Beta 3 keeps the existing trigger identity and does not ship a preassigned global key.
+Customizable per-action in-window shortcuts remain a separate feature. The native Alfred global launcher remains optional; RC2 keeps the existing trigger identity and does not ship a preassigned global key.
+
+## Current navigation
+
+Return in Search or magnifier submits; Cmd+1 restores last search, Cmd+L focuses input. Cmd+2 Continue Watching, Cmd+3 Catalogs, Cmd+4 Favorites, Cmd+5 Pinned Catalogs. Cmd+Shift+B toggles media Favorite; Cmd+Shift+P toggles catalog pin. Cmd+K opens contextual shortcuts.
