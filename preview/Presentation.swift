@@ -5,6 +5,8 @@ struct PreviewPreferences: Codable, Equatable {
     var browseBackdrop = true
     var detailBackdrop = true
     var prefetch = true
+    // Optional for backwards-compatible decoding of earlier preference files.
+    var combineSearch: Bool? = nil
 
     static var location: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -28,6 +30,7 @@ struct PreviewPreferences: Codable, Equatable {
         case "browse": browseBackdrop.toggle()
         case "detail": detailBackdrop.toggle()
         case "prefetch": prefetch.toggle()
+        case "search": combineSearch = !(combineSearch ?? false)
         default: return false
         }
         return true
@@ -95,7 +98,8 @@ enum PreviewDiagnostics {
             "Account artwork cache: " + (artwork?.description ?? "Unavailable"),
             "Browse backdrop: " + (prefs.browseBackdrop ? "On" : "Off"),
             "Detail backdrop: " + (prefs.detailBackdrop ? "On" : "Off"),
-            "Metadata prefetch: " + (prefs.prefetch ? "On" : "Off")
+            "Metadata prefetch: " + (prefs.prefetch ? "On" : "Off"),
+            "Search grouping: " + (prefs.combineSearch == true ? "Combined" : "Separate movies and shows")
         ].joined(separator: "\n")
     }
 }
@@ -103,6 +107,25 @@ enum PreviewDiagnostics {
 /// Captions deliberately live outside the supplied artwork. AIOMetadata may
 /// already have drawn ratings and other badges into the poster image.
 enum PreviewPresentation {
+    // Match Desktop's fixed 48-result search window. In separated mode,
+    // preserve each backend list's ordering, movies before shows.
+    static let desktopSearchLimit = 48
+    static func searchResults(_ pages: [JellyfinPage]) -> JellyfinPage {
+        var seen = Set<String>()
+        let items = pages.flatMap { $0.Items.prefix(desktopSearchLimit) }.filter { item in
+            guard ["Movie", "Series"].contains(item.Type ?? ""),
+                  let id = try? AIOStreamsLink.normalizedID(item.Id) else { return false }
+            return seen.insert(id).inserted
+        }
+        return JellyfinPage(Items: items, TotalRecordCount: items.count)
+    }
+
+    static func searchSlice(_ page: JellyfinPage, offset: Int, size: Int = 12) -> JellyfinPage {
+        let start = min(max(0, offset), page.Items.count)
+        let count = min(max(0, size), page.Items.count - start)
+        return JellyfinPage(Items: Array(page.Items[start..<(start + count)]), TotalRecordCount: page.Items.count)
+    }
+
     // Same merge policy as Desktop mergeRows: resume wins duplicate item
     // or series identity; sort by latest watch/air date, stable on ties.
     static func mergedContinue(resume: [JellyfinItem], next: [JellyfinItem], now: Date = Date()) -> [JellyfinItem] {
@@ -464,7 +487,7 @@ enum PreviewPresentation {
             "movie": ["heroPlay", "heroMore", "search"],
             "catalogPicker": ["catalogRows", "catalogFilter"],
             "source": ["sourceRows", "sourceFilter", "sourceNative", "sourceRefresh", "sourceFilterClear"],
-            "settings": ["settingBrowse", "settingDetail", "settingPrefetch", "clearMetadata", "clearArtwork", "diagnosticRun", "diagnosticCopy", "settingsDone"],
+            "settings": ["settingBrowse", "settingDetail", "settingPrefetch", "clearMetadata", "clearArtwork", "settingSearch", "diagnosticRun", "diagnosticCopy", "settingsDone"],
             "info": ["infoRows", "search"]
         ]
         let choices = targets[view] ?? ["search"]
