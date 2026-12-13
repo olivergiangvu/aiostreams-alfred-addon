@@ -420,6 +420,9 @@ enum PreviewPrefetch {
                 let command = Array(args.dropFirst())
                 if command.first == "diagnostic-run",
                    (command.count != 5 || command[1] != "settings" || command[2] == "1") { emit([:]); return }
+                if command.first == "catalog-favorite",
+                   (command.count != 7 || command[1] != "catalogPicker" || command[2].isEmpty ||
+                    command[5] == "1" || command[6] == "1") { emit([:]); return }
                 let id = try PreviewRequest.begin()
                 let title = PreviewPresentation.sourceLoadingTitle(command)
                 let loading = title != nil
@@ -1697,7 +1700,7 @@ enum PreviewPrefetch {
         case "catalog-filter":
             return try await catalogPicker(group: a.first ?? "all", term: a.count > 1 ? a[1] : "", account: account, client: client, requestID: requestID)
         case "catalog-favorite":
-            guard a.count == 4, a[0] == "catalogPicker", !a[1].isEmpty else { return [:] }
+            guard a.count == 6, a[0] == "catalogPicker", !a[1].isEmpty, a[4] != "1", a[5] != "1" else { return [:] }
             let result = try await catalogPicker(group: a[2], term: a[3], account: account, client: client, requestID: requestID, toggleID: a[1])
             return restoreBrowseSelection(result, preferred: a[1], targets: ["catalogRows"])
         case "hero":
