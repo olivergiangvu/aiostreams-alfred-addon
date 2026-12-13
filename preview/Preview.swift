@@ -439,11 +439,21 @@ enum PreviewPrefetch {
             }
             if view != "source" { ids["sourcePanel"] = ["hidden": true] }
             if view != "settings" { ids["settingsPanel"] = ["hidden": true] }
+            let searchVisible = view == "grid" && variables["browseMode"] as? String == "search"
+            ids["searchScopes"] = ["hidden": !searchVisible]
+            if searchVisible {
+                let key = variables["browseKey"] as? String ?? ""
+                let parsed = key.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
+                let scope = parsed.count == 2 ? String(parsed[0]) : "all"
+                for (identifier, group, title) in [("searchAll", "all", "All"), ("searchMovies", "movies", "Movies"), ("searchShows", "series", "Shows")] {
+                    ids[identifier] = ["text": (scope == group ? "✓ " : "") + title]
+                }
+            }
             ids["shortcutOverlay"] = ["hidden": true]
             let legend: String
             switch view {
             case "grid", "list":
-                legend = "⌘1 Search · ⌘2 Continue Watching · ⌘3 Catalogs · ↵ Open · ⌘S Sources · ⌘I Details"
+                legend = searchVisible ? "⌥1 All · ⌥2 Shows · ⌥3 Movies · ↵ Open · ⌘S Sources · ⌘←/→ Page" : "⌘1 Search · ⌘2 Continue Watching · ⌘3 Catalogs · ↵ Open · ⌘S Sources · ⌘I Details"
             case "catalogPicker":
                 legend = "↵ Open · ⌘F Filter · ⌥1–5 Category · ⌘[ Back"
             case "season":
@@ -461,6 +471,11 @@ enum PreviewPrefetch {
             }
             ids["keyboardLegend"] = ["text": legend + " · ⌘K Shortcuts"]
             var vars = variables
+            if searchVisible {
+                let key = variables["browseKey"] as? String ?? ""
+                let parsed = key.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
+                vars["searchTerm"] = parsed.count == 2 ? String(parsed[1]) : key
+            }
             vars["helpOpen"] = "0"
             let primary = PreviewPresentation.contentFocusTarget(view: view)
             let emptyFallback = ["grid": "search", "list": "search", "hero": "search",
@@ -1269,9 +1284,15 @@ enum PreviewPrefetch {
             guard a.count == 3, a[0] == "source" else { return [:] }
             return try await handle(["open", a[1], "Source", a[2], ""], requestID: requestID)
         }
-        if command == "catalog-key" {
-            guard a.count == 3, a[0] == "catalogPicker" else { return [:] }
-            return try await handle(["catalog-filter", a[1], a[2]], requestID: requestID)
+        if command == "category-key" {
+            guard a.count == 5 else { return [:] }
+            if a[0] == "catalogPicker" {
+                return try await handle(["catalog-filter", a[2], a[3]], requestID: requestID)
+            }
+            if ["grid", "list"].contains(a[0]), a[1] == "search", ["all", "movies", "series"].contains(a[2]) {
+                return try await handle(["search", a[4], a[2], "reuse"], requestID: requestID)
+            }
+            return [:]
         }
         if command == "context-key" {
             // Same commands as visible buttons, with explicit screen guards.
@@ -1431,7 +1452,17 @@ enum PreviewPrefetch {
         }
         switch command {
         case "search":
-            let term = (a.first ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            var rawTerm = a.first ?? ""
+            var scope = a.count > 1 && ["all", "movies", "series"].contains(a[1]) ? a[1] : "all"
+            if restoringBack || pagingSearch {
+                let parts = rawTerm.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
+                if parts.count == 2, ["all", "movies", "series"].contains(String(parts[0])) {
+                    scope = String(parts[0])
+                    rawTerm = String(parts[1])
+                }
+            }
+            let term = rawTerm.trimmingCharacters(in: .whitespacesAndNewlines)
+            let scopeSwitch = a.count > 2 && a[2] == "reuse"
             if term.isEmpty { return try await continuePage(offset: 0, account: account, client: client, requestID: requestID) }
             guard term.count >= 2 else { return update(["status": ["text": "Enter at least two characters to search."]]) }
             let combined = PreviewPreferences.load().combineSearch == true
@@ -1440,7 +1471,7 @@ enum PreviewPrefetch {
                 .map { String(format: "%02x", $0) }.joined()
             let directory = PreviewDetailCache.root().appendingPathComponent("search-v1", isDirectory: true)
                 .appendingPathComponent(PreviewDetailCache.directory(account).lastPathComponent, isDirectory: true)
-            let store = JellyfinNavigationCache(directory: directory, allowRead: restoringBack || pagingSearch, canWrite: {
+            let store = JellyfinNavigationCache(directory: directory, allowRead: restoringBack || pagingSearch || scopeSwitch, canWrite: {
                 guard let requestID else { return false }
                 return PreviewRequest.current(requestID)
             })
@@ -1464,14 +1495,18 @@ enum PreviewPrefetch {
                 if !partial { store.save(full, key: hash) }
             }
             if let requestID, !PreviewRequest.current(requestID) { return [:] }
-            let maxOffset = max(0, ((full.Items.count - 1) / 12) * 12)
+            let moviesOnly = full.Items.filter { $0.Type == "Movie" }
+            let showsOnly = full.Items.filter { $0.Type == "Series" }
+            let scoped = scope == "movies" ? moviesOnly : (scope == "series" ? showsOnly : full.Items)
+            let scopedPage = JellyfinPage(Items: scoped, TotalRecordCount: scoped.count)
+            let maxOffset = max(0, ((scoped.count - 1) / 12) * 12)
             let pageOffset = min(offset, maxOffset)
-            let page = PreviewPresentation.searchSlice(full, offset: pageOffset)
-            let movieCount = full.Items.filter { $0.Type == "Movie" }.count
-            let showCount = full.Items.filter { $0.Type == "Series" }.count
+            let page = PreviewPresentation.searchSlice(scopedPage, offset: pageOffset)
+            let movieCount = moviesOnly.count
+            let showCount = showsOnly.count
             let heading = "Search · \(movieCount) movies · \(showCount) shows" + (partial ? " · Partial results" : "")
             return await render(page, title: heading, account: account, client: client, grid: true, mode: "search",
-                                key: term, offset: pageOffset, pageSize: 12, requestID: requestID)
+                                key: scope + "|" + term, offset: pageOffset, pageSize: 12, requestID: requestID)
         case "resume", "next": return try await continuePage(offset: offset, account: account, client: client, requestID: requestID)
         case "catalog":
             guard let key = a.first else { return [:] }
