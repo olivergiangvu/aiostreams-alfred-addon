@@ -142,3 +142,7 @@ Search and Catalog pages retain a private account-scoped UI snapshot for 45 seco
 ### Preview 3.15.1 — full-season artwork progress
 
 Season progress uses watched / ChildCount (including unaired); captions and remaining badges retain aired-only semantics. A complete aired aggregate is ambiguous, so one show-wide episode batch (3-second timeout, up to 2000 records) is used only where necessary. Incomplete batches or unverifiable season counts suppress the bar/tick instead of guessing. Full-season 100% renders only a tick. No change to movie/episode or series browse progress. macOS/live validation pending.
+
+## Preview 3.16 — detail navigation metadata cache
+
+Cache decoded metadata for item details, seasons, scoped Next Up, count batches and episode pages, for up to 30 seconds and 24 entries per account (2 MiB per entry). Cache reads apply only to internal detail navigation, fresh entry from browse clears the previous detail cache. Desktop handoff, disconnect and reconfiguration invalidate both browse and detail caches. Continue Watching, new browse queries and PlaybackInfo remain live. Unsafe external URLs cause a cache bypass; no raw API payloads or stream URLs are stored. Artwork pipeline and full-season progress are unchanged. macOS runtime validation pending.

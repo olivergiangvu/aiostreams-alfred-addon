@@ -5,7 +5,7 @@ import FoundationNetworking
 
 struct JellyfinUser: Codable { let Id: String; let Name: String? }
 struct JellyfinLogin: Codable { let User: JellyfinUser; let AccessToken: String }
-struct JellyfinUserData: Decodable, Sendable {
+struct JellyfinUserData: Codable, Sendable {
     let Played: Bool?
     let PlaybackPositionTicks: Int64?
     let PlayedPercentage: Double?
@@ -13,12 +13,12 @@ struct JellyfinUserData: Decodable, Sendable {
     let UnplayedItemCount: Int?
     var resumeMilliseconds: Int64 { max(0, (PlaybackPositionTicks ?? 0) / 10_000) }
 }
-struct JellyfinNamed: Decodable, Sendable { let Name: String? }
-struct JellyfinPerson: Decodable, Sendable { let Name: String?; let Role: String?; let `Type`: String?; let Id: String?; let PrimaryImageTag: String? }
-struct JellyfinExternalURL: Decodable, Sendable { let Name: String?; let Url: String? }
-struct JellyfinScore: Decodable, Sendable { let source: String?; let value: Double?; let scale: Double? }
-struct AIOItemMetadata: Decodable, Sendable { let ratings: [JellyfinScore]?; let showWatchedAt: String? }
-struct JellyfinItem: Decodable, Sendable {
+struct JellyfinNamed: Codable, Sendable { let Name: String? }
+struct JellyfinPerson: Codable, Sendable { let Name: String?; let Role: String?; let `Type`: String?; let Id: String?; let PrimaryImageTag: String? }
+struct JellyfinExternalURL: Codable, Sendable { let Name: String?; let Url: String? }
+struct JellyfinScore: Codable, Sendable { let source: String?; let value: Double?; let scale: Double? }
+struct AIOItemMetadata: Codable, Sendable { let ratings: [JellyfinScore]?; let showWatchedAt: String? }
+struct JellyfinItem: Codable, Sendable {
     let Id: String
     let Name: String
     let `Type`: String?
@@ -58,7 +58,7 @@ struct JellyfinItem: Decodable, Sendable {
     let ExternalUrls: [JellyfinExternalURL]?
     let aiostreams: AIOItemMetadata?
 }
-struct JellyfinPage: Decodable { let Items: [JellyfinItem]; let TotalRecordCount: Int? }
+struct JellyfinPage: Codable { let Items: [JellyfinItem]; let TotalRecordCount: Int? }
 struct JellyfinMediaStream: Decodable {
     let `Type`: String?
     let Codec: String?
@@ -133,11 +133,74 @@ enum AIOClientError: Error, CustomStringConvertible {
     }
 }
 
+// Explicitly scoped navigation cache. Only decoded metadata DTOs are stored;
+// authentication, raw responses and PlaybackInfo never enter this cache.
+struct JellyfinNavigationCache {
+    let directory: URL
+    let allowRead: Bool
+    let canWrite: () -> Bool
+    static let ttl: TimeInterval = 30
+    static let maxEntries = 24
+    static let maxBytes = 2 * 1024 * 1024
+
+    private func file(_ key: String) -> URL? {
+        guard !key.isEmpty, key.count <= 160,
+              key.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }) else { return nil }
+        return directory.appendingPathComponent(key + ".json")
+    }
+
+    func load(_ key: String, now: Date = Date()) -> JellyfinPage? {
+        guard allowRead, let url = file(key),
+              let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
+              let modified = values.contentModificationDate, let size = values.fileSize,
+              size <= Self.maxBytes, (0...Self.ttl).contains(now.timeIntervalSince(modified)),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(JellyfinPage.self, from: data)
+    }
+
+    // External URLs are optional metadata, but potentially sensitive. Only
+    // persist pages with ordinary query-free links to known metadata sites.
+    static func safeToPersist(_ page: JellyfinPage) -> Bool {
+        page.Items.allSatisfy { item in
+            (item.ExternalUrls ?? []).allSatisfy { link in
+                guard let value = link.Url else { return true }
+                guard let url = URLComponents(string: value), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+                      url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
+                      let host = url.host?.lowercased() else { return false }
+                return ["imdb.com", "themoviedb.org", "thetvdb.com", "trakt.tv", "tvmaze.com", "myanimelist.net", "anilist.co"].contains {
+                    host == $0 || host.hasSuffix("." + $0)
+                }
+            }
+        }
+    }
+
+    func save(_ page: JellyfinPage, key: String, now: Date = Date()) {
+        guard canWrite(), !page.Items.isEmpty, Self.safeToPersist(page), let url = file(key),
+              let data = try? JSONEncoder().encode(page), data.count <= Self.maxBytes else { return }
+        let fm = FileManager.default
+        do {
+            try fm.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            guard canWrite() else { return }
+            try data.write(to: url, options: .atomic)
+            try fm.setAttributes([.posixPermissions: 0o600, .modificationDate: now], ofItemAtPath: url.path)
+            let files = (try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+            let ranked = files.filter { $0.pathExtension == "json" }.compactMap { entry -> (URL, Date)? in
+                guard let date = (try? entry.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else { return nil }
+                return (entry, date)
+            }.sorted { $0.1 > $1.1 }
+            for (i, entry) in ranked.enumerated() where i >= Self.maxEntries || now.timeIntervalSince(entry.1) > Self.ttl {
+                try? fm.removeItem(at: entry.0)
+            }
+        } catch { /* optional cache, never fail a live request */ }
+    }
+}
+
 struct JellyfinClient {
     let base: URL
     let deviceID: String
     private let session: URLSession
     private(set) var login: JellyfinLogin?
+    var navigationCache: JellyfinNavigationCache?
 
     init(server: String, deviceID: String, session: URLSession? = nil) throws {
         guard let c = URLComponents(string: server), let scheme = c.scheme?.lowercased(),
@@ -195,6 +258,13 @@ struct JellyfinClient {
         return try JSONDecoder().decode(T.self, from: data)
     }
 
+    private func metadataPage(_ path: String, query: [URLQueryItem], key: String, timeout: TimeInterval? = nil) async throws -> JellyfinPage {
+        if let cached = navigationCache?.load(key) { return cached }
+        let page: JellyfinPage = try await request(path, query: query, timeout: timeout)
+        navigationCache?.save(page, key: key)
+        return page
+    }
+
     mutating func authenticate(username: String, password: String) async throws {
         login = nil
         let body = try JSONEncoder().encode(["Username": username, "Pw": password])
@@ -248,6 +318,9 @@ struct JellyfinClient {
         if let seriesID {
             query.append(.init(name: "SeriesId", value: try AIOStreamsLink.normalizedID(seriesID)))
         }
+        if let seriesID, let id = try? AIOStreamsLink.normalizedID(seriesID) {
+            return try await metadataPage("Shows/NextUp", query: query, key: "next-\(id)-\(includeResumable)-\(limit)", timeout: 8)
+        }
         return try await request("Shows/NextUp", query: query, timeout: 8)
     }
 
@@ -256,12 +329,12 @@ struct JellyfinClient {
         // Match the Desktop item-page query. Do not use /Items/{id}, which
         // may resolve streams even when the user only wants metadata.
         guard let login else { throw AIOClientError.unauthenticated }
-        let page: JellyfinPage = try await request("Items", query: [
+        let page = try await metadataPage("Items", query: [
             .init(name: "UserId", value: login.User.Id),
             .init(name: "Ids", value: id),
             .init(name: "EnableUserData", value: "true"),
             .init(name: "Fields", value: "AirTime,Chapters,ExternalUrls,Genres,Overview,People,PrimaryImageAspectRatio,ProductionLocations,ProviderIds,RemoteTrailers,Studios,Taglines,Trickplay")
-        ])
+        ], key: "item-" + id)
         guard let item = page.Items.first(where: { (try? AIOStreamsLink.normalizedID($0.Id)) == id }) else {
             throw AIOClientError.invalidResponse
         }
@@ -270,7 +343,7 @@ struct JellyfinClient {
 
     func seasons(seriesID: String) async throws -> JellyfinPage {
         let id = try AIOStreamsLink.normalizedID(seriesID)
-        return try await request("Shows/\(id)/Seasons", query: userQuery())
+        return try await metadataPage("Shows/\(id)/Seasons", query: userQuery(), key: "seasons-" + id)
     }
 
     // Authenticated artwork fetching is a separate UI-layer task.
@@ -315,12 +388,12 @@ struct JellyfinClient {
     // Bounded metadata-only batch for ambiguous completed season aggregates.
     func seasonProgressEpisodes(seriesID: String) async throws -> JellyfinPage {
         let id = try AIOStreamsLink.normalizedID(seriesID)
-        return try await request("Shows/\(id)/Episodes", query: userQuery() + [
+        return try await metadataPage("Shows/\(id)/Episodes", query: userQuery() + [
             .init(name: "EnableUserData", value: "true"),
             .init(name: "Fields", value: ""),
             .init(name: "StartIndex", value: "0"),
             .init(name: "Limit", value: "2000")
-        ], timeout: 3)
+        ], key: "counts-" + id, timeout: 3)
     }
 
     func episodes(seriesID: String, seasonID: String? = nil, start: Int = 0, limit: Int = 100) async throws -> JellyfinPage {
@@ -332,7 +405,9 @@ struct JellyfinClient {
             .init(name: "Limit", value: String(min(100, max(1, limit))))
         ]
         if let seasonID { query.append(.init(name: "SeasonId", value: try AIOStreamsLink.normalizedID(seasonID))) }
-        return try await request("Shows/\(id)/Episodes", query: query)
+        let seasonKey = try seasonID.map(AIOStreamsLink.normalizedID) ?? "all"
+        return try await metadataPage("Shows/\(id)/Episodes", query: query,
+                                      key: "episodes-\(id)-\(seasonKey)-\(max(0, start))-\(min(100, max(1, limit)))")
     }
 }
 

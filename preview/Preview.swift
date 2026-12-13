@@ -98,6 +98,30 @@ enum PreviewBrowseCache {
     }
 }
 
+enum PreviewDetailCache {
+    static func root() -> URL {
+        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("detail-cache-v1", isDirectory: true)
+    }
+    static func directory(_ account: PreviewAccount) -> URL {
+        let parts = [account.server, account.deviceID, account.login.User.Id]
+        let data = (try? JSONSerialization.data(withJSONObject: parts)) ?? Data()
+        let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        return root().appendingPathComponent(hash, isDirectory: true)
+    }
+    static func clear() { try? FileManager.default.removeItem(at: root()) }
+    static func session(account: PreviewAccount, command: String, arguments: [String], requestID: String?) -> JellyfinNavigationCache? {
+        guard let requestID, PreviewRequest.current(requestID) else { return nil }
+        let fresh = command == "hero" || (command == "open" && arguments.count >= 2 && arguments[1] == "Series")
+        let internalNavigation = ["hero-info", "hero-season", "hero-episode-page", "hero-seasons", "hero-row", "navigate-back"].contains(command)
+        guard fresh || internalNavigation else { return nil }
+        let dir = directory(account)
+        if fresh { try? FileManager.default.removeItem(at: dir) }
+        return JellyfinNavigationCache(directory: dir, allowRead: internalNavigation, canWrite: {
+            PreviewRequest.current(requestID)
+        })
+    }
+}
+
 @main struct Preview {
     static func main() async {
         let args = Array(CommandLine.arguments.dropFirst())
@@ -117,10 +141,12 @@ enum PreviewBrowseCache {
                 guard let login = client.login else { throw AIOClientError.unauthenticated }
                 try PreviewKeychain.save(PreviewAccount(server: server, deviceID: deviceID, login: login))
                 PreviewBrowseCache.clear()
+                PreviewDetailCache.clear()
                 print("Connected. Session stored in macOS Keychain.")
             case "disconnect":
                 try PreviewKeychain.clear()
                 PreviewBrowseCache.clear()
+                PreviewDetailCache.clear()
                 print("Local session removed.")
             case "begin":
                 let id = try PreviewRequest.begin()
@@ -662,7 +688,7 @@ enum PreviewBrowseCache {
            let cached = PreviewBrowseCache.restore(account: account, mode: command, key: key, offset: offset, requestID: requestID) {
             return cached
         }
-        let client = try account.client()
+        let client = try account.client(navigationCache: PreviewDetailCache.session(account: account, command: command, arguments: a, requestID: requestID))
         switch command {
         case "search":
             let term = (a.first ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -782,7 +808,8 @@ enum PreviewBrowseCache {
                         if let requestID, !PreviewRequest.current(requestID) { return false }
                         return NSWorkspace.shared.open(link)
                     }
-                    return opened ? ["finish": [:] as UI] : update(["status": ["text": "Could not open AIOStreams Desktop."]])
+                    if opened { PreviewDetailCache.clear(); PreviewBrowseCache.clear() }
+            return opened ? ["finish": [:] as UI] : update(["status": ["text": "Could not open AIOStreams Desktop."]])
                 }
                 return update(["status": ["text": "This episode has not aired yet."]])
             }
@@ -832,7 +859,8 @@ enum PreviewBrowseCache {
                     if let requestID, !PreviewRequest.current(requestID) { return false }
                     return NSWorkspace.shared.open(link)
                 }
-                return opened ? ["finish": [:] as UI] : update(["status": ["text": "Could not open AIOStreams Desktop."]])
+                if opened { PreviewDetailCache.clear(); PreviewBrowseCache.clear() }
+            return opened ? ["finish": [:] as UI] : update(["status": ["text": "Could not open AIOStreams Desktop."]])
             }
             guard ["Movie", "Episode", "Series"].contains(kind), command != "sources" else {
                 return update(["status": ["text": "This item is not a supported movie or episode."]])
@@ -844,6 +872,7 @@ enum PreviewBrowseCache {
                 if let requestID, !PreviewRequest.current(requestID) { return false }
                 return NSWorkspace.shared.open(url)
             }
+            if opened { PreviewDetailCache.clear(); PreviewBrowseCache.clear() }
             return opened ? ["finish": [:] as UI] : update(["status": ["text": "Could not open AIOStreams Desktop."]])
         default: return [:]
         }

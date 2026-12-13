@@ -6,9 +6,10 @@ struct PreviewAccount: Codable {
     let deviceID: String
     let login: JellyfinLogin
 
-    func client() throws -> JellyfinClient {
+    func client(navigationCache: JellyfinNavigationCache? = nil) throws -> JellyfinClient {
         var client = try JellyfinClient(server: server, deviceID: deviceID)
         try client.restoreSession(login)
+        client.navigationCache = navigationCache
         return client
     }
 }

@@ -76,6 +76,28 @@ import Foundation
         assert(artworkItem.BackdropImageTags?.first == "backdrop")
         assert(artworkItem.ParentLogoItemId == source)
         assert(artworkItem.ParentBackdropImageTags?.first == "parent-backdrop")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = JellyfinNavigationCache(directory: directory, allowRead: true, canWrite: { true })
+        let now = Date()
+        cache.save(page, key: "item-" + id, now: now)
+        assert(cache.load("item-" + id, now: now)?.Items.first?.UserData?.Played == true)
+        assert(cache.load("item-" + id, now: now.addingTimeInterval(31)) == nil)
+        assert(cache.load("item-" + id, now: now.addingTimeInterval(-1)) == nil)
+        let bypass = JellyfinNavigationCache(directory: directory, allowRead: false, canWrite: { true })
+        assert(bypass.load("item-" + id, now: now) == nil)
+        let stale = JellyfinNavigationCache(directory: directory, allowRead: true, canWrite: { false })
+        stale.save(page, key: "stale", now: now)
+        assert(cache.load("stale", now: now) == nil)
+        cache.save(page, key: "../escape", now: now)
+        assert(cache.load("../escape", now: now) == nil)
+        let other = JellyfinNavigationCache(directory: directory.appendingPathComponent("other"), allowRead: true, canWrite: { true })
+        assert(other.load("item-" + id, now: now) == nil)
+        let unsafe = try JSONDecoder().decode(JellyfinPage.self, from: Data("""
+        {"Items":[{"Id":"\(id)","Name":"Unsafe","ExternalUrls":[{"Name":"link","Url":"https://example.invalid/?token=secret"}]}]}
+        """.utf8))
+        cache.save(unsafe, key: "unsafe", now: now)
+        assert(cache.load("unsafe", now: now) == nil)
         print("Foundation tests passed")
     }
 }

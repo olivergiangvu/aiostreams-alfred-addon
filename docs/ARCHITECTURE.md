@@ -159,3 +159,7 @@ Season totals use AIOStreams aggregate watch percentage and remaining count, nev
 ### Back-only browse snapshots
 
 Cache rendered Search/Catalog pages with existing artwork jobs, keyed by hashed account identity, mode, key and offset. TTL 45 seconds; max 16; explicit browsing bypasses the cache. Back recreates request-scoped artwork jobs and restores original UID through existing selection logic. No raw API payloads, credentials or playback URLs. Continue Watching stays live.
+
+### Detail metadata cache (3.16)
+
+JellyfinNavigationCache persists typed DTO pages, with bounded TTL/entries and private permissions. PreviewDetailCache scopes by hashed server/device/user and permits reads only within detail navigation. New detail entry and successful Desktop handoff invalidate old navigation state. Stale request IDs cannot normally write cache entries. No caching of unscoped Next Up, Resume or PlaybackInfo. No progressive detail artwork yet.
