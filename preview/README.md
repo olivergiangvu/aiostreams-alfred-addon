@@ -1,6 +1,6 @@
 # Build, install and operate
 
-Current candidate: **0.1.0-rc.1.3**. See [release notes](../docs/BETA-0.1.0.md).
+Current candidate: **0.1.0-rc.2**. See [changelog](../CHANGELOG.md).
 
 ## Requirements
 
@@ -12,14 +12,14 @@ Current candidate: **0.1.0-rc.1.3**. See [release notes](../docs/BETA-0.1.0.md).
 
 ```sh
 git pull --ff-only
-python3 preview/build.py && open .build/aio-preview/AIOStreams-Addon-Preview.alfredworkflow
+python3 build.py && open .build/aio-preview/AIOStreams-Addon-Preview.alfredworkflow
 ```
 
-Import as an update. The display name changes to AIOStreams Add-on, but the bundle identifier, keyword `aiop`, account storage, settings and installer filename remain unchanged.
+Import as an update. The display name is AIOStreams Add-on; the bundle identifier, keyword `aiop`, account storage, settings and installer filename remain unchanged.
 
 ## First installation
 
-Import the generated workflow, open Configure Workflow, optionally enter the HTTPS Jellyfin endpoint and username, then run `aiop-connect` in Alfred. Enter the password in the secure native dialog. The authenticated session is stored in macOS Keychain. Leave the endpoint field blank if its path contains a private credential and enter it in the dialog instead. A changed server/profile requires reconnecting. The Terminal setup script remains a developer fallback. Do not share a password, token or server URL containing credentials. To remove the local session run `.build/aio-preview/aio-preview disconnect`. A new ad-hoc-signed executable may prompt for Keychain access after an update.
+Import the generated workflow, open Configure Workflow, optionally enter the HTTPS Jellyfin endpoint and username, then run `aiop-connect` in Alfred. Enter the password in the secure native dialog. The authenticated session is stored in macOS Keychain. Leave the endpoint field blank if its path contains a private credential and enter it in the dialog instead. A changed server/profile requires reconnecting. The Terminal setup script remains a developer fallback. Do not share a password, token or server URL containing credentials. To disconnect, run `aiop-connect` and choose Disconnect (confirmation required). A new ad-hoc-signed executable may prompt for Keychain access after an update.
 
 ## Daily use
 
