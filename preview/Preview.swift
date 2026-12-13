@@ -236,7 +236,7 @@ enum PreviewPrefetch {
                 ]
                 if loading { ids["sourceCancel"] = ["focus": true] }
                 let variables: UI = ["requestID": id, "clickArm": "", "clickBefore": "",
-                                     "sourceLoadingActive": (loading || cancel) ? "1" : "0"]
+                                     "sourceLoadingActive": (loading || cancel) ? "1" : "0", "helpOpen": "0"]
                 emit(["variables": variables, "pulse": ["interval": 0],
                       "update": ["relayout": loading || cancel, "ids": ids]])
             case "page-key":
@@ -336,6 +336,7 @@ enum PreviewPrefetch {
         output["update"] = changes
         var variables = output["variables"] as? UI ?? [:]
         variables["sourceLoadingActive"] = "0"
+        variables["helpOpen"] = "0"
         output["variables"] = variables
         return output
     }
@@ -377,7 +378,30 @@ enum PreviewPrefetch {
             }
             ids["keyboardLegend"] = ["text": legend + " · ⌘K Shortcuts"]
             var vars = variables
+            vars["helpOpen"] = "0"
+            let primary = PreviewPresentation.contentFocusTarget(view: view)
+            let emptyFallback = ["grid": "search", "list": "search", "hero": "search",
+                                 "catalogPicker": "catalogFilter", "source": "sourceNative", "info": "search"]
+            var target = primary
+            if (ids[primary] as? UI)?["focus"] as? Bool == false {
+                target = emptyFallback[view] ?? primary
+                var control = ids[target] as? UI ?? [:]
+                control["focus"] = true
+                ids[target] = control
+            }
+            if view == "settings" {
+                var control = ids[target] as? UI ?? [:]
+                control["focus"] = true
+                ids[target] = control
+            }
+            vars["contentFocus"] = target
+            vars["focusZone"] = target
             let browse = view == "grid" || view == "list"
+            for pager in ["previousPage", "nextPage"] {
+                var control = ids[pager] as? UI ?? [:]
+                control["hidden"] = !browse
+                ids[pager] = control
+            }
             let previous = view == "hero" ? "heroPrevious" : "previousPage"
             let next = view == "hero" ? "heroNext" : "nextPage"
             vars["canPrevious"] = (browse || view == "hero") && ((ids[previous] as? UI)?["enabled"] as? Bool == true) ? "1" : "0"
@@ -672,11 +696,11 @@ enum PreviewPrefetch {
         return result
     }
 
-    static func restoreBrowseSelection(_ result: UI, preferred: String) -> UI {
+    static func restoreBrowseSelection(_ result: UI, preferred: String, targets: [String] = ["posters", "results"]) -> UI {
         guard !preferred.isEmpty, var changes = result["update"] as? UI,
               var ids = changes["ids"] as? UI else { return result }
         var restored = result
-        for target in ["posters", "results"] {
+        for target in targets {
             guard var component = ids[target] as? UI,
                   let data = component["data"] as? UI, let rows = data["src"] as? [UI],
                   let uid = PreviewPresentation.restoredSelection(preferred: preferred,
@@ -689,7 +713,7 @@ enum PreviewPrefetch {
             }
             changes["ids"] = ids
             restored["update"] = changes
-            if let row = rows.first(where: { $0["uid"] as? String == uid }) {
+            if ["posters", "results"].contains(target), let row = rows.first(where: { $0["uid"] as? String == uid }) {
                 var variables = restored["variables"] as? UI ?? [:]
                 variables["prefetchID"] = row["itemID"] as? String ?? ""
                 variables["prefetchKind"] = row["kind"] as? String ?? ""
@@ -1024,7 +1048,7 @@ enum PreviewPrefetch {
             var prefs = PreviewPreferences.load()
             var message = "Changes apply when you return to browsing."
             if command == "settings" {
-                guard a.count == 5, a[0] != "settings" else { return [:] }
+                guard a.count == 7, a[0] != "settings" else { return [:] }
             } else {
                 guard a.count == 2, a[0] == "settings" else { return [:] }
                 if command == "setting-toggle", prefs.toggle(a[1]) {
@@ -1058,15 +1082,17 @@ enum PreviewPrefetch {
             if command == "settings" {
                 var vars = result["variables"] as? UI ?? [:]
                 vars["settingsOriginView"] = a[0]
-                let selection = ["grid": a[1], "list": a[2], "hero": a[3], "season": a[4]]
+                let selection = ["grid": a[1], "list": a[2], "hero": a[3], "season": a[4],
+                                 "catalogPicker": a[5], "source": a[6]]
                 vars["settingsOriginUID"] = selection[a[0]] ?? ""
                 result["variables"] = vars
             }
             return result
         }
         if command == "source-refresh" {
-            guard a.count == 6, a[0] == "source" else { return [:] }
-            return try await handle(["sources", a[1], a[2], a[3], "", a[4], a[5]], requestID: requestID)
+            guard [6, 7].contains(a.count), a[0] == "source" else { return [:] }
+            let result = try await handle(["sources", a[1], a[2], a[3], "", a[4], a[5]], requestID: requestID)
+            return restoreBrowseSelection(result, preferred: a.count > 6 ? a[6] : "", targets: ["sourceRows"])
         }
         if command == "source-native" {
             guard a.count == 3, a[0] == "source" else { return [:] }
@@ -1144,9 +1170,24 @@ enum PreviewPrefetch {
         if command == "init" {
             return update(["search": ["text": a.first ?? ""], "status": ["text": "Search or choose a library."]])
         }
+        if command == "focus-zone" {
+            guard a.count == 4 else { return [:] }
+            let target = a[2] == "1" ? "sourceCancel" : (a[3] == "1" ? "shortcutDone" : PreviewPresentation.contentFocusTarget(view: a[0], preferred: a[1]))
+            return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
+        }
+        if command == "help-toggle" {
+            guard a.count == 7, a[6] != "1" else { return [:] }
+            let show = a[0] == "toggle" && a[2] != "1"
+            if !show && a[2] != "1" { return [:] }
+            let target = show ? "shortcutDone" : PreviewPresentation.restoredFocus(view: a[1], previous: a[4], content: a[5])
+            let variables: UI = ["helpOpen": show ? "1" : "0", "focusZone": target,
+                                 "helpOriginFocus": show ? a[3] : ""]
+            let ids: UI = ["shortcutOverlay": ["hidden": !show], target: ["focus": true]]
+            return ["variables": variables, "update": ["relayout": true, "ids": ids]]
+        }
         if command == "focus-filter" {
             let target = a.first == "catalogPicker" ? "catalogFilter" : "search"
-            return ["update": ["relayout": false, "ids": [
+            return ["variables": ["focusZone": target, "helpOpen": "0"], "update": ["relayout": false, "ids": [
                 "shortcutOverlay": ["hidden": true], target: ["focus": true]
             ]]]
         }
@@ -1160,9 +1201,8 @@ enum PreviewPrefetch {
             return ["update": changes]
         }
         if command == "focus-content" {
-            let targets = ["grid": "posters", "hero": "heroRows", "season": "seasonGrid", "info": "infoRows", "movie": "heroPlay", "catalogPicker": "catalogRows", "source": "sourceRows", "settings": "settingBrowse"]
-            let target = targets[a.first ?? ""] ?? "results"
-            return ["update": ["relayout": false, "ids": [target: ["focus": true]]]]
+            let target = PreviewPresentation.contentFocusTarget(view: a.first ?? "", preferred: a.count > 1 ? a[1] : "")
+            return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
         }
         guard let account = try PreviewKeychain.load() else {
             return update(["status": ["text": "Not connected. Run bash preview/setup.sh on your Mac first."]])
@@ -1207,7 +1247,8 @@ enum PreviewPrefetch {
                 let originView = a[12], selected = a[13]
                 switch originView {
                 case "catalogPicker":
-                    return try await catalogPicker(group: a[6], term: a[7], account: account, client: client)
+                    let result = try await catalogPicker(group: a[6], term: a[7], account: account, client: client)
+                    return restoreBrowseSelection(result, preferred: selected, targets: ["catalogRows"])
                 case "season", "movie":
                     return try await detail(a[5].isEmpty ? a[1] : a[5], account: account, client: client,
                                             preferredSeasonID: selected, requestID: requestID)
@@ -1217,7 +1258,8 @@ enum PreviewPrefetch {
                 case "info":
                     return try await handle(["hero-info", a[1]], requestID: requestID)
                 case "source":
-                    return try await handle(["sources", a[11], a[14], a[15], "", a[10], a[16]], requestID: requestID)
+                    let result = try await handle(["sources", a[11], a[14], a[15], "", a[10], a[16]], requestID: requestID)
+                    return restoreBrowseSelection(result, preferred: selected, targets: ["sourceRows"])
                 default:
                     let result = try await handle(["back", a[2], a[3], a[4]], requestID: requestID)
                     return restoreBrowseSelection(result, preferred: selected)
@@ -1242,7 +1284,9 @@ enum PreviewPrefetch {
                 return try await continuePage(offset: 0, account: account, client: client, requestID: requestID)
             }
             if a.count >= 8, a[2] == "catalog", ["grid", "list"].contains(a[0]) {
-                return try await catalogPicker(group: a[6], term: a[7], account: account, client: client)
+                let result = try await catalogPicker(group: a[6], term: a[7], account: account, client: client)
+                let catalogID = a[3].components(separatedBy: "|").first ?? ""
+                return restoreBrowseSelection(result, preferred: catalogID, targets: ["catalogRows"])
             }
             if a.count >= 5 {
                 let result = try await handle(["back", a[2], a[3], a[4]], requestID: requestID)
@@ -1378,8 +1422,8 @@ enum PreviewPrefetch {
                     "hero": ["hidden": true], "episodePanel": ["hidden": true], "infoPanel": ["hidden": true], "catalogPanel": ["hidden": true],
                     "windowBackdrop": ["hidden": true], "windowBackdropWash": ["hidden": true],
                     "details": ["hidden": true, "enabled": false], "desktop": ["hidden": true, "enabled": false], "sources": ["hidden": true, "enabled": false],
-                    "heading": ["text": "Select Source · \(context)"], "sourceHeading": ["text": "Available sources"],
-                    "sourceSummary": ["text": status], "status": ["text": sourceFailed ? "Source request failed" : count],
+                    "heading": ["text": "Select Source · \(context)"],
+                    "sourceSummary": ["text": status], "status": ["text": sourceFailed ? "Source request failed" : "Choose a version"],
                     "postersZone": ["hidden": true], "resultsZone": ["hidden": true],
                     "posters": ["hidden": true], "results": ["hidden": true],
                     "sourcePanel": ["hidden": false], "sourceRows": sourceRowsUpdate,
