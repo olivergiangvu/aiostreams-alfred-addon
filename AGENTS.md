@@ -1,8 +1,10 @@
-# Popped layout and visual checks
+# AIOStreams Add-on development
 
-- Use the existing Popped controls, type scale, color treatments, and panel spacing when making changes. Check Browse, Movie Streams, Series Episodes, and Series Streams together when editing a shared component.
-- Use the visible parent surface as the alignment reference. In Streams, align the scrollbar thumb's right edge with Refresh and balance the gutter between the highlighted row and the panel edge. In Episodes, measure between the row edge and the preview panel. Check with enough rows to show each scrollbar.
-- Size poster artwork and its enclosing highlight together. Keep the inset above and beside the artwork equal, and derive the outer radius from the art radius plus that inset. Keep the full portrait visible, and fit both rows above the footer at all zoom levels.
-- Align the browse heading with the first poster's artwork. Match the gap from the bottom row's artwork to the top of the paging buttons to the outer artwork inset on either side of the window.
-- In offscreen geometry checks, treat Alfred's resize dimensions as content dimensions. Add the toolkit's window padding outside that rectangle to model the installed window.
-- Review rendered native layouts at every supported zoom before importing. Inspect keyboard-focus states, long captions, scrollbar gutters, and views with missing artwork. Verify keyboard traversal with isolated fixtures as well as looking at screenshots. Use offscreen renders and keep testing separate from the user's desktop and playback.
+- Build with python3 build.py; preview/build.py remains supported. Use --validate-only for portable UI/metadata/asset checks.
+- Preserve bundle ID, keyword aiop, Hotkey Trigger UUID, Keychain service and package output path.
+- Jellyfin UserData is the authority for watch state and Favorites. Pinned Catalogs are local account-scoped shortcuts. Desktop owns playback. Never add raw URL playback or direct Trakt mutation.
+- Keep passwords, tokens, signed URLs and private endpoint paths out of source, logs and screenshots.
+- Preserve RC1.3 layout and keyboard behavior. Inspect shared controls in Search, Continue Watching, Favorites, Catalogs, Pinned Catalogs, details, Sources and Settings. Verify focus, missing artwork and long labels.
+- Keep both Swift suites and package inventory checks. Report actual tests run.
+- Legacy source is preserved in archive/pre-rc2-legacy and Git history. No legacy build dependencies.
+- Feature freeze: regressions, docs, packaging and compatibility only. No public release or visibility change without approval.
