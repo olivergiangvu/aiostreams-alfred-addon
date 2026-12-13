@@ -76,17 +76,37 @@ enum PreviewBrowseCache {
               let bytes = try? Data(contentsOf: url),
               let snapshot = (try? JSONSerialization.jsonObject(with: bytes)) as? UI,
               var result = snapshot["render"] as? UI,
-              let jobs = snapshot["jobs"] as? [UI],
-              let update = result["update"] as? UI, let ids = update["ids"] as? UI,
-              let posters = ids["posters"] as? UI, let data = posters["data"] as? UI,
-              let rows = data["src"] as? [UI] else { return nil }
+              var jobs = snapshot["jobs"] as? [UI],
+              var update = result["update"] as? UI, var ids = update["ids"] as? UI,
+              var posters = ids["posters"] as? UI, var data = posters["data"] as? UI,
+              var rows = data["src"] as? [UI] else { return nil }
         // Cached art may have been evicted; fall back to a normal fetch.
         for row in rows {
             if let image = row["posterImage.image"] as? UI, let path = image["src"] as? String,
                !FileManager.default.fileExists(atPath: path) { return nil }
-            if let path = row["browseBackdropPath"] as? String,
-               !FileManager.default.fileExists(atPath: path) { return nil }
         }
+        // A detail visit may have populated the backdrop cache since this
+        // snapshot was saved. Resolve the hashed keys again, not the old paths.
+        let directory = PreviewArtwork.cacheDirectory(account: account)
+        func refreshed(_ row: UI) -> UI {
+            var updated = row
+            let key = row["browseBackdropKey"] as? String
+            updated["browseBackdropPath"] = PreviewArtwork.cachedBackdropPath(key: key, directory: directory)
+                ?? Preview.neutralBrowseBackdrop()
+            return updated
+        }
+        rows = rows.map(refreshed)
+        jobs = jobs.map { job in
+            var updated = job
+            if let row = job["row"] as? UI { updated["row"] = refreshed(row) }
+            return updated
+        }
+        data["src"] = rows
+        posters["data"] = data
+        ids["posters"] = posters
+        ids["browseBackdrop"] = Preview.browseBackdropUpdate(rows.first?["browseBackdropPath"] as? String)
+        update["ids"] = ids
+        result["update"] = update
         result["pulse"] = PreviewPrefetch.samplePulse()
         if !jobs.isEmpty {
             guard let jobFile = PreviewRequest.artworkJob(requestID),
@@ -332,11 +352,15 @@ enum PreviewPrefetch {
             var detail = [item.CollectionType ?? type, item.ProductionYear.map(String.init) ?? "", state]
             if resume > 0 { detail.append("Resume \(resume / 60_000)m \(resume / 1000 % 60)s") }
             let subtitle = detail.filter { !$0.isEmpty }.joined(separator: " · ")
+            let backdropKey = grid ? PreviewArtwork.backdropCacheKey(for: item) : nil
+            let backdropPath = PreviewArtwork.cachedBackdropPath(key: backdropKey, directory: artworkStore.directory)
+                ?? neutralBackdrop
             var row: UI = ["uid": id, "itemID": id, "kind": kind, "resume": String(resume), "version": "",
                            "rowTitle.text": heading, "rowSubtitle.text": subtitle,
                            "posterTitle.text": type == "Episode" ? (item.SeriesName ?? name) : name,
                            "posterSubtitle.text": PreviewPresentation.compactPosterSubtitle(item, hasArtwork: artwork[item.Id] != nil) + (nextIDs.contains(item.Id) && resume == 0 && !PreviewPresentation.isWatched(item) ? " · Next" : ""),
-                           "browseBackdropPath": grid ? (artworkStore.cachedBackdropPath(for: item) ?? neutralBackdrop) : neutralBackdrop,
+                           "browseBackdropKey": backdropKey ?? "",
+                           "browseBackdropPath": backdropPath,
                            "posterImage.hidden": artwork[item.Id] == nil,
                            "posterCount.hidden": PreviewPresentation.unwatchedBadge(item) == nil,
                            "posterCountText.text": PreviewPresentation.unwatchedBadge(item) ?? ""]

@@ -27,11 +27,15 @@ struct PreviewArtwork {
         SHA256.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
-    init(client: JellyfinClient, account: PreviewAccount) {
-        self.client = client
+    static func cacheDirectory(account: PreviewAccount) -> URL {
         let key = Self.digest(account.server + "|" + account.login.User.Id)
         let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        directory = root.appendingPathComponent("local.alfred.aiostreams-addon.preview/artwork/" + key, isDirectory: true)
+        return root.appendingPathComponent("local.alfred.aiostreams-addon.preview/artwork/" + key, isDirectory: true)
+    }
+
+    init(client: JellyfinClient, account: PreviewAccount) {
+        self.client = client
+        directory = Self.cacheDirectory(account: account)
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = 5
         cfg.timeoutIntervalForResource = 8
@@ -56,7 +60,7 @@ struct PreviewArtwork {
 
     // Reuse the exact existing hero backdrop key. No file reads, image
     // decoding, URLSession work, or network on selection changes.
-    func cachedBackdropPath(for item: JellyfinItem) -> String? {
+    static func backdropCacheKey(for item: JellyfinItem) -> String? {
         let id: String
         let tag: String
         if let own = item.BackdropImageTags?.first, !own.isEmpty {
@@ -67,8 +71,13 @@ struct PreviewArtwork {
             id = parent
             tag = inherited
         } else { return nil }
-        let key = id + "|" + tag + "|Backdrop|v1"
-        let file = directory.appendingPathComponent(Self.digest(key) + ".jpg")
+        return Self.digest(id + "|" + tag + "|Backdrop|v1")
+    }
+
+    static func cachedBackdropPath(key: String?, directory: URL) -> String? {
+        guard let key, key.count == 64,
+              key.allSatisfy({ "0123456789abcdef".contains($0) }) else { return nil }
+        let file = directory.appendingPathComponent(key + ".jpg")
         return FileManager.default.fileExists(atPath: file.path) ? file.path : nil
     }
 

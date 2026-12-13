@@ -162,3 +162,5 @@ Search/Catalog pages get one speculative item-details request after progressive 
 ## Preview 3.19 — contextual movie activation and cached browse backdrop
 
 Search/Catalog movie activation (focused click or Return) opens add-on Detail. Continue Watching movies and episodes retain direct native playback. Explicit Play/Resume, Sources, Desktop and existing series routing are unchanged. Browse backdrop uses the exact cached hero image key from the current row, with neutral fallback when not cached. Selection events update the independent browse layer locally, with no scripts or network requests, and non-grid views hide it. No speculative backdrop downloads or transitions in this release. Browse snapshot schema bumped to v2; old snapshots expire by disuse. New tests cover activation routing and JSON wiring. Full macOS build/runtime validation pending.
+
+Browse snapshots also re-resolve hashed backdrop keys on restore, including pending poster jobs, so artwork cached during a detail visit appears on Back without an extra metadata request. Evicted backdrops fall back to the neutral asset.
