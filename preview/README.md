@@ -1,4 +1,6 @@
-# Native Alfred UI preview
+# Native Alfred UI preview and beta
+
+**Current candidate: 0.1.0-beta.1.** See [beta release notes](../docs/BETA-0.1.0.md) for current behavior. The preview milestones below are historical; their limitations do not necessarily apply to the beta. Clear Source Filter now uses Cmd+Option+F, not Cmd+Shift+F. Existing installations retain the `aiop` keyword and bundle identifier.
 
 This is a separate, installable integration slice in development, not the final rebrand.
 It deliberately does not compile or use the inherited manifest/Nuvio runtime.
