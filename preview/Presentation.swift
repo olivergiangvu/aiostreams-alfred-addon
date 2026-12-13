@@ -348,6 +348,18 @@ enum PreviewPresentation {
 
     // IDs only. No server URLs, credentials, catalog names or media metadata.
     // A separate stable hashed scope is supplied by the runtime.
+    static func watchlistTarget(view: String, poster: [String], list: [String], detail: [String]) -> String? {
+        let pair: [String]
+        switch view {
+        case "grid": pair = poster
+        case "list": pair = list
+        case "movie", "season", "hero", "info": pair = detail
+        default: return nil
+        }
+        guard pair.count == 2, ["Movie", "Series"].contains(pair[1]) else { return nil }
+        return try? AIOStreamsLink.normalizedID(pair[0])
+    }
+
     static func favoriteIDs(_ raw: [String]) -> [String] {
         var seen = Set<String>()
         return Array(raw.compactMap { try? AIOStreamsLink.normalizedID($0) }
@@ -599,6 +611,10 @@ enum PreviewPresentation {
         return facts.joined(separator: " · ")
     }
 
+    static func watchlistBadge(_ item: JellyfinItem) -> String {
+        item.UserData?.IsFavorite == true && ["Movie", "Series"].contains(item.Type ?? "") ? " · ♥" : ""
+    }
+
     static func compactPosterSubtitle(_ item: JellyfinItem, hasArtwork: Bool) -> String {
         guard hasArtwork, isWatched(item) else { return posterSubtitle(item) }
         return [item.ProductionYear.map(String.init), item.Type == "Episode" ? episodeCode(item) : item.Type]
@@ -742,7 +758,7 @@ enum PreviewPresentation {
                             offset: String, size: String, series: String, season: String, episodeOffset: String) -> [String]? {
         guard allowed == "1", ["previous", "next"].contains(direction) else { return nil }
         if view == "grid" || view == "list" {
-            guard ["search", "catalog", "resume"].contains(mode), let start = Int(offset), start >= 0,
+            guard ["search", "catalog", "resume", "watchlist"].contains(mode), let start = Int(offset), start >= 0,
                   let count = Int(size), count > 0, direction != "previous" || start > 0 else { return nil }
             return ["page", direction, mode + "|" + key, offset, size]
         }
