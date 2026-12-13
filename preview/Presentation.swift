@@ -484,7 +484,7 @@ enum PreviewPresentation {
     }
 
     static func isSourceLoadingBack(_ command: [String]) -> Bool {
-        command.count == 19 && command[0] == "navigate-back" && command[18] == "1"
+        [19, 20].contains(command.count) && command[0] == "navigate-back" && command.last == "1"
     }
 
     static func sourceContext(_ item: JellyfinItem) -> String {
