@@ -15,7 +15,7 @@ from poster_ui import view, inline, label, button, dataview, event, shortcut, re
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on Preview"
-VERSION = "0.1.0-preview.3.13"
+VERSION = "0.1.0-preview.3.13.1"
 
 def action(*args):
     if args[0] in ("init", "focus-content"):
@@ -32,7 +32,14 @@ def ui():
     def disarm():
         return {"type": "json", "variables": {"clickArm": "", "clickBefore": ""}, "src": {}}
     def move(target, direction):
-        return [disarm(), {"type": "function", "src": target, "args": "select" + direction}]
+        steps = [disarm(), {"type": "function", "src": target, "args": "select" + direction}]
+        # Deliberate keyboard selection counts as focus in detail screens.
+        # Do not arm in changed: mouse selection also fires that event.
+        if target in ("seasonGrid", "heroRows"):
+            steps.append({"type": "json", "variables": {
+                "clickArm": target + "|{value:" + target + ".selected.uid}"
+            }, "src": {}})
+        return steps
     def keys(target, activate, grid=False):
         return [shortcut("↑", move(target, "up")), shortcut("↓", move(target, "down")),
                 *([shortcut("←", move(target, "left")), shortcut("→", move(target, "right"))] if grid else []),
@@ -198,7 +205,7 @@ def ui():
     hero_activate = action("hero-row", "{var:heroID}", *hero_selected)
     hero_rows = dataview("heroRows", hero_row, 44, spacing=2,
                          events=native_activation("heroRows", hero_activate, episode_changed), behaviour=click_selection,
-                         accessibility={"label": "Episodes. Click twice separately to play, or press Return."})
+                         accessibility={"label": "Episodes. Click to select; click the focused episode or press Return to play."})
     hero_rows_zone = view("stack", [hero_rows], id="heroRowsZone",
                           shortcuts=keys("heroRows", hero_activate))
     # At the 900pt default window the right pane is ~490 x 276pt.

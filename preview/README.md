@@ -122,3 +122,7 @@ Native actioned event uses a two-step click gate keyed by DataView and row UID. 
 ### Progressive browse artwork
 
 Search, Continue Watching and catalog pages render with cached artwork only, showing a film placeholder for misses. A request-scoped Alfred Pulse downloads missing images in batches of four and patches rows by UID using basic provider modify/replace with autoselect false. No catalog refetch; no network on focus. Each batch retains the existing artwork timeout; failed images remain placeholders until next navigation. Request marker prevents stale responses; new navigation stops Pulse and removes abandoned manifests. Temporary manifests only contain artwork fields and browse row display fields, never login credentials or stream URLs. Hero/season/episode artwork remains on the existing path. macOS runtime validation pending.
+
+## Preview 3.13.1 — preselected detail focus
+
+Season Grid explicitly selects its first valid season and arms that UID on render (including single-season titles). Episode Browser arms the actual preselected UID, including a preferred resume episode or first item on a new page. Mouse navigation preserves the destination arm rather than clearing it. Clicking a different row still selects only; deliberate arrow navigation in these two detail controls arms the resulting selection. Home/search/continue/catalog click behaviour and progressive artwork remain unchanged. Empty lists never arm a row. macOS/Alfred event testing pending.

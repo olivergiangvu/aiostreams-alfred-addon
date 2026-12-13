@@ -228,6 +228,14 @@ enum PreviewPresentation {
         return facts.joined(separator: " · ")
     }
 
+    // Only the detail rails explicitly preselect a row on entry. Keep
+    // browse/home click semantics unchanged.
+    static func initialClickArm(target: String, uid: String) -> String {
+        guard ["seasonGrid", "heroRows"].contains(target),
+              !uid.isEmpty, !["null", "(null)"].contains(uid.lowercased()) else { return "" }
+        return target + "|" + uid
+    }
+
     static func acceptsClick(previous: String, target: String, uid: String) -> Bool {
         guard ["results", "posters", "heroRows", "seasonGrid", "catalogRows"].contains(target),
               !uid.isEmpty, !["null", "(null)"].contains(uid.lowercased()) else { return false }

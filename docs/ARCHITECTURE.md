@@ -143,3 +143,7 @@ Click arm is UI-local and scoped to view and UID. Native actioned snapshots and 
 ### Progressive browse artwork
 
 Metadata and cached artwork first; one request-scoped pulse processes missing artwork in four-item batches and patches current DataView UID rows without relayout or autoselect. Existing request marker invalidates stale work. No catalog refresh or cache schema change. Temporary manifest is removed on completion or next navigation.
+
+### Detail initial focus (3.13.1)
+
+The selection and initial click arm are generated from the same UID in the render response for Season Grid and Episode Browser. Focused-click response merges preserve the destination arm. Keyboard moves arm only detail controls; ordinary changed events do not arm a newly clicked row. Browse controls retain the prior policy.

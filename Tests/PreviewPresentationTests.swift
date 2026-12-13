@@ -194,6 +194,19 @@ import Foundation
         assert(!PreviewPresentation.acceptsClick(previous: "posters|a", target: "posters", uid: "b"))
         assert(!PreviewPresentation.acceptsClick(previous: "posters|a", target: "seasonGrid", uid: "a"))
         assert(!PreviewPresentation.acceptsClick(previous: "posters|", target: "posters", uid: ""))
+        // Initial focused single/multiple season and preferred episode share
+        // the same policy: one click on the highlighted row activates.
+        let initialSeason = PreviewPresentation.initialClickArm(target: "seasonGrid", uid: "s1")
+        assert(PreviewPresentation.acceptsClick(previous: initialSeason, target: "seasonGrid", uid: "s1"))
+        assert(!PreviewPresentation.acceptsClick(previous: initialSeason, target: "seasonGrid", uid: "s2"))
+        assert(PreviewPresentation.acceptsClick(previous: "seasonGrid|s2", target: "seasonGrid", uid: "s2"))
+        let initialEpisode = PreviewPresentation.initialClickArm(target: "heroRows", uid: "e6")
+        assert(PreviewPresentation.acceptsClick(previous: initialEpisode, target: "heroRows", uid: "e6"))
+        assert(!PreviewPresentation.acceptsClick(previous: initialEpisode, target: "heroRows", uid: "e1"))
+        assert(!PreviewPresentation.acceptsClick(previous: initialSeason, target: "heroRows", uid: "s1"))
+        assert(PreviewPresentation.initialClickArm(target: "heroRows", uid: "").isEmpty)
+        assert(PreviewPresentation.initialClickArm(target: "seasonGrid", uid: "(null)").isEmpty)
+        assert(PreviewPresentation.initialClickArm(target: "posters", uid: "a").isEmpty)
         print("Preview presentation tests passed")
     }
 }

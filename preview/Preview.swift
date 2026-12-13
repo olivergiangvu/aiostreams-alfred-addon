@@ -71,7 +71,9 @@ enum PreviewRequest {
                     guard PreviewRequest.current(id) else { emit([:]); return }
                     var variables = result["variables"] as? UI ?? [:]
                     variables["requestID"] = id
-                    variables["clickArm"] = ""
+                    // Detail renderers seed the initial focused UID. Preserve
+                    // it when the screen was opened through the mouse route.
+                    if variables["clickArm"] == nil { variables["clickArm"] = "" }
                     variables["clickBefore"] = ""
                     result["variables"] = variables
                     if result["pulse"] == nil { result["pulse"] = ["interval": 0] }
@@ -358,10 +360,12 @@ enum PreviewRequest {
                 if let path = seasonArt[season.Id] { row["seasonImage.image"] = ["type": "file", "src": path] }
                 return row
             }
-            if !seasons.isEmpty {
+            if let selectedID = seasons.first?["uid"] as? String {
                 variables["activeView"] = "season"
+                variables["clickArm"] = PreviewPresentation.initialClickArm(target: "seasonGrid", uid: selectedID)
                 ids["seasonZone"] = ["hidden": false]
-                ids["seasonGrid"] = ["hidden": false, "focus": true, "data": ["type": "basic", "src": seasons]]
+                ids["seasonGrid"] = ["hidden": false, "focus": true, "select": selectedID,
+                                     "data": ["type": "basic", "src": seasons]]
                 let context = episode.flatMap(PreviewPresentation.episodeCode).map { " · " + (targetResume > 0 ? "Resume " : "Next ") + $0 } ?? ""
                 ids["status"] = ["text": "\(seasons.count) \(seasons.count == 1 ? "season" : "seasons") · ↵ Episodes" + context]
             } else {
@@ -429,11 +433,12 @@ enum PreviewRequest {
             "heroPrevious": ["enabled": offset > 0],
             "heroNext": ["enabled": more],
             "previousPage": ["enabled": false], "nextPage": ["enabled": false],
-            "status": ["text": "\(range) · Click twice / ↵ Play"]
+            "status": ["text": "\(range) · Click selected / ↵ Play"]
         ]
         // Navigation into the split panel never exposes stale grid actions.
         for key in ["details", "desktop", "sources"] { ids[key] = ["hidden": true, "enabled": false] }
-        return ["variables": ["activeView": "hero", "heroSeasonID": seasonID, "heroOffset": String(offset)],
+        return ["variables": ["activeView": "hero", "heroSeasonID": seasonID, "heroOffset": String(offset),
+                              "clickArm": PreviewPresentation.initialClickArm(target: "heroRows", uid: selectedID)],
                 "update": ["relayout": true, "ids": ids]]
     }
 
