@@ -398,7 +398,7 @@ enum PreviewPresentation {
             "season": ["seasonGrid", "heroMore", "search"],
             "movie": ["heroPlay", "heroMore", "search"],
             "catalogPicker": ["catalogRows", "catalogFilter"],
-            "source": ["sourceRows", "sourceNative", "sourceRefresh"],
+            "source": ["sourceRows", "sourceFilter", "sourceNative", "sourceRefresh", "sourceFilterClear"],
             "settings": ["settingBrowse", "settingDetail", "settingPrefetch", "clearMetadata", "clearArtwork", "settingsDone"],
             "info": ["infoRows", "search"]
         ]
@@ -463,7 +463,7 @@ enum PreviewPresentation {
             guard command.count == 7 else { return nil }
             return title(command[1], command[2], command[6])
         case "source-refresh":
-            guard [7, 8].contains(command.count), command[1] == "source" else { return nil }
+            guard [7, 8, 9].contains(command.count), command[1] == "source" else { return nil }
             return title(command[2], command[3], command[6])
         case "dispatch":
             guard command.count == 13, command[1] == "sources" else { return nil }
@@ -530,6 +530,31 @@ enum PreviewPresentation {
 
     static func sourceFilename(_ source: JellyfinMediaSource) -> String {
         safeSourceFilename(source.aiostreams?.filename) ?? "Filename not reported"
+    }
+
+    // Filter only display metadata. Preserve provider order and version identity.
+    // Split punctuation in release names and require every query token to match.
+    static func sourceSearchTokens(_ value: String) -> [String] {
+        value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
+            .map { $0.lowercased() }
+    }
+
+    static func filteredSources(_ rows: [[String: String]], query: String) -> [[String: String]] {
+        let terms = sourceSearchTokens(String(query.prefix(256)))
+        guard !terms.isEmpty else { return rows }
+        let fields = ["sourceName.text", "filename", "sourceProvider.text", "sourceVideo.tooltip",
+                      "sourceAudio.tooltip", "sourceLanguages.tooltip", "sourceSubtitles.tooltip"]
+        return rows.filter { row in
+            let values = fields.compactMap { row[$0] }.filter { $0 != "Not reported" && $0 != "Filename not reported" }
+            let tokens = sourceSearchTokens(values.joined(separator: " "))
+            return terms.allSatisfy { term in
+                if term == "cached" { return row["sourceCached"] == "1" }
+                if term == "4k" || term == "2160p" { return tokens.contains("4k") || tokens.contains("2160p") }
+                return tokens.contains { $0.contains(term) }
+            }
+        }
     }
 
     static func compactSourceField(_ value: String) -> String {
