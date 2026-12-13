@@ -15,7 +15,7 @@ from poster_ui import view, inline, label, button as native_button, dataview, ev
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on Preview"
-VERSION = "0.1.0-preview.3.22"
+VERSION = "0.1.0-preview.3.23"
 
 # Shared inventory for button hints, shortcut help and binding validation.
 SHORTCUT_GROUPS = (
@@ -409,7 +409,11 @@ def ui():
             region(label(identifier, size=11, secondary=False, opacity=0.80), "centre")
         ])
     source_cell = view("border", [
-        region(label("sourceName", size=13, weight="semibold"), "top", {"height": 18}),
+        region(inline("vertical", [
+            sized(label("sourceName", size=13, weight="semibold"), 18),
+            sized(label("sourceFilename", "Filename not reported", size=10, opacity=0.85,
+                        linebreak="truncatemiddle"), 14)
+        ], spacing=1), "top", {"height": 33}),
         region(source_metric("sourceProvider", "externaldrive"), "bottom", {"height": 16}),
         region(inline("vertical", [
             sized(view("border", [
@@ -424,7 +428,7 @@ def ui():
     ], id="sourceCell", padding=5, cornerradius=7)
     source_selected = selection("sourceRows")
     source_activate = action("open", *source_selected)
-    source_rows = dataview("sourceRows", source_cell, 78, spacing=3,
+    source_rows = dataview("sourceRows", source_cell, 93, spacing=3,
                            events=native_activation("sourceRows", source_activate), behaviour=click_selection,
                            accessibility={"label": "Playable versions"})
     source_zone = view("stack", [source_rows], shortcuts=keys("sourceRows", source_activate))
@@ -693,7 +697,8 @@ def validate_navigation_layout(document):
     assert components["sourceCancel"]["events"][0]["action"][1]["args"][-1] == "{var:sourceLoadingActive}"
     for identifier, direction in (("heroPrevious", "previous"), ("heroNext", "next")):
         assert components[identifier]["events"][0]["action"] == global_keys["⌘←" if direction == "previous" else "⌘→"]
-    assert components["sourceRows"]["cell"]["height"] == 78
+    assert components["sourceRows"]["cell"]["height"] == 93
+    assert components["sourceFilename"]["linebreak"] == "truncatemiddle"
     assert "sourceHeading" not in components
     assert global_keys["⌘K"]["args"][1] == "help-toggle"
     assert global_keys["⌘↓"]["args"][1] == "focus-zone"
