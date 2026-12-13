@@ -4,7 +4,7 @@
 
 A native, keyboard-first macOS companion for browsing AIOStreams and opening playback in AIOStreams Desktop. Independent project; not an official AIOStreams release. Based on the native UI foundation of [Popped by Emilio Ayala](https://github.com/ayala/popped); original attribution and history retained. The project owner confirmed permission to reuse and rebrand the original source.
 
-**Current candidate: 0.1.0-beta.2** · Personal-use beta · Local macOS build
+**Current candidate: 0.1.0-beta.3** · Personal-use beta · Local macOS build
 
 ## Features
 
@@ -26,11 +26,11 @@ git pull --ff-only
 python3 preview/build.py && open .build/aio-preview/AIOStreams-Addon-Preview.alfredworkflow
 ```
 
-Existing users import as an update. First-time users build, run `bash preview/setup.sh`, then import the package. The display name is now AIOStreams Add-on; bundle ID, keyword `aiop`, Keychain service, local settings and installer filename stay compatible. Keep Desktop on the same server/profile. A newly signed local binary may prompt for Keychain access.
+Existing users import as an update. First-time users import the package, optionally enter server and username in Configure Workflow, then run `aiop-connect` in Alfred. Enter the password in the secure macOS dialog. No Terminal is required to connect an installed package. The display name is now AIOStreams Add-on; bundle ID, keyword `aiop`, Keychain service, local settings and installer filename stay compatible. Keep Desktop on the same server/profile. A newly signed local binary may prompt for Keychain access.
 
 ## Quick launch and shortcuts
 
-Open Alfred and type `aiop` or `aiop Toy Story`. The package includes an **unassigned native Hotkey Trigger**: configure it in Alfred Preferences → Workflows → AIOStreams Add-on. Suggested shortcut: Ctrl+Option+Cmd+M, only if unused. No additional keyboard listener or automatic global assignment.
+Open Alfred and type `aiop` or `aiop Toy Story`. The package includes an **unassigned native Hotkey Trigger**: configure it in Alfred Preferences → Workflows → AIOStreams Add-on. Suggested shortcut: Double Option (confirmed working on the owner's Mac), or any unused shortcut. No additional keyboard listener or automatic global assignment.
 
 | Shortcut | Action |
 | --- | --- |
