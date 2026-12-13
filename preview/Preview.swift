@@ -222,33 +222,23 @@ enum PreviewPrefetch {
             case "begin":
                 let id = try PreviewRequest.begin()
                 let command = Array(args.dropFirst())
-                let direct = command.first == "sources" || (command.first == "source-refresh" && command.dropFirst().first == "source")
-                let dispatch = command.first == "dispatch" && command.dropFirst().first == "sources"
-                let keyboard = command.first == "context-key" && command.dropFirst().first == "sources" && command.count == 29 && ["grid", "list", "hero", "season", "movie"].contains(command[2])
-                var title = ""
-                if direct && command.count > 6 { title = command[6] }
-                else if dispatch && command.count > 12 { title = command[2] == "grid" ? command[12] : command[11] }
-                else if keyboard && command.count == 29 {
-                    let view = command[2]
-                    if view == "grid" || view == "list" { title = view == "grid" ? command[12] : command[7] }
-                    else { title = view == "hero" ? command[17] : command[21] }
-                } 
-                let loading = direct || dispatch || keyboard
+                let title = PreviewPresentation.sourceLoadingTitle(command)
+                let loading = title != nil
                 // Preserve the flag through begin so the following load action can
                 // distinguish cancellation from ordinary Back. Invalidate the old
                 // request immediately; its network transfer may finish but cannot render.
-                let cancel = command.first == "navigate-back" && command.count == 19 && command[18] == "1"
+                let cancel = PreviewPresentation.isSourceLoadingBack(command)
                 var ids: UI = [
                     "sourceLoading": ["hidden": !loading],
                     "shortcutOverlay": ["hidden": true],
-                    "sourceLoadingTitle": ["text": title.isEmpty ? "Selected title" : title],
+                    "sourceLoadingTitle": ["text": title ?? "Selected title"],
                     "status": ["text": loading ? "Finding available sources…" : (cancel ? "Source search cancelled." : "Loading…")]
                 ]
                 if loading { ids["sourceCancel"] = ["focus": true] }
                 let variables: UI = ["requestID": id, "clickArm": "", "clickBefore": "",
                                      "sourceLoadingActive": (loading || cancel) ? "1" : "0"]
                 emit(["variables": variables, "pulse": ["interval": 0],
-                      "update": ["relayout": true, "ids": ids]])
+                      "update": ["relayout": loading || cancel, "ids": ids]])
             case "page-key":
                 guard args.count == 11, PreviewRequest.current(args[1]),
                       let command = PreviewPresentation.pageCommand(direction: args[2], view: args[3], allowed: args[4],
@@ -1160,7 +1150,7 @@ enum PreviewPrefetch {
                 "shortcutOverlay": ["hidden": true], target: ["focus": true]
             ]]]
         }
-        if command == "navigate-back", a.count == 18, a[17] == "1" {
+        if PreviewPresentation.isSourceLoadingBack(args) {
             // The content below the loading overlay has not changed.
             let result = try await handle(["focus-content", a[0]], requestID: requestID)
             var changes = result["update"] as? UI ?? [:]
@@ -1382,7 +1372,7 @@ enum PreviewPrefetch {
                             "hero": ["hidden": true], "episodePanel": ["hidden": true], "infoPanel": ["hidden": true], "catalogPanel": ["hidden": true],
                             "windowBackdrop": ["hidden": true], "windowBackdropWash": ["hidden": true],
                             "details": ["hidden": true, "enabled": false], "desktop": ["hidden": true, "enabled": false], "sources": ["hidden": true, "enabled": false],
-                            "heading": ["text": "Select Source · \(context)"], "sourceHeading": ["text": context],
+                            "heading": ["text": "Select Source · \(context)"], "sourceHeading": ["text": "Available sources"],
                             "sourceSummary": ["text": status], "status": ["text": sourceFailed ? "Source request failed" : count],
                             "postersZone": ["hidden": true], "resultsZone": ["hidden": true],
                             "posters": ["hidden": true], "results": ["hidden": true],
