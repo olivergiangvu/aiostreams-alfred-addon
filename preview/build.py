@@ -15,7 +15,7 @@ from poster_ui import view, inline, label, button, dataview, event, shortcut, re
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on Preview"
-VERSION = "0.1.0-preview.3.6"
+VERSION = "0.1.0-preview.3.7"
 
 def action(*args):
     if args[0] in ("init", "focus-content"):
@@ -234,7 +234,7 @@ def ui():
         button("cat-" + key, title, action("catalog-filter", key, "{value:catalogFilter.text}"))
         for key, title in [("all", "All"), ("series", "Series"), ("movies", "Movies"),
                            ("collections", "Collections"), ("other", "Other")]
-    ], spacing=5)
+    ], spacing=8)
     catalog_card = view("border", [
         region({"type": "imageview", "id": "catalogRowIcon", "resize": "centre",
                 "image": {"type": "symbol", "src": "folder", "size": {"width": 19}}},

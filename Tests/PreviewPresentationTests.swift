@@ -104,6 +104,38 @@ import Foundation
         assert(PreviewPresentation.filteredCatalogs([movieCatalog, seriesCatalog], group: "series", term: "TMDB").map(\.Id) == [episodeKey])
         assert(PreviewPresentation.filteredCatalogs([movieCatalog, seriesCatalog], group: "all", term: "trending movies").map(\.Id) == [seriesKey])
         assert(PreviewPresentation.filteredCatalogs([movieCatalog, movieCatalog], group: "all", term: "").count == 1)
+        let aggregate = try item("""
+        {"Id":"show","Name":"Show","Type":"Series","ChildCount":2,"UserData":{"Played":false,"PlayedPercentage":75,"UnplayedItemCount":3}}
+        """)
+        assert(PreviewPresentation.progressPercent(aggregate) == 75)
+        let missingAggregate = try item("""
+        {"Id":"show","Name":"Show","Type":"Series","ChildCount":2,"UserData":{"UnplayedItemCount":3}}
+        """)
+        assert(PreviewPresentation.progressPercent(missingAggregate) == nil)
+        let episodeProgress = try item("""
+        {"Id":"ep","Name":"Episode","Type":"Episode","RunTimeTicks":600000000,"UserData":{"PlaybackPositionTicks":150000000}}
+        """)
+        assert(PreviewPresentation.progressPercent(episodeProgress) == 25)
+        let movieProgress = try item("""
+        {"Id":"movie","Name":"Movie","Type":"Movie","RunTimeTicks":100,"UserData":{"PlayedPercentage":40,"PlaybackPositionTicks":90}}
+        """)
+        assert(PreviewPresentation.progressPercent(movieProgress) == 40)
+        let watchedProgress = try item("""
+        {"Id":"movie","Name":"Movie","Type":"Movie","UserData":{"Played":true}}
+        """)
+        assert(PreviewPresentation.progressPercent(watchedProgress) == 100)
+        let nextProgress = try item("""
+        {"Id":"next","Name":"Next","Type":"Episode","RunTimeTicks":100,"UserData":{"PlayedPercentage":0,"PlaybackPositionTicks":0}}
+        """)
+        assert(PreviewPresentation.progressPercent(nextProgress) == nil)
+        let overflowProgress = try item("""
+        {"Id":"movie","Name":"Movie","Type":"Movie","UserData":{"PlayedPercentage":125}}
+        """)
+        assert(PreviewPresentation.progressPercent(overflowProgress) == 100)
+        let noRuntime = try item("""
+        {"Id":"movie","Name":"Movie","Type":"Movie","RunTimeTicks":0,"UserData":{"PlaybackPositionTicks":10}}
+        """)
+        assert(PreviewPresentation.progressPercent(noRuntime) == nil)
         print("Preview presentation tests passed")
     }
 }

@@ -111,3 +111,7 @@ Use ImageTags.Logo, BackdropImageTags[0] and parent image tags from existing det
 ## Preview 3.6 navigation
 
 Separate detail identity from playable identity: resolve episode SeriesId through metadata-only item query, retain target ID and position for Play/Sources. Catalog picker uses UserViews with category filtering, two-column native DataView and no artwork; no new dependencies. Existing async request guard and artwork budget retained. Runtime validation pending.
+
+## Preview 3.7 progress
+
+AIOStreams server aggregate percentage and playback percentage are distinct by item type. The existing bounded artwork task builds a local progress derivative after base cache lookup, with separate cache keys and pruning. No API fan-out or per-keypress work. Completed state uses 100%; unknown hides progress. Hero main poster stays clean. Runtime validation pending.

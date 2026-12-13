@@ -344,7 +344,7 @@ enum PreviewRequest {
         for key in ["all", "series", "movies", "collections", "other"] {
             let count = all.Items.filter { key == "all" || PreviewPresentation.catalogGroup($0) == key }.count
             let name = key == "all" ? "All" : PreviewPresentation.catalogGroupLabel(key)
-            ids["cat-" + key] = ["text": (key == category ? "✓ " : "") + name + " \(count)"]
+            ids["cat-" + key] = ["text": (key == category ? "✓ " : "") + name + "  ·  \(count)"]
         }
         return ["variables": ["activeView": "catalogPicker", "browseMode": "catalogs",
                               "browseKey": term, "browseOffset": "0", "browsePageSize": "0",

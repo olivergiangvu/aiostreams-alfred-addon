@@ -113,6 +113,23 @@ enum PreviewPresentation {
         return ["Movie", "Series", "Episode"].contains(item.Type ?? "") && item.UserData?.Played == true
     }
 
+    // Desktop progressOf: aggregate series/season percentage is supplied
+    // by AIOStreams; never divide episode counts by a season count.
+    // Playback percentage uses the individual episode/movie, not its artwork owner.
+    static func progressPercent(_ item: JellyfinItem) -> Int? {
+        let kind = item.Type ?? ""
+        guard ["Movie", "Episode", "Series", "Season"].contains(kind) else { return nil }
+        if isWatched(item) { return 100 }
+        if let pct = item.UserData?.PlayedPercentage, pct.isFinite, pct > 0 {
+            return max(1, Int(min(100, pct).rounded()))
+        }
+        guard ["Movie", "Episode"].contains(kind),
+              let pos = item.UserData?.PlaybackPositionTicks, pos > 0,
+              let runtime = item.RunTimeTicks, runtime > 0 else { return nil }
+        let pct = min(100, Double(pos) / Double(runtime) * 100)
+        return max(1, Int(pct.rounded()))
+    }
+
     static func resumeMS(_ item: JellyfinItem) -> Int64 {
         guard ["Movie", "Episode"].contains(item.Type ?? ""), !isWatched(item) else { return 0 }
         return item.UserData?.resumeMilliseconds ?? 0

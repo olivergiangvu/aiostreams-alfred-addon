@@ -47,7 +47,8 @@ struct PreviewArtwork {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                   attributes: [.posixPermissions: 0o700])
         let result = await bounded(items) { item in
-            (item.Id, await path(for: item, preferSeriesPoster: preferSeriesPoster))
+            let original = await path(for: item, preferSeriesPoster: preferSeriesPoster)
+            return (item.Id, progressPath(original, for: item))
         }
         prune()
         return result
@@ -77,7 +78,10 @@ struct PreviewArtwork {
         jobs += seasons.map { HeroJob.poster($0) }
         let result = await bounded(jobs) { job in
             switch job {
-            case .poster(let media): return (media.Id, await path(for: media, preferSeriesPoster: true))
+            case .poster(let media):
+                let original = await path(for: media, preferSeriesPoster: true)
+                // Hero poster itself stays clean; season tiles get aggregate progress.
+                return (media.Id, media.Type == "Season" ? progressPath(original, for: media) : original)
             case .logo(let id, let tag): return ("hero-logo", await fetch(id: id, tag: tag, watched: false, kind: "Logo"))
             case .backdrop(let id, let tag): return ("hero-backdrop", await fetch(id: id, tag: tag, watched: false, kind: "Backdrop"))
             }
@@ -175,6 +179,45 @@ struct PreviewArtwork {
         } catch { return nil }
     }
 
+    // Progress is presentation-only. Reuse the cached base (with its watched
+    // tick if applicable), then generate a small derivative locally.
+    // Separate cache prevents playback changes evicting downloaded artwork.
+    private func progressPath(_ original: String?, for item: JellyfinItem) -> String? {
+        guard let original, let percent = PreviewPresentation.progressPercent(item),
+              !Task.isCancelled else { return original }
+        let folder = directory.appendingPathComponent("progress-v1", isDirectory: true)
+        let identity = URL(fileURLWithPath: original).lastPathComponent + "|" + String(percent)
+        let file = folder.appendingPathComponent(Self.digest(identity) + ".jpg")
+        let fm = FileManager.default
+        if fm.fileExists(atPath: file.path) { return file.path }
+        guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: original) as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return original }
+        let width = image.width, height = image.height
+        guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                  bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return original }
+        let w = CGFloat(width), h = CGFloat(height)
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        // Roughly 3pt on a poster or episode thumbnail. Match Desktop's
+        // dark track, purple fill and minimum visible 2% width.
+        let bar = max(3, min(w, h) * 0.025)
+        ctx.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 0.60))
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: bar))
+        ctx.setFillColor(CGColor(red: 0.44, green: 0.32, blue: 0.82, alpha: 1))
+        let fill = w * CGFloat(max(2, percent)) / 100
+        ctx.fill(CGRect(x: 0, y: 0, width: fill, height: bar))
+        guard let rendered = ctx.makeImage(), !Task.isCancelled else { return original }
+        let output = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(output as CFMutableData, "public.jpeg" as CFString, 1, nil) else { return original }
+        CGImageDestinationAddImage(dest, rendered, [kCGImageDestinationLossyCompressionQuality: 0.88] as CFDictionary)
+        guard CGImageDestinationFinalize(dest) else { return original }
+        do {
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try (output as Data).write(to: file, options: .atomic)
+            return file.path
+        } catch { return original }
+    }
+
     // Draw into a separate cache entry; never modify provider artwork. A
     // server state change switches cache keys immediately on the next render.
     private static func watchedImage(_ image: CGImage) -> CGImage {
@@ -200,14 +243,19 @@ struct PreviewArtwork {
     }
 
     private func prune() {
+        pruneDirectory(directory, high: 360, low: 300)
+        pruneDirectory(directory.appendingPathComponent("progress-v1", isDirectory: true), high: 360, low: 300)
+    }
+
+    private func pruneDirectory(_ folder: URL, high: Int, low: Int) {
         let fm = FileManager.default
-        guard let files = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]) else { return }
+        guard let files = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]) else { return }
         let images = files.filter { ["jpg", "png"].contains($0.pathExtension) }
-        guard images.count > 360 else { return }
+        guard images.count > high else { return }
         let dated = images.map { url in
             (url, (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast)
         }
         let sorted = dated.sorted { $0.1 > $1.1 }
-        for (file, _) in sorted.dropFirst(300) { try? fm.removeItem(at: file) }
+        for (file, _) in sorted.dropFirst(low) { try? fm.removeItem(at: file) }
     }
 }
