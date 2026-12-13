@@ -1,66 +1,77 @@
-<p align="center"><img src="docs/assets/workflow-icon.svg" width="112" alt="AIOStreams Add-on companion icon"></p>
+<p align="center"><img src="docs/assets/workflow-icon.svg" width="112" alt="AIOStreams Add-on icon"></p>
 
 # AIOStreams Add-on for Alfred 6
 
-A native, keyboard-first macOS companion for browsing AIOStreams and opening playback in AIOStreams Desktop. Independent project; not an official AIOStreams release. Based on the native UI foundation of [Popped by Emilio Ayala](https://github.com/ayala/popped); original attribution and history retained. The project owner confirmed permission to reuse and rebrand the original source.
+A native keyboard-first media companion for AIOStreams Desktop. Browse your server, find a title, choose a source and hand off playback to Desktop.
 
-**Current candidate: 0.1.0-rc.1.3** · Private release candidate · Local macOS build
+**0.1.0-rc.2 — private release candidate.** Independent project, not an official AIOStreams or Alfred release.
 
 ## Features
 
-- Search Movies and Shows with Desktop-compatible query windows, 12-poster local pagination and category switches.
-- Continue Watching, Next Up, dynamic catalogs, artwork, title/episode details and server-backed resume.
-- Pinned Catalogs (local navigation shortcuts), quick access with Cmd+5 and a selectable default home view.
-- Server-backed Favorites (Jellyfin watchlist), with live listing and add/remove from movie and series views.
-- Local session performance statistics, cache hit ratios and optional timing display.
-- Compact source selector, original release filename, local multi-keyword source filter, metadata and copy filename.
-- Native Desktop playback handoff; no direct media URL playback or direct Trakt client.
-- Contextual keyboard navigation, shortcut directory, local cache controls, read-only diagnostics.
+- Movie and series search, scopes, pagination and previous search results.
+- Continue Watching, Next Up, title and episode details, artwork and server-backed resume.
+- Server Favorites and separate local Pinned Catalogs.
+- Compact source selector, original filename, quality/audio/subtitle metadata, local filtering and native playback handoff.
+- Custom home view, artwork/cache preferences, keyboard directory and local performance diagnostics.
 
 ## Install or update
 
-Requires Alfred 6 workflow support, AIOStreams Desktop, an authenticated compatible AIOStreams endpoint, Python 3 and Xcode command line tools. The runtime targets macOS 13+ (arm64/x86_64); actual compatibility also depends on Alfred and Desktop.
-
-From this repository on macOS:
+Requires Alfred 6 workflow support, AIOStreams Desktop and a compatible authenticated HTTPS Jellyfin endpoint. For a source build, use Python 3 and Xcode command line tools on macOS. Runtime targets macOS 13+ on arm64/x86_64; Alfred/Desktop may impose newer requirements. Clean-machine compatibility is not yet certified.
 
 ```sh
 git switch feature/jellyfin-foundation
 git pull --ff-only
-python3 preview/build.py && open .build/aio-preview/AIOStreams-Addon-Preview.alfredworkflow
+python3 build.py
+open .build/aio-preview/AIOStreams-Addon-Preview.alfredworkflow
 ```
 
-Existing users import as an update. First-time users import the package, optionally enter server and username in Configure Workflow, then run `aiop-connect` in Alfred. Enter the password in the secure macOS dialog. No Terminal is required to connect an installed package. The display name is now AIOStreams Add-on; bundle ID, keyword `aiop`, Keychain service, local settings and installer filename stay compatible. Keep Desktop on the same server/profile. A newly signed local binary may prompt for Keychain access.
+Existing users import as an update. The old `python3 preview/build.py` command, package path and installed identity are retained. Local ad-hoc signed builds may prompt for Keychain access. Public prebuilt downloads are not available yet.
+
+## Connect your account
+
+1. Open Alfred Preferences → Workflows → AIOStreams Add-on → Configure Workflow.
+2. Optionally enter server URL and username/profile. Leave the URL blank if its path contains credentials.
+3. Run `aiop-connect` in Alfred; enter credentials in the secure macOS dialog.
+4. Open `aiop` or `aiop Toy Story`. Use the same server/profile as Desktop.
+
+Password is not stored in workflow variables; the session stays in Keychain. No Terminal required for account setup of an installed package.
 
 ## Quick launch and shortcuts
 
-Open Alfred and type `aiop` or `aiop Toy Story`. The package includes an **unassigned native Hotkey Trigger**: configure it in Alfred Preferences → Workflows → AIOStreams Add-on. Suggested shortcut: Double Option (confirmed working on the owner's Mac), or any unused shortcut. No additional keyboard listener or automatic global assignment.
+Configure Double Option directly in Alfred's optional Hotkey Trigger (or choose any unused shortcut). No BetterTouchTool dependency or shipped global key.
 
 | Shortcut | Action |
 | --- | --- |
-| Return in search field / magnifier | Submit a new search |
-| Cmd+1 | Return to last search results |
+| Return in search field / magnifier | Submit new search |
+| Cmd+1 | Previous search results |
 | Cmd+L | Focus search |
-| Cmd+2 / 3 | Continue Watching / Catalogs |
-| Cmd+4 | Favorites (server movies/series) |
-| Cmd+5 | Pinned Catalogs (local catalog pins) |
-| Cmd+Shift+B | Add/remove selected movie or series from Favorites |
-| Cmd+Shift+P | Pin/unpin selected catalog |
-| Cmd+K | Keyboard directory |
-| Cmd+F | Focus source/catalog filter |
-| Cmd+Shift+F | Clear source filter |
-| Cmd+Shift+C | Copy original filename in Sources |
+| Cmd+2 | Continue Watching |
+| Cmd+3 | Catalogs |
+| Cmd+4 | Favorites |
+| Cmd+5 | Pinned Catalogs |
+| Cmd+Shift+B | Add/remove media Favorite |
+| Cmd+Shift+P | Pin/unpin catalog |
+| Cmd+F / Cmd+Shift+F | Focus filter / clear source filter |
+| Cmd+Shift+C | Copy original source filename |
 | Cmd+R | Refresh sources |
+| Cmd+K | Keyboard directory |
 
 ## Screenshots
 
-[Current screenshot capture guide and gallery](docs/screenshots/README.md). Beta 2 screenshots must be captured on the actual installed macOS build; earlier preview captures are not represented as Beta 2.
+[Current screenshot gallery and capture guide](docs/screenshots/README.md). New actual RC captures pending; no inherited Popped image or generated mockup is presented as the current product.
 
 ## Documentation
 
-- [Install, configure and operate](preview/README.md)
-- [Current architecture](docs/ARCHITECTURE.md)
-- [Launch hotkeys and conflict avoidance](docs/HOTKEYS.md)
-- [Release notes, acceptance and rollback](docs/BETA-0.1.0.md)
-- [Historical preview milestones](docs/history/preview-milestones.md) and [original upstream documentation](docs/UPSTREAM-README.md)
+- [User guide](preview/README.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Hotkeys](docs/HOTKEYS.md)
+- [Changelog](CHANGELOG.md)
+- [Troubleshooting](docs/TROUBLESHOOTING.md)
+- [Release readiness](docs/RELEASE-CHECKLIST.md)
+- [Third-party notices and privacy](docs/THIRD-PARTY-NOTICES.md)
 
-Use only `preview/build.py` to build this companion. Run `python3 preview/build.py --validate-only` for portable generated UI and package-input checks. The active build uses a small attributed UI helper module; inherited upstream files remain for provenance. See [release readiness](docs/RELEASE-CHECKLIST.md). Generated artifacts are ignored. Local ad-hoc-signed builds are not notarized; this is not a public release.
+## Development and credits
+
+Run `python3 build.py --validate-only` for generated UI, metadata and asset checks. Full macOS builds run both Swift suites and verify universal binary and exact archive contents.
+
+Native UI primitives derived from [Popped by Emilio Ayala](https://github.com/ayala/popped), with the project owner's reported permission to reuse/rebrand. Original materials preserved in [archive/pre-rc2-legacy](https://github.com/olivergiangvu/aiostreams-alfred-addon/tree/archive/pre-rc2-legacy) and Git history. Public redistribution rights review remains pending. No public release or notarized package yet.
