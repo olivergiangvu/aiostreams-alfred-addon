@@ -103,6 +103,26 @@ import Foundation
         assert(PreviewPresentation.safeSourceFilename("Filename not reported") == nil)
         assert(PreviewPresentation.compactSourceField("Not reported") == "—")
         assert(PreviewPresentation.compactSourceField("AAC") == "AAC")
+        // Diagnostics must not echo arbitrary input strings or filesystem names.
+        let diagRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: diagRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: diagRoot) }
+        try Data([1, 2, 3]).write(to: diagRoot.appendingPathComponent("private-filename"))
+        let stats = PreviewDiagnostics.cacheStats([diagRoot])
+        assert(stats.files == 1 && stats.bytes == 3 && !stats.limited)
+        assert(PreviewDiagnostics.cacheStats([diagRoot], maxEntries: 0).limited)
+        assert(PreviewDiagnostics.safeTiming("0.125") == "125 ms")
+        assert(PreviewDiagnostics.safeTiming("https://secret.invalid?token=abc") == "Not measured")
+        assert(PreviewDiagnostics.safeTiming("nan") == "Not measured")
+        assert(PreviewDiagnostics.safeTiming("-1") == "Not measured")
+        let report = PreviewDiagnostics.report(connection: .reachable, elapsed: 0.25, catalogs: 12,
+            metadata: stats, artwork: nil, lastHandler: "https://secret.invalid?token=abc",
+            lastSource: "6.6", prefs: PreviewPreferences())
+        assert(report.contains("Connection: Connected") && report.contains("Catalog count: 12"))
+        assert(report.contains("Last PlaybackInfo: 6.60 s"))
+        assert(!report.contains("secret.invalid") && !report.contains("token=abc") && !report.contains("private-filename"))
+        assert(PreviewPresentation.contentFocusTarget(view: "settings", preferred: "diagnosticCopy") == "diagnosticCopy")
+
         // Local filtering preserves the full source row and provider ordering.
         let sourceList: [[String: String]] = [
             ["uid": "a", "filename": "Battlestar.Galactica.1978.1080p.BluRay.x264.DTS-FGT.mkv", "sourceName.text": "Comet 1080p", "sourceAudio.tooltip": "DTS", "sourceCached": "0"],
