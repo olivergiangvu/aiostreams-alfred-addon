@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "0.1.0-rc.1.2"
+VERSION = "0.1.0-rc.1.3"
 
 # Shared inventory for button hints, shortcut help and binding validation.
 SHORTCUT_GROUPS = (
@@ -177,7 +177,11 @@ def ui():
     def search_action(mode, *args):
         return [
             {"type": "json", "src": {"pulse": {"interval": 0},
-                "update": {"relayout": False, "ids": {"status": {"text": "Searching…" if mode == "submit" else "Opening search results…"}}}}},
+                "update": {"relayout": True, "ids": {
+                    "heading": {"hidden": True},
+                    "searchIndicator": {"hidden": False},
+                    "searchIndicatorText": {"text": "Searching…" if mode == "submit" else "Opening search results…"},
+                    "status": {"text": "Searching…" if mode == "submit" else "Opening search results…"}}}}},
             {"type": "script", "src": "run", "args": ["search-action", mode, *args], "async": True}
         ]
     submit_search = search_action("submit", "{value:search.text}")
@@ -620,6 +624,16 @@ def ui():
         button("searchMovies", "Movies", category_key("movies")),
         button("searchShows", "Shows", category_key("series"))
     ], id="searchScopes", hidden=True, spacing=4)
+    # Reuse the existing 24-point title row; no extra banner or grid resize.
+    search_indicator = view("stack", [
+        label("searchIndicatorText", "Searching…", size=16, weight="semibold",
+              colour="#FFFFFF", textalign="centre")
+    ], id="searchIndicator", hidden=True, background="#6548BF", cornerradius=6,
+       constraints={"position": "left", "size": {"width": 240, "height": 24}})
+    heading_zone = view("stack", [
+        label("heading", NAME, size=19, weight="semibold"),
+        search_indicator
+    ], id="headingZone")
     root = inline("vertical", [
         view("border", [
             region(toolbar, "right", {"width": 506}, left=16),
@@ -630,7 +644,7 @@ def ui():
                                        *tab_content(), *tab_content(backwards=True)]), "centre")
             ], id="searchGroup"), "centre")
         ], constraints={"size": {"height": 36}}),
-        sized(view("border", [region(label("heading", NAME, size=19, weight="semibold"), "centre"),
+        sized(view("border", [region(heading_zone, "centre"),
                              region(search_scopes, "right", {"width": 224}, left=8)]), 24),
         content, pager
     ], spacing=8, padding=16, id="foreground")
@@ -873,8 +887,16 @@ def validate_navigation_layout(document):
     for steps in (native_submit, button_submit, global_keys["⌘1"]):
         assert len(steps) == 2 and steps[0]["type"] == "json"
         assert steps[0]["src"]["pulse"]["interval"] == 0
-        assert steps[0]["src"]["update"]["relayout"] is False
+        assert steps[0]["src"]["update"]["relayout"] is True
+        indicator_ids = steps[0]["src"]["update"]["ids"]
+        assert indicator_ids["heading"]["hidden"] is True
+        assert indicator_ids["searchIndicator"]["hidden"] is False
+        assert indicator_ids["searchIndicatorText"]["text"] in ("Searching…", "Opening search results…")
         assert steps[1]["async"] is True
+    assert components["searchIndicator"]["hidden"] is True
+    assert components["searchIndicator"]["constraints"]["size"]["height"] == 24
+    assert {"heading", "searchIndicator", "searchIndicatorText"}.issubset(
+        {node.get("id") for node in walk(components["headingZone"])})
     for key, identifier in (("⌥1", "searchAll"), ("⌥2", "searchShows"), ("⌥3", "searchMovies")):
         assert components[identifier]["events"][0]["action"] == global_keys[key]
     assert components["watchlist"]["events"][0]["action"] == global_keys["⌘4"]
