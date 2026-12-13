@@ -517,15 +517,23 @@ enum PreviewPresentation {
         return String(format: "%.2f s", locale: Locale(identifier: "en_US_POSIX"), elapsed)
     }
 
-    static func sourceFilename(_ source: JellyfinMediaSource) -> String {
-        guard let raw = source.aiostreams?.filename else { return "Filename not reported" }
+    static func safeSourceFilename(_ raw: String?) -> String? {
+        guard let raw else { return nil }
         let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty, !value.contains("://"), !value.contains("?"), !value.contains("#"),
               !value.lowercased().contains("token="), !value.lowercased().contains("api_key="),
-              value.rangeOfCharacter(from: .controlCharacters) == nil else { return "Filename not reported" }
+              value.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
         let basename = value.replacingOccurrences(of: "\\", with: "/").components(separatedBy: "/").last ?? ""
-        guard !basename.isEmpty, basename != ".", basename != ".." else { return "Filename not reported" }
+        guard !basename.isEmpty, basename != ".", basename != "..", basename != "Filename not reported" else { return nil }
         return String(basename.prefix(512))
+    }
+
+    static func sourceFilename(_ source: JellyfinMediaSource) -> String {
+        safeSourceFilename(source.aiostreams?.filename) ?? "Filename not reported"
+    }
+
+    static func compactSourceField(_ value: String) -> String {
+        value == "Not reported" ? "—" : value
     }
 
     static func sourceTitle(_ source: JellyfinMediaSource, index: Int) -> String {
