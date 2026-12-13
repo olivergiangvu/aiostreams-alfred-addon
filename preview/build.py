@@ -74,7 +74,8 @@ def ui():
     def disarm():
         return {"type": "json", "variables": {"clickArm": "", "clickBefore": ""}, "src": {}}
     def move(target, direction):
-        steps = [disarm(), {"type": "function", "src": target, "args": "select" + direction}]
+        steps = [disarm(), {"type": "json", "variables": {"focusZone": target}, "src": {}},
+                 {"type": "function", "src": target, "args": "select" + direction}]
         # Deliberate keyboard selection counts as focus in detail screens.
         # Do not arm in changed: mouse selection also fires that event.
         if target in ("seasonGrid", "heroRows"):
@@ -96,7 +97,7 @@ def ui():
     def native_activation(target, activate, changed=None):
         uid = "{value:" + target + ".selected.uid}"
         snapshot = {"type": "json", "variables": {"clickBefore": "{var:clickArm}"}, "src": {}}
-        remember = {"type": "json", "variables": {"clickArm": target + "|" + uid}, "src": {}}
+        remember = {"type": "json", "variables": {"clickArm": target + "|" + uid, "focusZone": target}, "src": {}}
         dispatch = {"type": "script", "src": "run", "async": True,
                     "args": ["focused-click", "{var:requestID}", "{var:clickBefore}",
                              target, uid, *activate[1]["args"][2:]]}
@@ -142,6 +143,12 @@ def ui():
         ], id=key, hidden=True, spacing=3)
     def back_action():
         return action("navigate-back", "{var:activeView}", "{var:heroID}", "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}", "{var:heroOriginID}", "{var:catalogGroup}", "{var:catalogTerm}", "{var:heroSeasonID}", "{var:heroOffset}", "{var:sourceReturn}", "{var:sourceOriginID}", "{var:settingsOriginView}", "{var:settingsOriginUID}", "{var:sourceKind}", "{var:sourceResume}", "{var:sourceTitle}", "{var:sourceLoadingActive}")
+    def page_key(direction):
+        allowed = "canPrevious" if direction == "previous" else "canNext"
+        return {"type": "script", "src": "run", "async": True,
+                "args": ["page-key", "{var:requestID}", direction, "{var:activeView}", "{var:" + allowed + "}",
+                         "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}", "{var:browsePageSize}",
+                         "{var:heroID}", "{var:heroSeasonID}|{var:heroOffset}"]}
     def selection(target):
         return tuple("{value:" + target + ".selected." + field + "}" for field in ("itemID", "kind", "resume", "version"))
     selected = selection("results")
@@ -291,8 +298,8 @@ def ui():
             region(label("episodeListHeading", size=12, secondary=True), "top", {"height": 22}),
             region(inline("horizontal", [
                 button("heroSeasonBack", "‹ Seasons", action("hero-seasons", "{var:heroOriginID}", "{var:heroSeasonID}"), tooltip="⌘↑"),
-                button("heroPrevious", "‹", action("hero-episode-page", "{var:heroID}", "{var:heroSeasonID}", "{var:heroOffset}", "previous"), tooltip="Previous episode page"),
-                button("heroNext", "›", action("hero-episode-page", "{var:heroID}", "{var:heroSeasonID}", "{var:heroOffset}", "next"), tooltip="Next episode page")
+                button("heroPrevious", "‹", page_key("previous"), tooltip="Previous episode page"),
+                button("heroNext", "›", page_key("next"), tooltip="Next episode page")
             ], spacing=5), "bottom", {"height": 28}, top=5),
             region(hero_rows_zone, "centre")
         ]), "left", {"width": 366}, right=12),
@@ -447,12 +454,6 @@ def ui():
         ], spacing=12, constraints={"position": "centre", "size": {"width": 720, "height": 205}})
     ], id="sourceLoading", hidden=True, cornerradius=9,
         shortcuts=[*tab_focus("sourceCancel"), *tab_focus("sourceCancel", backwards=True)])
-    def page_key(direction):
-        allowed = "canPrevious" if direction == "previous" else "canNext"
-        return {"type": "script", "src": "run", "async": True,
-                "args": ["page-key", "{var:requestID}", direction, "{var:activeView}", "{var:" + allowed + "}",
-                         "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}", "{var:browsePageSize}",
-                         "{var:heroID}", "{var:heroSeasonID}|{var:heroOffset}"]}
     def context_key(key):
         return action("context-key", key, "{var:activeView}",
                       *selected, "{value:results.selected.sourceContext}",
@@ -690,6 +691,8 @@ def validate_navigation_layout(document):
     assert components["shortcutOverlay"]["hidden"] and components["sourceLoading"]["hidden"]
     assert global_keys["⌘F"]["args"][1] == "focus-filter"
     assert components["sourceCancel"]["events"][0]["action"][1]["args"][-1] == "{var:sourceLoadingActive}"
+    for identifier, direction in (("heroPrevious", "previous"), ("heroNext", "next")):
+        assert components[identifier]["events"][0]["action"] == global_keys["⌘←" if direction == "previous" else "⌘→"]
     assert components["sourceRows"]["cell"]["height"] == 78
     assert "sourceHeading" not in components
     assert global_keys["⌘K"]["args"][1] == "help-toggle"
