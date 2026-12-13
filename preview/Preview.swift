@@ -298,6 +298,7 @@ enum PreviewPrefetch {
     }
 
     @MainActor private static func connectionNotice(_ title: String, _ message: String) {
+        NSApplication.shared.setActivationPolicy(.accessory)
         NSApplication.shared.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = title
@@ -378,16 +379,15 @@ enum PreviewPrefetch {
                 var client = try JellyfinClient(server: server, deviceID: deviceID)
                 try await client.authenticate(username: username, password: password)
                 guard let login = client.login else { throw AIOClientError.unauthenticated }
+                _ = try await client.views()
+                _ = try PreviewRequest.begin()
                 try PreviewKeychain.save(PreviewAccount(server: server, deviceID: deviceID, login: login, configuredUsername: username))
-                PreviewBrowseCache.clear()
-                PreviewDetailCache.clear()
-                PreviewSourceSnapshot.clear()
+                clearConnectionCaches()
                 print("Connected. Session stored in macOS Keychain.")
             case "disconnect":
+                _ = try PreviewRequest.begin()
                 try PreviewKeychain.clear()
-                PreviewBrowseCache.clear()
-                PreviewDetailCache.clear()
-                PreviewSourceSnapshot.clear()
+                clearConnectionCaches()
                 print("Local session removed.")
             case "begin":
                 let command = Array(args.dropFirst())
