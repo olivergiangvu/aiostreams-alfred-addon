@@ -136,7 +136,7 @@ enum PreviewRequest {
         return ["variables": ["activeView": grid ? "grid" : "list", "browseMode": mode, "browseKey": key,
                               "browseOffset": String(offset), "browsePageSize": String(pageSize)],
                 "update": ["relayout": true, "ids": [
-                    "hero": ["hidden": true], "infoPanel": ["hidden": true], "details": ["hidden": false, "enabled": true], "desktop": ["hidden": false, "enabled": true], "sources": ["hidden": false, "enabled": true], "heading": ["text": title], "status": ["text": "\(countLabel)\(watchedSummary)\(notice) · ↵ Open"],
+                    "hero": ["hidden": true], "infoPanel": ["hidden": true], "catalogPanel": ["hidden": true], "details": ["hidden": false, "enabled": true], "desktop": ["hidden": false, "enabled": true], "sources": ["hidden": false, "enabled": true], "heading": ["text": title], "status": ["text": "\(countLabel)\(watchedSummary)\(notice) · ↵ Open"],
                     "resultsZone": ["hidden": grid], "postersZone": ["hidden": !grid],
                     "results": grid ? ["hidden": true] : data.merging(["hidden": false, "focus": !rows.isEmpty]) { _, n in n },
                     "posters": grid ? data.merging(["hidden": false, "focus": !rows.isEmpty]) { _, n in n } : ["hidden": true],
@@ -146,18 +146,43 @@ enum PreviewRequest {
     }
 
 
-    static func hero(_ item: JellyfinItem, account: PreviewAccount, client: JellyfinClient) async throws -> UI {
+    static func detail(_ id: String, account: PreviewAccount, client: JellyfinClient) async throws -> UI {
+        let selected = try await client.item(itemID: id)
+        let canonical = PreviewPresentation.detailID(selected)
+        if selected.Type == "Episode", canonical != selected.Id {
+            do {
+                let parent = try await client.item(itemID: canonical)
+                if parent.Type == "Series" {
+                    return try await hero(parent, account: account, client: client, episode: selected)
+                }
+            } catch {
+                // Preserve access to the selected episode if parent is unavailable.
+            }
+        }
+        return try await hero(selected, account: account, client: client)
+    }
+
+    static func hero(_ item: JellyfinItem, account: PreviewAccount, client: JellyfinClient,
+                     episode: JellyfinItem? = nil) async throws -> UI {
         let id = try AIOStreamsLink.normalizedID(item.Id)
         let type = item.Type ?? ""
         let series = type == "Series"
-        let playable = type == "Movie" || type == "Episode"
+        let target = episode ?? item
+        let targetID = try AIOStreamsLink.normalizedID(target.Id)
+        let targetType = target.Type ?? type
+        let playable = targetType == "Movie" || targetType == "Episode"
+        let targetResume = PreviewPresentation.resumeMS(target)
+        let playLabel: String
+        if let code = PreviewPresentation.episodeCode(target) {
+            playLabel = (targetResume > 0 ? "Resume " : "Play ") + code
+        } else { playLabel = targetResume > 0 ? "Resume" : "Play" }
         let seasonPage: JellyfinPage?
         if series { seasonPage = try? await client.seasons(seriesID: id) } else { seasonPage = nil }
         let seasonItems = (seasonPage?.Items ?? []).filter { $0.Type == "Season" }
         let images = await PreviewArtwork(client: client, account: account).heroAssets(for: item, seasons: seasonItems)
         let image: UI = images[item.Id].map { ["image": ["type": "file", "src": $0], "hidden": false] } ?? ["hidden": true]
         var ids: UI = [
-            "hero": ["hidden": false], "infoPanel": ["hidden": true], "resultsZone": ["hidden": true], "postersZone": ["hidden": true],
+            "hero": ["hidden": false], "infoPanel": ["hidden": true], "catalogPanel": ["hidden": true], "resultsZone": ["hidden": true], "postersZone": ["hidden": true],
             "results": ["hidden": true], "posters": ["hidden": true],
             "details": ["hidden": true, "enabled": false], "desktop": ["hidden": true, "enabled": false], "sources": ["hidden": true, "enabled": false],
             "heading": ["text": series ? "Series details" : "Title details"],
@@ -177,7 +202,7 @@ enum PreviewRequest {
             "heroGenres": ["text": (item.Genres ?? []).joined(separator: " · ")],
             "heroMore": ["hidden": false],
             "heroOverview": ["text": item.Overview.flatMap { $0.isEmpty ? nil : $0 } ?? "No synopsis available."],
-            "heroImage": image, "heroPlay": ["hidden": !playable, "focus": playable], "heroSources": ["hidden": !playable],
+            "heroImage": image, "heroPlay": ["hidden": !playable, "focus": playable && !series, "text": playLabel], "heroSources": ["hidden": !playable],
             "heroRows": ["hidden": true, "data": ["type": "basic", "src": []]],
             "seasonGrid": ["hidden": true, "data": ["type": "basic", "src": []]],
             "seasonZone": ["hidden": true], "heroRowsZone": ["hidden": true],
@@ -207,7 +232,8 @@ enum PreviewRequest {
         ids["ratingOverflow"] = ["hidden": ratings.count <= 5, "text": "+\(max(0, ratings.count - 5))"]
         ids["heroScores"] = ["hidden": ratings.isEmpty]
         var variables: UI = ["activeView": series ? "hero" : "movie", "heroID": id, "heroKind": type,
-                             "heroResume": String(PreviewPresentation.resumeMS(item)),
+                             "heroResume": String(targetResume), "heroTargetID": targetID, "heroTargetKind": targetType,
+                             "heroOriginID": targetID,
                              "heroSeasonID": "", "heroOffset": "0"]
         if series {
             let seasonArt = images
@@ -224,7 +250,8 @@ enum PreviewRequest {
                 variables["activeView"] = "season"
                 ids["seasonZone"] = ["hidden": false]
                 ids["seasonGrid"] = ["hidden": false, "focus": true, "data": ["type": "basic", "src": seasons]]
-                ids["status"] = ["text": "\(seasons.count) \(seasons.count == 1 ? "season" : "seasons") · ↵ Episodes"]
+                let context = episode.flatMap(PreviewPresentation.episodeCode).map { " · " + (targetResume > 0 ? "Resume " : "Next ") + $0 } ?? ""
+                ids["status"] = ["text": "\(seasons.count) \(seasons.count == 1 ? "season" : "seasons") · ↵ Episodes" + context]
             } else {
                 // Some providers do not expose explicit seasons. Preserve the working
                 // all-episodes route instead of making those series inaccessible.
@@ -291,6 +318,43 @@ enum PreviewRequest {
         return result
     }
 
+    static func catalogPicker(group: String, term: String, account: PreviewAccount, client: JellyfinClient) async throws -> UI {
+        let all = try await client.views()
+        let category = ["all", "series", "movies", "collections", "other"].contains(group) ? group : "all"
+        let items = PreviewPresentation.filteredCatalogs(all.Items, group: category, term: term)
+        var rows: [UI] = []
+        for item in items {
+            guard let id = try? AIOStreamsLink.normalizedID(item.Id) else { continue }
+            let kind = PreviewPresentation.catalogGroup(item)
+            let symbol = ["series": "tv", "movies": "film", "collections": "square.stack", "other": "folder"][kind] ?? "folder"
+            rows.append(["uid": id, "itemID": id, "catalogName": item.Name,
+                         "catalogRowTitle.text": item.Name,
+                         "catalogRowType.text": PreviewPresentation.catalogGroupLabel(kind),
+                         "catalogRowIcon.image": ["type": "symbol", "src": symbol]])
+        }
+        var ids: UI = [
+            "catalogPanel": ["hidden": false], "hero": ["hidden": true], "infoPanel": ["hidden": true],
+            "postersZone": ["hidden": true], "resultsZone": ["hidden": true],
+            "posters": ["hidden": true], "results": ["hidden": true],
+            "details": ["hidden": true, "enabled": false], "desktop": ["hidden": true, "enabled": false],
+            "sources": ["hidden": true, "enabled": false],
+            "heading": ["text": "Catalogs"], "catalogFilter": ["text": term],
+            "catalogSummary": ["text": "\(rows.count) of \(all.Items.count) catalogs"],
+            "catalogRows": ["focus": !rows.isEmpty, "data": ["type": "basic", "src": rows], "placeholder": "No matching catalogs"],
+            "previousPage": ["enabled": false], "nextPage": ["enabled": false],
+            "status": ["text": "← → ↑ ↓ Select · ↵ Browse"]
+        ]
+        for key in ["all", "series", "movies", "collections", "other"] {
+            let count = all.Items.filter { key == "all" || PreviewPresentation.catalogGroup($0) == key }.count
+            let name = key == "all" ? "All" : PreviewPresentation.catalogGroupLabel(key)
+            ids["cat-" + key] = ["text": (key == category ? "✓ " : "") + name + " \(count)"]
+        }
+        return ["variables": ["activeView": "catalogPicker", "browseMode": "catalogs",
+                              "browseKey": term, "browseOffset": "0", "browsePageSize": "0",
+                              "catalogGroup": category, "catalogTerm": term],
+                "update": ["relayout": true, "ids": ids]]
+    }
+
     static func handle(_ args: [String], requestID: String? = nil) async throws -> UI {
         if let requestID, !PreviewRequest.current(requestID) { return [:] }
         var command = args.first ?? ""
@@ -322,7 +386,7 @@ enum PreviewRequest {
             return update(["search": ["text": a.first ?? ""], "status": ["text": "Search or choose a library."]])
         }
         if command == "focus-content" {
-            let targets = ["grid": "posters", "hero": "heroRows", "season": "seasonGrid", "info": "infoRows", "movie": "heroPlay"]
+            let targets = ["grid": "posters", "hero": "heroRows", "season": "seasonGrid", "info": "infoRows", "movie": "heroPlay", "catalogPicker": "catalogRows"]
             let target = targets[a.first ?? ""] ?? "results"
             return ["update": ["relayout": false, "ids": [target: ["focus": true]]]]
         }
@@ -337,22 +401,32 @@ enum PreviewRequest {
             return await render(try await client.search(term, start: offset, limit: 12), title: "Search results", account: account, client: client, grid: true, mode: "search", key: term, offset: offset, pageSize: 12)
         case "resume", "next": return try await continuePage(offset: offset, account: account, client: client)
         case "catalog":
-            guard let id = a.first else { return [:] }
-            return await render(try await client.catalog(viewID: id, start: offset, limit: 12), title: "Catalog", account: account, client: client, grid: true, mode: "catalog", key: id, offset: offset, pageSize: 12)
+            guard let key = a.first else { return [:] }
+            let parts = key.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
+            guard let first = parts.first else { return [:] }
+            let id = String(first)
+            let name = parts.count == 2 ? String(parts[1]) : (a.count > 1 ? a[1] : "Catalog")
+            return await render(try await client.catalog(viewID: id, start: offset, limit: 12), title: name, account: account, client: client, grid: true, mode: "catalog", key: id + "|" + name, offset: offset, pageSize: 12)
         case "catalogs":
-            let all = try await client.views()
-            let term = (a.first ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let items = all.Items.filter { term.isEmpty || $0.Name.localizedStandardContains(term) }
-            return await render(JellyfinPage(Items: items, TotalRecordCount: items.count), title: "Catalogs", account: account, client: client, mode: "catalogs", key: term)
+            return try await catalogPicker(group: a.count > 1 ? a[1] : "all", term: a.first ?? "", account: account, client: client)
+        case "catalog-filter":
+            return try await catalogPicker(group: a.first ?? "all", term: a.count > 1 ? a[1] : "", account: account, client: client)
         case "hero":
             guard a.count >= 2, ["Movie", "Series", "Episode"].contains(a[1]) else {
                 return update(["status": ["text": "Choose a movie, series or episode first."]])
             }
-            let item = try await client.item(itemID: a[0])
-            return try await hero(item, account: account, client: client)
+            return try await detail(a[0], account: account, client: client)
         case "navigate-back":
-            if a.count == 5, a[0] == "info" { return try await handle(["hero-seasons", a[1]], requestID: requestID) }
-            if a.count == 5 { return try await handle(["back", a[2], a[3], a[4]], requestID: requestID) }
+            if a.count == 8, a[0] == "info" {
+                return try await detail(a[5].isEmpty ? a[1] : a[5], account: account, client: client)
+            }
+            if a.count == 8, a[0] == "catalogPicker" {
+                return try await continuePage(offset: 0, account: account, client: client)
+            }
+            if a.count == 8, a[2] == "catalog", ["grid", "list"].contains(a[0]) {
+                return try await catalogPicker(group: a[6], term: a[7], account: account, client: client)
+            }
+            if a.count >= 5 { return try await handle(["back", a[2], a[3], a[4]], requestID: requestID) }
             return [:]
 
         case "hero-info":
@@ -361,7 +435,7 @@ enum PreviewRequest {
             let people = PreviewPresentation.cast(item)
             let portraits = await PreviewArtwork(client: client, account: account).portraits(for: people)
             var ids: UI = [
-                "hero": ["hidden": true], "infoPanel": ["hidden": false], "heading": ["text": item.Name + " · Info"],
+                "hero": ["hidden": true], "infoPanel": ["hidden": false], "catalogPanel": ["hidden": true], "heading": ["text": item.Name + " · Info"],
                 "castSection": ["hidden": people.isEmpty],
                 "status": ["text": "Metadata from AIOStreams · ⌘← Back"]
             ]
@@ -404,8 +478,7 @@ enum PreviewRequest {
             return try await heroEpisodes(seriesID: a[0], seasonID: a[1], offset: next, account: account, client: client)
         case "hero-seasons":
             guard let id = a.first else { return [:] }
-            let item = try await client.item(itemID: id)
-            return try await hero(item, account: account, client: client)
+            return try await detail(id, account: account, client: client)
         case "hero-row":
             guard a.count >= 4 else { return [:] }
             if a[2] == "Season" {
@@ -420,8 +493,7 @@ enum PreviewRequest {
                 return await render(try await client.catalog(viewID: id, limit: 12), title: "Catalog", account: account, client: client, grid: true, mode: "catalog", key: id, pageSize: 12)
             }
             if command == "open" && kind == "Series" {
-                let item = try await client.item(itemID: id)
-                return try await hero(item, account: account, client: client)
+                return try await detail(id, account: account, client: client)
             }
             let resume = max(0, Int64(a.count > 2 ? a[2] : "") ?? 0)
             if command == "sources" && ["Movie", "Episode"].contains(kind) {
@@ -447,7 +519,7 @@ enum PreviewRequest {
                 rows += notices
                 return ["variables": ["activeView": "source"],
                         "update": ["relayout": true, "ids": [
-                            "hero": ["hidden": true], "infoPanel": ["hidden": true], "details": ["hidden": true, "enabled": false], "desktop": ["hidden": true, "enabled": false], "sources": ["hidden": true, "enabled": false], "heading": ["text": "Select source"], "status": ["text": "\(versionCount) versions · \(notices.count) notices · ↵ Play"],
+                            "hero": ["hidden": true], "infoPanel": ["hidden": true], "catalogPanel": ["hidden": true], "details": ["hidden": true, "enabled": false], "desktop": ["hidden": true, "enabled": false], "sources": ["hidden": true, "enabled": false], "heading": ["text": "Select source"], "status": ["text": "\(versionCount) versions · \(notices.count) notices · ↵ Play"],
                             "postersZone": ["hidden": true], "resultsZone": ["hidden": false],
                             "posters": ["hidden": true], "results": ["hidden": false, "focus": true, "data": ["type": "basic", "src": rows]],
                             "previousPage": ["enabled": false], "nextPage": ["enabled": false]

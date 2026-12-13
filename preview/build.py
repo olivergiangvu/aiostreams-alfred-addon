@@ -15,7 +15,7 @@ from poster_ui import view, inline, label, button, dataview, event, shortcut, re
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on Preview"
-VERSION = "0.1.0-preview.3.5"
+VERSION = "0.1.0-preview.3.6"
 
 def action(*args):
     if args[0] in ("init", "focus-content"):
@@ -68,7 +68,7 @@ def ui():
             label(key + "Value", size=12, weight="medium", colour="#FFFFFF")
         ], id=key, hidden=True, spacing=3)
     def back_action():
-        return action("navigate-back", "{var:activeView}", "{var:heroID}", "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}")
+        return action("navigate-back", "{var:activeView}", "{var:heroID}", "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}", "{var:heroOriginID}", "{var:catalogGroup}", "{var:catalogTerm}")
     def selection(target):
         return tuple("{value:" + target + ".selected." + field + "}" for field in ("itemID", "kind", "resume", "version"))
     selected = selection("results")
@@ -79,14 +79,14 @@ def ui():
         return action("page", direction, "{var:browseMode}|{var:browseKey}", "{var:browseOffset}", "{var:browsePageSize}")
     search = {
         "type": "textfield", "id": "search", "focus": True,
-        "placeholder": "Search titles, or enter a catalog filter",
+        "placeholder": "Search movies and series",
         "font": {"size": 15}, "events": [event("actioned", action("search", "{value:search.text}"))],
         "constraints": {"size": {"height": 36}}
     }
     toolbar = inline("horizontal", [
         icon_button("find", "Search", "magnifyingglass", action("search", "{value:search.text}")),
         icon_button("resume", "Continue Watching", "play.circle", action("resume")),
-        icon_button("catalogs", "Catalogs", "square.grid.2x2", action("catalogs", "{value:search.text}")),
+        icon_button("catalogs", "Catalogs", "square.grid.2x2", action("catalogs", "")),
         icon_button("details", "Details", "info.circle", dispatch("hero")),
         icon_button("desktop", "Desktop", "display", dispatch("details")),
         icon_button("sources", "Sources", "list.bullet.rectangle", dispatch("sources"))
@@ -115,11 +115,11 @@ def ui():
     hero_image = {"type": "imageview", "id": "heroImage", "resize": "fit", "cornerradius": 7,
                   "constraints": {"position": "centre", "size": {"width": 120, "height": 180}}}
     hero_buttons = inline("horizontal", [
-        icon_button("heroPlay", "Play", "play.fill", action("open", "{var:heroID}", "{var:heroKind}", "{var:heroResume}", "")),
-        icon_button("heroSources", "Sources", "list.bullet.rectangle", action("sources", "{var:heroID}", "{var:heroKind}", "{var:heroResume}", "")),
+        icon_button("heroPlay", "Play", "play.fill", action("open", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", "")),
+        icon_button("heroSources", "Sources", "list.bullet.rectangle", action("sources", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", "")),
         icon_button("heroDesktop", "Desktop", "display", action("details", "{var:heroID}", "{var:heroKind}", "{var:heroResume}", "")),
         icon_button("heroMore", "Info", "info.circle", action("hero-info", "{var:heroID}")),
-        icon_button("heroSeasonBack", "Title / Seasons", "chevron.backward", action("hero-seasons", "{var:heroID}"), hidden=True),
+        icon_button("heroSeasonBack", "Title / Seasons", "chevron.backward", action("hero-seasons", "{var:heroOriginID}"), hidden=True),
         icon_button("heroEpisodeSources", "Sources", "list.bullet.rectangle", action("sources", *hero_selected, ""), hidden=True)
     ], spacing=6)
     hero_text = inline("vertical", [
@@ -183,7 +183,8 @@ def ui():
         sized(label("movieStudio", size=13, linebreak="wordwrap"), 34),
         label("movieRelease", size=12, secondary=True)
     ], id="movieSummary", hidden=True, spacing=3, padding=8)
-    hero_content = view("stack", [hero_rows_zone, season_zone, movie_summary])
+    hero_content = view("stack", [hero_rows_zone, season_zone,
+                                     {**movie_summary, "constraints": {"position": "top", "stretch": "horizontal", "size": {"height": 158}}}])
     hero_pages = inline("horizontal", [
         button("heroPrevious", "‹ Episodes", action("hero-episode-page", "{var:heroID}", "{var:heroSeasonID}", "{var:heroOffset}", "previous"), hidden=True),
         button("heroNext", "Episodes ›", action("hero-episode-page", "{var:heroID}", "{var:heroSeasonID}", "{var:heroOffset}", "next"), hidden=True)
@@ -226,7 +227,36 @@ def ui():
             region(info_zone, "centre")
         ]), "centre")
     ], id="infoPanel", hidden=True)
-    content = view("stack", [results_zone, posters_zone, hero_panel, info_panel], constraints={"size": {"height": 445}})
+    catalog_open = action("catalog", "{value:catalogRows.selected.itemID}", "{value:catalogRows.selected.catalogName}")
+    catalog_filter = {"type": "textfield", "id": "catalogFilter", "placeholder": "Filter by name or provider…",
+                      "font": {"size": 13}, "events": [event("actioned", action("catalog-filter", "{var:catalogGroup}", "{value:catalogFilter.text}"))]}
+    catalog_filters = inline("horizontal", [
+        button("cat-" + key, title, action("catalog-filter", key, "{value:catalogFilter.text}"))
+        for key, title in [("all", "All"), ("series", "Series"), ("movies", "Movies"),
+                           ("collections", "Collections"), ("other", "Other")]
+    ], spacing=5)
+    catalog_card = view("border", [
+        region({"type": "imageview", "id": "catalogRowIcon", "resize": "centre",
+                "image": {"type": "symbol", "src": "folder", "size": {"width": 19}}},
+               "left", {"width": 30}, right=8),
+        region(label("catalogRowType", size=11, secondary=True, textalign="right"),
+               "right", {"width": 78}, left=6),
+        region(label("catalogRowTitle", size=13, weight="medium"), "centre")
+    ], id="catalogCard", padding=7, cornerradius=6)
+    catalog_rows = dataview("catalogRows", catalog_card, 40, cols=2, spacing=4,
+                           events=[event("actioned", catalog_open)], accessibility={"label": "Catalogs"})
+    catalog_zone = view("stack", [catalog_rows], shortcuts=keys("catalogRows", catalog_open, grid=True))
+    catalog_panel = view("border", [
+        region(inline("vertical", [
+            sized(view("border", [
+                region(label("catalogSummary", size=11, secondary=True, textalign="right"), "right", {"width": 155}, left=8),
+                region(catalog_filter, "centre")
+            ]), 30),
+            sized(catalog_filters, 28)
+        ], spacing=4), "top", {"height": 66}, bottom=6),
+        region(catalog_zone, "centre")
+    ], id="catalogPanel", hidden=True)
+    content = view("stack", [results_zone, posters_zone, hero_panel, info_panel, catalog_panel], constraints={"size": {"height": 445}})
     pager = inline("horizontal", [
         button("back", "‹ Back", back_action()),
         button("previousPage", "‹ Previous", page("previous"), enabled=False),
@@ -252,7 +282,9 @@ def ui():
             "requestID": {"default": ""}, "activeView": {"default": "list"}, "browseMode": {"default": "resume"},
             "browseKey": {"default": ""}, "browseOffset": {"default": "0"}, "browsePageSize": {"default": "0"},
             "heroID": {"default": ""}, "heroKind": {"default": ""}, "heroResume": {"default": "0"},
-            "heroSeasonID": {"default": ""}, "heroOffset": {"default": "0"}},
+            "heroSeasonID": {"default": ""}, "heroOffset": {"default": "0"},
+            "heroTargetID": {"default": ""}, "heroTargetKind": {"default": ""}, "heroOriginID": {"default": ""},
+            "catalogGroup": {"default": "all"}, "catalogTerm": {"default": ""}},
             "window": {"title": NAME, "size": {"width": 900, "height": 600}, "padding": 0,
                        "blur": True, "borderless": True, "cornerradius": 18,
                        "movablebybackground": True, "root": root}}

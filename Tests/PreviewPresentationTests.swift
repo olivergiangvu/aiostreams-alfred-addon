@@ -88,6 +88,22 @@ import Foundation
         let stable = PreviewPresentation.mergedContinue(resume: [undatedA], next: [undatedDuplicate, undatedB])
         assert(stable.map(\.Id) == ["A-1", "b2"])
         assert(PreviewPresentation.mergedContinue(resume: [], next: []).isEmpty)
+        let seriesKey = "0123456789abcdef0123456789abcdef"
+        let episodeKey = "abcdef0123456789abcdef0123456789"
+        let episodeDetail = try item("""
+        {"Id":"\(episodeKey)","Name":"Episode 2","Type":"Episode","SeriesId":"\(seriesKey)","ParentIndexNumber":1,"IndexNumber":2,"UserData":{"PlaybackPositionTicks":4200000000}}
+        """)
+        assert(PreviewPresentation.detailID(episodeDetail) == seriesKey)
+        assert(PreviewPresentation.resumeMS(episodeDetail) == 420000)
+        let movieCatalog = try item("""
+        {"Id":"\(seriesKey)","Name":"TMDB Trending","CollectionType":"movies"}
+        """)
+        let seriesCatalog = try item("""
+        {"Id":"\(episodeKey)","Name":"TMDB Trending","CollectionType":"tvshows"}
+        """)
+        assert(PreviewPresentation.filteredCatalogs([movieCatalog, seriesCatalog], group: "series", term: "TMDB").map(\.Id) == [episodeKey])
+        assert(PreviewPresentation.filteredCatalogs([movieCatalog, seriesCatalog], group: "all", term: "trending movies").map(\.Id) == [seriesKey])
+        assert(PreviewPresentation.filteredCatalogs([movieCatalog, movieCatalog], group: "all", term: "").count == 1)
         print("Preview presentation tests passed")
     }
 }

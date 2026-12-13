@@ -41,6 +41,44 @@ enum PreviewPresentation {
         return ranked.map { $0.item }
     }
 
+    // Identity and playback targets are deliberately separate.
+    static func detailID(_ item: JellyfinItem) -> String {
+        if item.Type == "Episode", let series = item.SeriesId,
+           let id = try? AIOStreamsLink.normalizedID(series) { return id }
+        return item.Id
+    }
+
+    static func catalogGroup(_ item: JellyfinItem) -> String {
+        switch item.CollectionType?.lowercased() {
+        case "tvshows", "series": return "series"
+        case "movies", "movie": return "movies"
+        case "boxsets", "collections": return "collections"
+        default: return "other"
+        }
+    }
+
+    static func catalogGroupLabel(_ group: String) -> String {
+        switch group {
+        case "series": return "Series"
+        case "movies": return "Movies"
+        case "collections": return "Collections"
+        default: return "Other"
+        }
+    }
+
+    static func filteredCatalogs(_ items: [JellyfinItem], group: String, term: String) -> [JellyfinItem] {
+        let words = term.split(whereSeparator: \.isWhitespace)
+        var seen = Set<String>()
+        return items.filter { item in
+            let category = catalogGroup(item)
+            guard group == "all" || group == category else { return false }
+            let haystack = item.Name + " " + catalogGroupLabel(category) + " " + (item.CollectionType ?? "")
+            guard words.allSatisfy({ haystack.localizedStandardContains(String($0)) }) else { return false }
+            guard let id = try? AIOStreamsLink.normalizedID(item.Id) else { return false }
+            return seen.insert(id).inserted
+        }
+    }
+
     static func cast(_ item: JellyfinItem) -> [JellyfinPerson] {
         var seen = Set<String>()
         return Array((item.People ?? []).filter { person in

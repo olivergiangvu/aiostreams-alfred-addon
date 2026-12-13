@@ -107,3 +107,7 @@ Network-bound navigation previously used async:false, including launch, and bloc
 ## Preview 3.5 cinematic artwork
 
 Use ImageTags.Logo, BackdropImageTags[0] and parent image tags from existing detail DTO. Authenticated artwork request permits Primary, Logo and Backdrop only, preserves redirect stripping; cache keys separate image kinds, PNG preserves logo alpha, landscape limited to 960px. One bounded batch covers poster, logo, backdrop and seasons, rather than a separate fetch after each group. No artwork requests on keyboard navigation. Keep native selection with tightly sized frame and neutral focus ring. Header background is deliberately limited to hero (not browse or Info) for readability and memory. Layout/runtime acceptance pending.
+
+## Preview 3.6 navigation
+
+Separate detail identity from playable identity: resolve episode SeriesId through metadata-only item query, retain target ID and position for Play/Sources. Catalog picker uses UserViews with category filtering, two-column native DataView and no artwork; no new dependencies. Existing async request guard and artwork budget retained. Runtime validation pending.
