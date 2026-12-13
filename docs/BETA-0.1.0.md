@@ -1,5 +1,29 @@
 # 0.1.0 beta — release notes
 
+## Beta 5 — server Watchlist, customization and performance profiling
+
+Baseline: Beta 4 (63a1cb9), owner confirmed acceptance. The server Watchlist was added at the owner's request during Beta 5, separate from Beta 4 local catalog pins.
+
+- Watchlist: Cmd+5 or the heart toolbar button opens live server favorites (movies and series), 12 posters per page. Back and pagination fetch current server data. Cmd+Shift+B or the heart-circle button adds/removes a selected title. Detail screens use the parent series or movie ID, not the selected playback source. A filled heart on detail and heart marker on a poster reflect the last reported server state. Episode rows and catalog folders are not direct watchlist targets.
+- Match upstream Desktop's Jellyfin favorite protocol: GET Items with IsFavorite=true and current authenticated user; GET UserItems/{id}/UserData to obtain current flag; POST/DELETE UserFavoriteItems/{id} for explicit mutation. Require returned IsFavorite confirmation. Do not automatically retry ambiguous writes. Invalidate browse/detail/prefetch caches after a write; refresh browse results and retain selection if still present. If the response is unconfirmed, reopen the Watchlist to verify. No direct watched/progress/Trakt mutation, no duplicate local media watchlist. The server may propagate changes to its configured watchlist-capable trackers.
+- Settings reorganized in two columns. Cmd+Option+8 toggles footer latency display (default on); Cmd+Option+9 toggles favorites-first catalog order (default on). Both are backward-compatible persisted preferences; disabling favorites-first does not remove pins.
+- Run checks and Copy report include the last 64 completed samples from the current launch session: average and nearest-rank p95 handler timings, PlaybackInfo, local filter, search-window and catalog-definition cache outcomes, and initial poster readiness. Cache ratios include explicit fresh requests as misses; partial search responses and unknown outcomes are not counted in cache ratios. Timings are helper-side, not native paint or end-to-end latency, and can include completed error responses. No direct measurement of upstream provider latency or artwork download completion is claimed.
+- Profiling uses a bounded private temporary file of only numeric durations, coarse categories and counts, reset at launch and account change; no account IDs, query strings, URLs, filenames or titles, no telemetry. Hiding footer timing does not disable profiling.
+- Keep Double Option, aiop, Cmd+Shift+F, secure onboarding, server-backed playback and local favorite catalogs unchanged.
+
+### Acceptance
+
+1. Build/import and check Beta 5 footer, existing connection, Double Option and all previous settings.
+2. Compare Watchlist with Desktop using the same server/profile. Add a movie and a series via Alfred, refresh Desktop, then remove via Alfred. Add/remove via Desktop and reopen Alfred Watchlist. Verify both directions; allow any server-side refresh delay.
+3. Test paging and removing the final title on a page, empty list, Back and source-specific playback/resume. Attempt the toggle in an unsupported view; no write should occur. Test on a second profile if available.
+4. Toggle timing off/on and provider/favorites-first ordering, reopen Alfred and verify persistence.
+5. In one launch, do several searches, switch search scopes within the cache window, browse catalogs and change category, load sources and apply a local filter. Run checks and copy report; confirm counts, timing and cache ratios, no personal information. Relaunch to confirm profile resets.
+6. Regression: account management, favorites, catalog navigation, search, Continue Watching, Source Filter, diagnostics and all established shortcuts.
+
+Static source audit: 50 mapped buttons, 43 unique root shortcuts. 22 isolated profiling assertions and 19 isolated watchlist target/badge assertions passed on Linux using extracted helpers and minimal dependencies. Full repository test suite now includes mocked authenticated HTTP requests for listing, state read, add and remove; those integration tests and generated UI checks have not been run here. macOS build, actual Alfred layout, live server writes and tracker propagation require owner UAT. No public release or branch restructuring yet.
+
+Upstream evidence (pinned reference used during development): [library routes](https://github.com/Viren070/AIOStreams/blob/cebeee53a48dd914302b1ac1b4589aadaae239c6/packages/server/src/routes/jellyfin/library.ts), [favorite routes](https://github.com/Viren070/AIOStreams/blob/cebeee53a48dd914302b1ac1b4589aadaae239c6/packages/server/src/routes/jellyfin/playstate.ts).
+
 ## Beta 4 — favorite catalogs and quick access
 
 Baseline: Beta 3 (5564e29), owner accepted all 16 UAT items.
