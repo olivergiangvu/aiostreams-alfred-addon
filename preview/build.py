@@ -806,7 +806,11 @@ def main():
     binary = out / "aio-preview"
     subprocess.run(["/usr/bin/lipo", "-create", *slices, "-output", str(binary)], check=True)
     subprocess.run(["/usr/bin/codesign", "--force", "--identifier", BUNDLE, "--sign", "-", str(binary)], check=True)
-    subprocess.run(["/usr/bin/lipo", "-verify_arch", "arm64", "x86_64", str(binary)], check=True)
+    # Query the actual slices without the ambiguous variadic -verify_arch syntax.
+    archs = set(subprocess.check_output(["/usr/bin/lipo", "-archs", str(binary)], text=True).split())
+    if archs != {"arm64", "x86_64"}:
+        raise RuntimeError(f"Unexpected universal binary architectures: {sorted(archs)}")
+    print("Universal binary architecture checks passed")
     subprocess.run(["/usr/bin/codesign", "--verify", "--strict", str(binary)], check=True)
     with ZipFile(pending, "w", ZIP_DEFLATED) as z:
         z.writestr("info.plist", info_plist)
