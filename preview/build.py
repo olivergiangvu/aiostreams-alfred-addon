@@ -15,7 +15,7 @@ from poster_ui import view, inline, label, button, dataview, event, shortcut, re
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on Preview"
-VERSION = "0.1.0-preview.3.13.1"
+VERSION = "0.1.0-preview.3.14"
 
 def action(*args):
     if args[0] in ("init", "focus-content"):
@@ -233,7 +233,7 @@ def ui():
         region(view("border", [
             region(label("episodeListHeading", size=12, secondary=True), "top", {"height": 22}),
             region(inline("horizontal", [
-                button("heroSeasonBack", "‹ Seasons", action("hero-seasons", "{var:heroOriginID}")),
+                button("heroSeasonBack", "‹ Seasons", action("hero-seasons", "{var:heroOriginID}", "{var:heroSeasonID}")),
                 button("heroPrevious", "‹", action("hero-episode-page", "{var:heroID}", "{var:heroSeasonID}", "{var:heroOffset}", "previous")),
                 button("heroNext", "›", action("hero-episode-page", "{var:heroID}", "{var:heroSeasonID}", "{var:heroOffset}", "next"))
             ], spacing=5), "bottom", {"height": 28}, top=5),
@@ -255,7 +255,7 @@ def ui():
             label("seasonProgress", size=10, secondary=True, textalign="centre")
         ], spacing=1), "centre")
     ], id="seasonCell", padding=3, cornerradius=7)
-    season_activate = action("hero-season", "{var:heroID}", "{value:seasonGrid.selected.itemID}", "{var:heroOriginID}")
+    season_activate = action("hero-season", "{var:heroID}", "{value:seasonGrid.selected.itemID}", "{var:heroTargetID}")
     season_grid = dataview("seasonGrid", season_cell, 181, cols=6, spacing=5, hidden=True,
                           events=native_activation("seasonGrid", season_activate), behaviour=click_selection, accessibility={"label": "Seasons"})
     compact_focus(season_grid, "seasonCell", "seasonFrame")

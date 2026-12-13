@@ -239,11 +239,15 @@ struct JellyfinClient {
         ], timeout: 8)
     }
 
-    func nextUp(limit: Int = 12) async throws -> JellyfinPage {
-        try await request("Shows/NextUp", query: userQuery() + [
-            .init(name: "EnableResumable", value: "false"),
-            .init(name: "Limit", value: String(min(50, max(1, limit))))
-        ], timeout: 8)
+    func nextUp(limit: Int = 12, seriesID: String? = nil, includeResumable: Bool = false) async throws -> JellyfinPage {
+        var query = try userQuery() + [
+            URLQueryItem(name: "EnableResumable", value: includeResumable ? "true" : "false"),
+            URLQueryItem(name: "Limit", value: String(min(50, max(1, limit))))
+        ]
+        if let seriesID {
+            query.append(.init(name: "SeriesId", value: try AIOStreamsLink.normalizedID(seriesID)))
+        }
+        return try await request("Shows/NextUp", query: query, timeout: 8)
     }
 
     func item(itemID: String) async throws -> JellyfinItem {

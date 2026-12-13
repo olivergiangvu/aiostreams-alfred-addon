@@ -207,6 +207,26 @@ import Foundation
         assert(PreviewPresentation.initialClickArm(target: "heroRows", uid: "").isEmpty)
         assert(PreviewPresentation.initialClickArm(target: "seasonGrid", uid: "(null)").isEmpty)
         assert(PreviewPresentation.initialClickArm(target: "posters", uid: "a").isEmpty)
+        let showID = "0123456789abcdef0123456789abcdef"
+        let episodeID = "abcdef0123456789abcdef0123456789"
+        let scoped = try item("""
+        {"Id":"\(episodeID)","Name":"Next","Type":"Episode","SeriesId":"\(showID)","ParentIndexNumber":2,"IndexNumber":10,"UserData":{"Played":false,"PlaybackPositionTicks":420000000}}
+        """)
+        let wrongShow = try item("""
+        {"Id":"\(episodeID)","Name":"Wrong","Type":"Episode","SeriesId":"\(episodeID)","ParentIndexNumber":2,"IndexNumber":10}
+        """)
+        let finished = try item("""
+        {"Id":"\(episodeID)","Name":"Finished","Type":"Episode","SeriesId":"\(showID)","ParentIndexNumber":2,"IndexNumber":10,"UserData":{"Played":true}}
+        """)
+        let special = try item("""
+        {"Id":"\(episodeID)","Name":"Special","Type":"Episode","SeriesId":"\(showID)","ParentIndexNumber":0,"IndexNumber":1}
+        """)
+        let target = PreviewPresentation.seriesPlaybackTarget(seriesID: showID, candidates: [wrongShow, finished, special, scoped])
+        assert(target?.Id == episodeID && PreviewPresentation.resumeMS(target!) == 42000)
+        assert(PreviewPresentation.seriesPlaybackTarget(seriesID: showID, candidates: [wrongShow, finished, special]) == nil)
+        assert(PreviewPresentation.seriesPlaybackTarget(seriesID: showID, candidates: []) == nil)
+        assert(PreviewPresentation.restoredSelection(preferred: "s2", available: ["s1", "s2"]) == "s2")
+        assert(PreviewPresentation.restoredSelection(preferred: "missing", available: ["s1"]) == nil)
         print("Preview presentation tests passed")
     }
 }

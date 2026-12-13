@@ -126,3 +126,7 @@ Search, Continue Watching and catalog pages render with cached artwork only, sho
 ## Preview 3.13.1 — preselected detail focus
 
 Season Grid explicitly selects its first valid season and arms that UID on render (including single-season titles). Episode Browser arms the actual preselected UID, including a preferred resume episode or first item on a new page. Mouse navigation preserves the destination arm rather than clearing it. Clicking a different row still selects only; deliberate arrow navigation in these two detail controls arms the resulting selection. Home/search/continue/catalog click behaviour and progressive artwork remain unchanged. Empty lists never arm a row. macOS/Alfred event testing pending.
+
+## Preview 3.14 — unified series playback and Back focus
+
+Series Detail opened from a series row requests scoped `/Shows/NextUp?SeriesId=...&EnableResumable=true&Limit=1` alongside season lookup. A valid same-series episode supplies Play/Resume and Sources. Explicit episode context from Continue Watching is retained. No target is fabricated if Next Up is empty or unavailable; season browsing stays available. The original browse UID is separate from the playback episode UID. Back reselects that UID if still present on the refreshed browse page, and Episode → Seasons restores the prior season. This is focus restoration, not a cached navigation stack or exact scroll restoration. Existing click and progressive artwork semantics stay unchanged. macOS runtime and live server tests pending.

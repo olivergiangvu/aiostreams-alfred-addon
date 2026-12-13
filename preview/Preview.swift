@@ -263,24 +263,50 @@ enum PreviewRequest {
         return result
     }
 
-    static func detail(_ id: String, account: PreviewAccount, client: JellyfinClient) async throws -> UI {
+    static func restoreBrowseSelection(_ result: UI, preferred: String) -> UI {
+        guard !preferred.isEmpty, var changes = result["update"] as? UI,
+              var ids = changes["ids"] as? UI else { return result }
+        var restored = result
+        for target in ["posters", "results"] {
+            guard var component = ids[target] as? UI,
+                  let data = component["data"] as? UI, let rows = data["src"] as? [UI],
+                  let uid = PreviewPresentation.restoredSelection(preferred: preferred,
+                      available: rows.compactMap({ $0["uid"] as? String })) else { continue }
+            component["select"] = uid
+            ids[target] = component
+            changes["ids"] = ids
+            restored["update"] = changes
+            return restored
+        }
+        return result
+    }
+
+    static func detail(_ id: String, account: PreviewAccount, client: JellyfinClient, preferredSeasonID: String = "") async throws -> UI {
         let selected = try await client.item(itemID: id)
         let canonical = PreviewPresentation.detailID(selected)
         if selected.Type == "Episode", canonical != selected.Id,
            let parent = try? await client.item(itemID: canonical), parent.Type == "Series" {
-            return try await hero(parent, account: account, client: client, episode: selected)
+            return try await hero(parent, account: account, client: client, episode: selected, preferredSeasonID: preferredSeasonID)
         }
         // Preserve access to the selected episode if parent is unavailable.
-        return try await hero(selected, account: account, client: client)
+        return try await hero(selected, account: account, client: client, preferredSeasonID: preferredSeasonID)
     }
 
     static func hero(_ item: JellyfinItem, account: PreviewAccount, client: JellyfinClient,
-                     episode: JellyfinItem? = nil) async throws -> UI {
+                     episode: JellyfinItem? = nil, preferredSeasonID: String = "") async throws -> UI {
         let id = try AIOStreamsLink.normalizedID(item.Id)
         let type = item.Type ?? ""
         let series = type == "Series"
-        let target = episode ?? item
+        // Run scoped Next Up alongside season lookup. Preserve the exact
+        // selected episode for Continue Watching; never replace its context.
+        async let seasonLookup: JellyfinPage? = series ? (try? await client.seasons(seriesID: id)) : nil
+        async let nextLookup: JellyfinPage? = series && episode == nil
+            ? (try? await client.nextUp(limit: 1, seriesID: id, includeResumable: true)) : nil
+        let (seasonPage, nextPage) = await (seasonLookup, nextLookup)
+        let resolvedEpisode = episode ?? PreviewPresentation.seriesPlaybackTarget(seriesID: id, candidates: nextPage?.Items ?? [])
+        let target = resolvedEpisode ?? item
         let targetID = try AIOStreamsLink.normalizedID(target.Id)
+        let originID = try AIOStreamsLink.normalizedID(episode?.Id ?? item.Id)
         let targetType = target.Type ?? type
         let playable = targetType == "Movie" || targetType == "Episode"
         let targetResume = PreviewPresentation.resumeMS(target)
@@ -288,8 +314,6 @@ enum PreviewRequest {
         if let code = PreviewPresentation.episodeCode(target) {
             playLabel = (targetResume > 0 ? "Resume " : "Play ") + code
         } else { playLabel = targetResume > 0 ? "Resume" : "Play" }
-        let seasonPage: JellyfinPage?
-        if series { seasonPage = try? await client.seasons(seriesID: id) } else { seasonPage = nil }
         let seasonItems = (seasonPage?.Items ?? []).filter { $0.Type == "Season" }
         let images = await PreviewArtwork(client: client, account: account).heroAssets(for: item, seasons: seasonItems)
         let image: UI = images[item.Id].map { ["image": ["type": "file", "src": $0], "hidden": false] } ?? ["hidden": true]
@@ -345,7 +369,7 @@ enum PreviewRequest {
         ids["heroScores"] = ["hidden": ratings.isEmpty]
         var variables: UI = ["activeView": series ? "hero" : "movie", "heroID": id, "heroKind": type,
                              "heroResume": String(targetResume), "heroTargetID": targetID, "heroTargetKind": targetType,
-                             "heroOriginID": targetID,
+                             "heroOriginID": originID,
                              "heroSeasonID": "", "heroOffset": "0"]
         if series {
             let seasonArt = images
@@ -360,13 +384,15 @@ enum PreviewRequest {
                 if let path = seasonArt[season.Id] { row["seasonImage.image"] = ["type": "file", "src": path] }
                 return row
             }
-            if let selectedID = seasons.first?["uid"] as? String {
+            let availableSeasonIDs = seasons.compactMap { $0["uid"] as? String }
+            if let selectedID = PreviewPresentation.restoredSelection(preferred: preferredSeasonID, available: availableSeasonIDs) ?? availableSeasonIDs.first {
                 variables["activeView"] = "season"
                 variables["clickArm"] = PreviewPresentation.initialClickArm(target: "seasonGrid", uid: selectedID)
                 ids["seasonZone"] = ["hidden": false]
                 ids["seasonGrid"] = ["hidden": false, "focus": true, "select": selectedID,
                                      "data": ["type": "basic", "src": seasons]]
-                let context = episode.flatMap(PreviewPresentation.episodeCode).map { " · " + (targetResume > 0 ? "Resume " : "Next ") + $0 } ?? ""
+                let context = resolvedEpisode.flatMap(PreviewPresentation.episodeCode).map { " · " + (targetResume > 0 ? "Resume " : "Next ") + $0 }
+                    ?? (episode == nil && nextPage == nil ? " · Next Up unavailable" : "")
                 ids["status"] = ["text": "\(seasons.count) \(seasons.count == 1 ? "season" : "seasons") · ↵ Episodes" + context]
             } else {
                 // Some providers do not expose explicit seasons. Preserve the working
@@ -573,7 +599,7 @@ enum PreviewRequest {
             // A provider with no season objects falls directly into the episode
             // browser; Back must leave it rather than reopen the same fallback.
             if a.count >= 10, a[0] == "hero", !a[8].isEmpty {
-                return try await detail(a[5].isEmpty ? a[1] : a[5], account: account, client: client)
+                return try await detail(a[5].isEmpty ? a[1] : a[5], account: account, client: client, preferredSeasonID: a[8])
             }
             if a.count >= 8, a[0] == "info" {
                 return try await detail(a[5].isEmpty ? a[1] : a[5], account: account, client: client)
@@ -584,7 +610,14 @@ enum PreviewRequest {
             if a.count >= 8, a[2] == "catalog", ["grid", "list"].contains(a[0]) {
                 return try await catalogPicker(group: a[6], term: a[7], account: account, client: client)
             }
-            if a.count >= 5 { return try await handle(["back", a[2], a[3], a[4]], requestID: requestID) }
+            if a.count >= 5 {
+                let result = try await handle(["back", a[2], a[3], a[4]], requestID: requestID)
+                // Restore only if the exact original UID remains on the page.
+                // A series playback target is not the browse item's identity.
+                let origin = a[0] == "source" && a.count >= 12 ? a[11]
+                    : (["hero", "season", "movie", "info"].contains(a[0]) && a.count >= 6 ? a[5] : "")
+                return restoreBrowseSelection(result, preferred: origin)
+            }
             return [:]
 
         case "hero-info":
@@ -636,7 +669,7 @@ enum PreviewRequest {
             return try await heroEpisodes(seriesID: a[0], seasonID: a[1], offset: next, account: account, client: client)
         case "hero-seasons":
             guard let id = a.first else { return [:] }
-            return try await detail(id, account: account, client: client)
+            return try await detail(id, account: account, client: client, preferredSeasonID: a.count > 1 ? a[1] : "")
         case "hero-row":
             guard a.count >= 4 else { return [:] }
             if a[2] == "Season" {

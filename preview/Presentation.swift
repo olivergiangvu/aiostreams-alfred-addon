@@ -42,6 +42,23 @@ enum PreviewPresentation {
     }
 
     // Identity and playback targets are deliberately separate.
+    // A scoped Next Up is authoritative for a series opened without an
+    // explicit episode. Reject a wrong-series, completed or invalid result.
+    static func seriesPlaybackTarget(seriesID: String, candidates: [JellyfinItem]) -> JellyfinItem? {
+        guard let series = try? AIOStreamsLink.normalizedID(seriesID) else { return nil }
+        return candidates.first { item in
+            guard item.Type == "Episode", !isWatched(item),
+                  (item.ParentIndexNumber ?? 1) > 0,
+                  (try? AIOStreamsLink.normalizedID(item.Id)) != nil,
+                  let parent = item.SeriesId else { return false }
+            return (try? AIOStreamsLink.normalizedID(parent)) == series
+        }
+    }
+
+    static func restoredSelection(preferred: String, available: [String]) -> String? {
+        available.contains(preferred) ? preferred : nil
+    }
+
     static func detailID(_ item: JellyfinItem) -> String {
         if item.Type == "Episode", let series = item.SeriesId,
            let id = try? AIOStreamsLink.normalizedID(series) { return id }

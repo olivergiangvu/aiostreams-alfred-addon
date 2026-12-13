@@ -147,3 +147,7 @@ Metadata and cached artwork first; one request-scoped pulse processes missing ar
 ### Detail initial focus (3.13.1)
 
 The selection and initial click arm are generated from the same UID in the render response for Season Grid and Episode Browser. Focused-click response merges preserve the destination arm. Keyboard moves arm only detail controls; ordinary changed events do not arm a newly clicked row. Browse controls retain the prior policy.
+
+### Series playback target and Back restoration (3.14)
+
+Scoped Next Up including resumable episodes resolves series playback without scanning season episodes. The hero origin remains the selected browse item, distinct from the resolved episode. Season activation passes the playback target as preferred episode; Back restores season or browse UID if still present. No new calls on focus and no direct Trakt writes. Back still reloads data.
