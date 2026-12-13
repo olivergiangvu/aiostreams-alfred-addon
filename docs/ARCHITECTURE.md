@@ -1,4 +1,4 @@
-# Current architecture — 0.1.0-rc.1
+# Current architecture — 0.1.0-rc.1.1
 
 The active product is the native Alfred 6 companion, not the inherited Popped runtime.
 
@@ -23,7 +23,7 @@ Alfred Keyword / optional native Hotkey Trigger
 | Branding | preview/icon.py, docs/assets/workflow-icon.svg | independent media-card icon |
 | Tests | Tests/ | foundation and presentation regressions |
 
-Search uses Desktop-compatible 48-result windows per kind, local 12-poster paging, separate/combined mode. Source filter works on short-lived display snapshots without another API call. Explicit Refresh always fetches live PlaybackInfo; no raw signed stream URLs or credentials are persisted by the source filter. Request UUID guards prevent stale results from overwriting the current view, not necessarily cancel upstream transfer.
+Search uses Desktop-compatible 48-result windows per kind, local 12-poster paging, separate/combined mode. Return scoped to the input and the magnifier dispatch the same single asynchronous search owner; there is no second native actioned handler. The owner creates and returns its request UUID, guards stale responses and renders the result grid. Cmd+1 restores the last rendered query/scope/page through the account-scoped Back cache (or live refresh on expiration). Last-search navigation state is held in Alfred window variables, not a new persistent history. Source filter works on short-lived display snapshots without another API call. Explicit Refresh always fetches live PlaybackInfo; no raw signed stream URLs or credentials are persisted by the source filter. Request UUID guards prevent stale results from overwriting the current view, not necessarily cancel upstream transfer.
 
 The installed identifier remains `local.alfred.aiostreams-addon.preview`; keyword `aiop`. They are compatibility identifiers, not a product status. Do not change them without a migration plan. Hotkey is configured locally by Alfred; no additional global keyboard listener.
 
