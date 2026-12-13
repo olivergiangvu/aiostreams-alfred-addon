@@ -5,6 +5,8 @@ struct PreviewAccount: Codable {
     let server: String
     let deviceID: String
     let login: JellyfinLogin
+    // Optional for migration of existing Keychain entries.
+    var configuredUsername: String? = nil
 
     func client(navigationCache: JellyfinNavigationCache? = nil) throws -> JellyfinClient {
         var client = try JellyfinClient(server: server, deviceID: deviceID)
@@ -31,6 +33,12 @@ enum PreviewKeychain {
         if status == errSecItemNotFound { return nil }
         guard status == errSecSuccess, let data = result as? Data else { throw Failure(status: status) }
         return try JSONDecoder().decode(PreviewAccount.self, from: data)
+    }
+
+    static func active(configuration: PreviewConnectionConfiguration = .init()) throws -> PreviewAccount? {
+        guard let account = try load(), configuration.matches(server: account.server,
+            username: account.configuredUsername ?? account.login.User.Name) else { return nil }
+        return account
     }
 
     static func save(_ value: PreviewAccount) throws {
