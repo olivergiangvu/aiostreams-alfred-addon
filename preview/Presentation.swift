@@ -511,6 +511,12 @@ enum PreviewPresentation {
     // Filename is provider-supplied release metadata, not the playback URL.
     // Preserve spelling and internal spaces. Do not expose path directories,
     // credentials, URLs, query strings or embedded control characters.
+    static func latencyLabel(_ elapsed: TimeInterval) -> String {
+        guard elapsed.isFinite, elapsed >= 0 else { return "Timing unavailable" }
+        if elapsed < 1 { return "\(Int((elapsed * 1000).rounded())) ms" }
+        return String(format: "%.2f s", locale: Locale(identifier: "en_US_POSIX"), elapsed)
+    }
+
     static func sourceFilename(_ source: JellyfinMediaSource) -> String {
         guard let raw = source.aiostreams?.filename else { return "Filename not reported" }
         let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
