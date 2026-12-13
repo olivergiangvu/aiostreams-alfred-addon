@@ -43,6 +43,7 @@ SHORTCUT_GROUPS = (
         ("⌘,", "Settings", ("settingsButton",)), ("⌘⌥1", "Browse backdrop", ("settingBrowse",)),
         ("⌘⌥2", "Detail backdrop", ("settingDetail",)), ("⌘⌥3", "Metadata prefetch", ("settingPrefetch",)),
         ("⌘⌥4", "Clear metadata cache", ("clearMetadata",)), ("⌘⌥5", "Clear artwork cache", ("clearArtwork",)),
+        ("⌘⌥6", "Combine movie/show search", ("settingSearch",)),
         ("⌘⌥D", "Run connection diagnostics", ("diagnosticRun",)),
         ("⌘⌥C", "Copy support report", ("diagnosticCopy",)),
     )),
@@ -507,6 +508,7 @@ def ui():
         preference_row("settingDetail", "Cinematic detail backdrop", "Show and fetch background art for title details.", "detail", "⌘⌥2"),
         label("settingsPerformance", "Performance", size=15, weight="semibold"),
         preference_row("settingPrefetch", "Intelligent metadata prefetch", "One bounded request after a stable selection.", "prefetch", "⌘⌥3"),
+        preference_row("settingSearch", "Combine movie/show search", "Off: separate queries like Desktop; On: one mixed search.", "search", "⌘⌥6"),
         label("settingsCache", "Cache management", size=15, weight="semibold"),
         inline("horizontal", [
             button("clearMetadata", "Clear metadata cache", clear_action("metadata"), tooltip="⌘⌥4"),
@@ -621,6 +623,7 @@ def ui():
                    shortcut("⌘⌥3", setting_action("prefetch")),
                    shortcut("⌘⌥4", clear_action("metadata")),
                    shortcut("⌘⌥5", clear_action("artwork")),
+                   shortcut("⌘⌥6", setting_action("search")),
                    shortcut("⌘⌥D", diagnostic_run), shortcut("⌘⌥C", diagnostic_copy),
                    *[shortcut("⌥" + str(i + 1), action("catalog-key", "{var:activeView}", group, "{value:catalogFilter.text}"))
                      for i, group in enumerate(("all", "series", "movies", "collections", "other"))]])
@@ -717,7 +720,7 @@ def validate_navigation_layout(document):
         assert key in global_keys
     assert components["settingsPanel"]["hidden"] is True
     assert global_keys["⌘,"][1]["args"][2] == "settings"
-    for key, value in (("⌘⌥1", "browse"), ("⌘⌥2", "detail"), ("⌘⌥3", "prefetch")):
+    for key, value in (("⌘⌥1", "browse"), ("⌘⌥2", "detail"), ("⌘⌥3", "prefetch"), ("⌘⌥6", "search")):
         assert global_keys[key][1]["args"][2:] == ["setting-toggle", "{var:activeView}", value]
     for key, value in (("⌘⌥4", "metadata"), ("⌘⌥5", "artwork")):
         assert global_keys[key][1]["args"][2:] == ["setting-clear", "{var:activeView}", value]
@@ -747,6 +750,9 @@ def validate_navigation_layout(document):
     for identifier in ("resultsZone", "postersZone", "seasonZone", "heroRowsZone"):
         scoped = {key["shortcut"] for key in components[identifier]["shortcuts"]}
         assert "⇥" in scoped and "⇧⇥" in scoped, identifier
+    assert components["diagnosticCopy"]["enabled"] is False
+    assert global_keys["⌘⌥D"][1]["args"][2] == "diagnostic-run"
+    assert global_keys["⌘⌥C"]["args"][1] == "diagnostic-copy"
     print("Preview navigation/layout and keyboard inventory checks passed")
 
 
