@@ -86,4 +86,4 @@ See the [full screenshot gallery](docs/screenshots/README.md) for Sources, Favor
 
 Run `python3 build.py --validate-only` for generated UI, metadata and asset checks. Full macOS builds run both Swift suites and verify universal binary and exact archive contents.
 
-Native UI primitives derived from [Popped by Emilio Ayala](https://github.com/ayala/popped), with the project owner's reported permission to reuse/rebrand. Original materials preserved in [archive/pre-rc2-legacy](https://github.com/olivergiangvu/aiostreams-alfred-addon/tree/archive/pre-rc2-legacy) and Git history. Public redistribution rights review remains pending. No public release or notarized package yet.
+Native UI primitives derived from [Popped by Emilio Ayala](https://github.com/ayala/popped). Original materials preserved in [archive/pre-rc2-legacy](https://github.com/olivergiangvu/aiostreams-alfred-addon/tree/archive/pre-rc2-legacy) and Git history. 
