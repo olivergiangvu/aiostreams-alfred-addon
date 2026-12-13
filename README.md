@@ -4,7 +4,7 @@
 
 A native keyboard-first media companion for AIOStreams Desktop. Browse your server, find a title, choose a source and hand off playback to Desktop.
 
-**0.1.0-rc.2 — private release candidate.** Independent project, not an official AIOStreams or Alfred release.
+**0.1.0 — release preparation branch (not yet published).** Independent project, not an official AIOStreams or Alfred release.
 
 ![Continue Watching — RC2](docs/screenshots/rc2-continue-watching.webp)
 
@@ -20,16 +20,18 @@ A native keyboard-first media companion for AIOStreams Desktop. Browse your serv
 
 ## Install or update
 
+The first prebuilt release is being prepared. Once published, download the versioned installer from [GitHub Releases](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases), open it in Alfred and run aiop-connect. End users do not need a compiler. Until then, build from source:
+
 Requires Alfred 6 workflow support, AIOStreams Desktop and a compatible authenticated HTTPS Jellyfin endpoint. For a source build, use Python 3 and Xcode command line tools on macOS. Runtime targets macOS 13+ on arm64/x86_64; Alfred/Desktop may impose newer requirements. Clean-machine compatibility is not yet certified.
 
 ```sh
-git switch feature/jellyfin-foundation
+git switch release/0.1.0
 git pull --ff-only
 python3 build.py
 open .build/aio-preview/AIOStreams-Addon-Preview.alfredworkflow
 ```
 
-Existing users import as an update. The old `python3 preview/build.py` command, package path and installed identity are retained. Local ad-hoc signed builds may prompt for Keychain access. Public prebuilt downloads are not available yet.
+Existing users import as an update. The old `python3 preview/build.py` command, package path and installed identity are retained. Local ad-hoc signed builds may prompt for Keychain access. Public prebuilt downloads are not available yet. Maintainers: run `python3 scripts/build-release.py` for a versioned installer, SHA-256 manifest and notices. See [release checklist](docs/RELEASE-CHECKLIST.md).
 
 ## Connect your account
 
@@ -70,7 +72,7 @@ Configure Double Option directly in Alfred's optional Hotkey Trigger (or choose 
 
 *Series details · 0.1.0-preview.3.15.1 — title artwork, ratings, season grid and watch progress (earlier navigation layout).*
 
-See the [full screenshot gallery](docs/screenshots/README.md) for Sources, Favorites, Settings and development history. All images are actual workflow captures; older builds retain their original version labels.
+See the [full screenshot gallery](docs/screenshots/README.md) for Sources, Favorites, Settings and development history. An additional Episode List capture is pending access to the original image file. All images are actual workflow captures; older builds retain their original version labels.
 
 ## Documentation
 
