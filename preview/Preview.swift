@@ -40,7 +40,7 @@ enum PreviewRequest {
 enum PreviewBrowseCache {
     static let ttl: TimeInterval = 45
     static func directory() -> URL {
-        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("browse-cache-v1", isDirectory: true)
+        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("browse-cache-v2", isDirectory: true)
     }
     static func file(account: PreviewAccount, mode: String, key: String, offset: Int) -> URL {
         let parts = [account.server, account.deviceID, account.login.User.Id, mode, key, String(offset)]
@@ -83,6 +83,8 @@ enum PreviewBrowseCache {
         // Cached art may have been evicted; fall back to a normal fetch.
         for row in rows {
             if let image = row["posterImage.image"] as? UI, let path = image["src"] as? String,
+               !FileManager.default.fileExists(atPath: path) { return nil }
+            if let path = row["browseBackdropPath"] as? String,
                !FileManager.default.fileExists(atPath: path) { return nil }
         }
         result["pulse"] = PreviewPrefetch.samplePulse()
@@ -265,7 +267,17 @@ enum PreviewPrefetch {
     }
 
     static func emit(_ value: UI) {
-        guard let data = try? JSONSerialization.data(withJSONObject: value),
+        var output = value
+        // Browse background is independent of the detail/episode background.
+        // A selection update can never replace the cinematic detail artwork.
+        if let variables = output["variables"] as? UI,
+           let view = variables["activeView"] as? String, view != "grid",
+           var changes = output["update"] as? UI, var ids = changes["ids"] as? UI {
+            ids["browseBackdropLayer"] = ["hidden": true]
+            changes["ids"] = ids
+            output["update"] = changes
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: output),
               let text = String(data: data, encoding: .utf8) else { print("{}"); return }
         print(text)
     }
@@ -279,13 +291,28 @@ enum PreviewPrefetch {
             && (item.Name.contains("⏱") || item.Name.localizedCaseInsensitiveContains("yastream"))
     }
 
+    static func neutralBrowseBackdrop() -> String {
+        URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+            .appendingPathComponent("AIOStreams.alfredui/assets/browse-neutral.svg").path
+    }
+
+    static func browseBackdropUpdate(_ path: String?) -> UI {
+        let neutral = neutralBrowseBackdrop()
+        let resolved = path.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil } ?? neutral
+        let image: UI = ["type": "file", "src": resolved]
+        return ["image": image]
+    }
+
     static func render(_ page: JellyfinPage, title: String, account: PreviewAccount,
                        client: JellyfinClient, grid: Bool = false, mode: String = "", key: String = "",
                        offset: Int = 0, pageSize: Int = 0, nextIDs: Set<String> = [], requestID: String? = nil) async -> UI {
         let diagnostics = page.Items.filter(diagnostic).count
         let media = page.Items.filter { !diagnostic($0) }
         let progressive = grid && requestID.map(PreviewRequest.current) == true
-        let artwork = grid ? await PreviewArtwork(client: client, account: account).paths(for: media, cacheOnly: progressive) : [:]
+        let artworkStore = PreviewArtwork(client: client, account: account)
+        let artwork = grid ? await artworkStore.paths(for: media, cacheOnly: progressive) : [:]
+        if !grid { artworkStore.session.finishTasksAndInvalidate() }
+        let neutralBackdrop = neutralBrowseBackdrop()
         var jobs: [UI] = []
         var seen = Set<String>()
         var watchedCount = 0
@@ -309,6 +336,7 @@ enum PreviewPrefetch {
                            "rowTitle.text": heading, "rowSubtitle.text": subtitle,
                            "posterTitle.text": type == "Episode" ? (item.SeriesName ?? name) : name,
                            "posterSubtitle.text": PreviewPresentation.compactPosterSubtitle(item, hasArtwork: artwork[item.Id] != nil) + (nextIDs.contains(item.Id) && resume == 0 && !PreviewPresentation.isWatched(item) ? " · Next" : ""),
+                           "browseBackdropPath": grid ? (artworkStore.cachedBackdropPath(for: item) ?? neutralBackdrop) : neutralBackdrop,
                            "posterImage.hidden": artwork[item.Id] == nil,
                            "posterCount.hidden": PreviewPresentation.unwatchedBadge(item) == nil,
                            "posterCountText.text": PreviewPresentation.unwatchedBadge(item) ?? ""]
@@ -337,6 +365,8 @@ enum PreviewPrefetch {
                               "prefetchKind": rows.first?["kind"] as? String ?? ""],
                 "update": ["relayout": true, "ids": [
                     "windowBackdrop": ["hidden": true], "windowBackdropWash": ["hidden": true],
+                    "browseBackdropLayer": ["hidden": !grid || rows.isEmpty],
+                    "browseBackdrop": browseBackdropUpdate(rows.first?["browseBackdropPath"] as? String),
                     "hero": ["hidden": true], "episodePanel": ["hidden": true], "infoPanel": ["hidden": true], "catalogPanel": ["hidden": true], "details": ["hidden": false, "enabled": true], "desktop": ["hidden": false, "enabled": true], "sources": ["hidden": false, "enabled": true], "heading": ["text": title], "status": ["text": "\(countLabel)\(watchedSummary)\(notice) · ↵ Open"],
                     "resultsZone": ["hidden": grid], "postersZone": ["hidden": !grid],
                     "results": grid ? ["hidden": true] : data.merging(["hidden": false, "focus": !rows.isEmpty]) { _, n in n },
@@ -540,6 +570,10 @@ enum PreviewPrefetch {
                       available: rows.compactMap({ $0["uid"] as? String })) else { continue }
             component["select"] = uid
             ids[target] = component
+            if target == "posters" {
+                let row = rows.first { $0["uid"] as? String == uid }
+                ids["browseBackdrop"] = browseBackdropUpdate(row?["browseBackdropPath"] as? String)
+            }
             changes["ids"] = ids
             restored["update"] = changes
             if let row = rows.first(where: { $0["uid"] as? String == uid }) {
@@ -859,6 +893,11 @@ enum PreviewPrefetch {
             guard a.count == 10, ["grid", "list"].contains(a[1]) else { return [:] }
             command = a[0]
             a = a[1] == "grid" ? Array(a[6...9]) : Array(a[2...5])
+        }
+        if command == "browse-open" {
+            guard a.count == 5 else { return [:] }
+            command = PreviewPresentation.browseActivation(kind: a[1], mode: a[4])
+            a = Array(a.prefix(4))
         }
         var offset = 0
         if command == "back" {

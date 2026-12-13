@@ -15,7 +15,7 @@ from poster_ui import view, inline, label, button, dataview, event, shortcut, re
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on Preview"
-VERSION = "0.1.0-preview.3.18"
+VERSION = "0.1.0-preview.3.19"
 
 def action(*args):
     if args[0] in ("init", "focus-content"):
@@ -100,6 +100,7 @@ def ui():
         return tuple("{value:" + target + ".selected." + field + "}" for field in ("itemID", "kind", "resume", "version"))
     selected = selection("results")
     poster_selected = selection("posters")
+    poster_activate = action("browse-open", *poster_selected, "{var:browseMode}")
     def dispatch(command):
         return action("dispatch", command, "{var:activeView}", *selected, *poster_selected)
     def page(direction):
@@ -137,14 +138,18 @@ def ui():
     ], id="posterRow", padding=3, cornerradius=8)
     prefetch_selection = {"type": "json", "variables": {
         "prefetchID": "{value:posters.selected.itemID}",
-        "prefetchKind": "{value:posters.selected.kind}"}, "src": {}}
+        "prefetchKind": "{value:posters.selected.kind}",
+        "browseBackdropPath": "{value:posters.selected.browseBackdropPath}"},
+        "src": {"update": {"relayout": False, "ids": {
+            "browseBackdrop": {"image": {"type": "file", "src": "{var:browseBackdropPath}"}}
+        }}}}
     posters = dataview("posters", poster, 220, cols=6, spacing=5, hidden=True,
-                       events=native_activation("posters", action("open", *poster_selected), changed=prefetch_selection), behaviour=click_selection,
+                       events=native_activation("posters", poster_activate, changed=prefetch_selection), behaviour=click_selection,
                        constraints={"size": {"height": 445}}, accessibility={"label": "Media poster grid"})
     compact_focus(posters, "posterRow", "posterFrame")
     posters["cell"]["init"].update({"posterCount.hidden": True, "posterCountText.text": ""})
     posters_zone = view("stack", [posters], id="postersZone", hidden=True,
-                        shortcuts=keys("posters", action("open", *poster_selected), grid=True))
+                        shortcuts=keys("posters", poster_activate, grid=True))
     hero_selected = tuple("{value:heroRows.selected." + field + "}" for field in ("itemID", "kind", "resume"))
     hero_image = {"type": "imageview", "id": "heroImage", "resize": "fit", "cornerradius": 7,
                   "constraints": {"position": "centre", "size": {"width": 120, "height": 180}}}
@@ -361,6 +366,10 @@ def ui():
     root = view("stack", [
         {"type": "imageview", "id": "windowBackdrop", "resize": "fill", "hidden": True},
         view("stack", [], id="windowBackdropWash", background="#101018C4", hidden=True),
+        view("stack", [
+            {"type": "imageview", "id": "browseBackdrop", "resize": "fill"},
+            view("stack", [], background="#101018D9")
+        ], id="browseBackdropLayer", hidden=True),
         root
     ], id="root", cliptobounds=True,
         events=[event("preload", action("init", "{var:query}")),
@@ -372,6 +381,7 @@ def ui():
             "requestID": {"default": ""}, "clickArm": {"default": ""}, "clickBefore": {"default": ""}, "activeView": {"default": "list"}, "browseMode": {"default": "resume"},
             "prefetchID": {"default": ""}, "prefetchKind": {"default": ""},
             "prefetchSampleID": {"default": ""}, "prefetchSampleKind": {"default": ""},
+            "browseBackdropPath": {"default": ""},
             "browseKey": {"default": ""}, "browseOffset": {"default": "0"}, "browsePageSize": {"default": "0"},
             "heroID": {"default": ""}, "heroKind": {"default": ""}, "heroResume": {"default": "0"},
             "heroSeasonID": {"default": ""}, "heroOffset": {"default": "0"},
@@ -419,9 +429,13 @@ def validate_navigation_layout(document):
         assert activation[0]["variables"]["clickBefore"] == "{var:clickArm}"
         assert activation[1]["variables"]["clickArm"] == identifier + "|{value:" + identifier + ".selected.uid}"
         assert activation[-1]["async"] is True and activation[-1]["args"][0] == "focused-click", identifier
-    assert components["posters"]["events"][-1]["action"][-1]["args"][5] == "open"
+    poster_args = components["posters"]["events"][-1]["action"][-1]["args"]
+    assert poster_args[5] == "browse-open" and poster_args[-1] == "{var:browseMode}"
     prefetch_event = components["posters"]["events"][0]["action"]
-    assert prefetch_event["type"] == "json" and prefetch_event["src"] == {}
+    assert prefetch_event["type"] == "json"
+    assert prefetch_event["src"]["update"]["relayout"] is False
+    assert prefetch_event["src"]["update"]["ids"]["browseBackdrop"]["image"]["src"] == "{var:browseBackdropPath}"
+    assert components["browseBackdropLayer"]["hidden"] is True
     assert prefetch_event["variables"]["prefetchID"] == "{value:posters.selected.itemID}"
     assert "posterCount" in components and "seasonCount" in components
     episode_nodes = list(walk(components["episodePanel"]))
@@ -480,6 +494,7 @@ def main():
         z.write(binary, "aio-preview")
         z.writestr(f"{PACKAGE}/ui.json", ui_json)
         z.write(ROOT / "preview/assets/episode-placeholder.svg", f"{PACKAGE}/assets/episode-placeholder.svg")
+        z.write(ROOT / "preview/assets/browse-neutral.svg", f"{PACKAGE}/assets/browse-neutral.svg")
         for logo in sorted((ROOT / "preview/assets/ratings").glob("*.svg")):
             z.write(logo, f"{PACKAGE}/assets/ratings/{logo.name}")
         run = ZipInfo(f"{PACKAGE}/run")

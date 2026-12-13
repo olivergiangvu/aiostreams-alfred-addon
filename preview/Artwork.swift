@@ -54,6 +54,24 @@ struct PreviewArtwork {
         return result
     }
 
+    // Reuse the exact existing hero backdrop key. No file reads, image
+    // decoding, URLSession work, or network on selection changes.
+    func cachedBackdropPath(for item: JellyfinItem) -> String? {
+        let id: String
+        let tag: String
+        if let own = item.BackdropImageTags?.first, !own.isEmpty {
+            id = item.Id
+            tag = own
+        } else if let parent = item.ParentBackdropItemId,
+                  let inherited = item.ParentBackdropImageTags?.first, !inherited.isEmpty {
+            id = parent
+            tag = inherited
+        } else { return nil }
+        let key = id + "|" + tag + "|Backdrop|v1"
+        let file = directory.appendingPathComponent(Self.digest(key) + ".jpg")
+        return FileManager.default.fileExists(atPath: file.path) ? file.path : nil
+    }
+
     private enum HeroJob: Sendable {
         case poster(JellyfinItem)
         case logo(String, String)

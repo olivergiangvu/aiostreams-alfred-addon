@@ -41,6 +41,13 @@ enum PreviewPresentation {
         return ranked.map { $0.item }
     }
 
+    // A browse activation is not the same as an explicit Play action.
+    // Movies outside Continue Watching must open the native add-on detail.
+    static func browseActivation(kind: String, mode: String) -> String {
+        if kind == "Movie", !["resume", "next"].contains(mode) { return "hero" }
+        return "open"
+    }
+
     // Identity and playback targets are deliberately separate.
     // A scoped Next Up is authoritative for a series opened without an
     // explicit episode. Reject a wrong-series, completed or invalid result.

@@ -5,6 +5,14 @@ import Foundation
         func item(_ json: String) throws -> JellyfinItem {
             try JSONDecoder().decode(JellyfinItem.self, from: Data(json.utf8))
         }
+        assert(PreviewPresentation.browseActivation(kind: "Movie", mode: "search") == "hero")
+        assert(PreviewPresentation.browseActivation(kind: "Movie", mode: "catalog") == "hero")
+        assert(PreviewPresentation.browseActivation(kind: "Movie", mode: "resume") == "open")
+        assert(PreviewPresentation.browseActivation(kind: "Movie", mode: "next") == "open")
+        assert(PreviewPresentation.browseActivation(kind: "Movie", mode: "") == "hero")
+        assert(PreviewPresentation.browseActivation(kind: "Series", mode: "catalog") == "open")
+        assert(PreviewPresentation.browseActivation(kind: "Episode", mode: "resume") == "open")
+        assert(PreviewPresentation.browseActivation(kind: "Folder", mode: "catalog") == "open")
         let watched = try item("""
         {"Id":"1","Name":"Example","Type":"Series","ProductionYear":2026,"UserData":{"Played":true}}
         """)

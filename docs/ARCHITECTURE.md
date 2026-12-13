@@ -171,3 +171,7 @@ Cache-only initial hero/episode artwork pass; one request-scoped queue for heade
 ### Bounded metadata prefetch (3.18)
 
 One-shot Pulse follows browse poster completion, samples the selected movie/series twice 700 ms apart, then optionally fetches only /Items?Ids metadata. Pulse arguments contain variables only. A separate hashed account cache reuses matching item data for up to 8 seconds, without promoting its timestamp. No prefetch of episode lists, source resolution or Continue Watching. Selection events are local, no hover activation or per-keystroke scripts.
+
+### Contextual activation and cached browse backdrop (3.19)
+
+`browse-open` maps Movie outside resume/next to `hero`; explicit `open` continues to mean play/normal open. Browse grid has an independent backdrop layer. Cached backdrop paths use the existing account-scoped artwork cache and a packaged neutral fallback. DataView changed runs only a local JSON update; no additional network or process on selection. The layer is hidden on non-grid renders. Back restores the selected backdrop and the snapshot cache rejects missing image paths.
