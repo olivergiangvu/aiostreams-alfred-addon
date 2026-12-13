@@ -4,7 +4,7 @@
 
 A native keyboard-first media companion for AIOStreams Desktop. Browse your server, find a title, choose a source and hand off playback to Desktop.
 
-**0.1.0 — release preparation branch (not yet published).** Independent project, not an official AIOStreams or Alfred release.
+**0.1.0 — stable build verified; public publication pending.** Independent project, not an official AIOStreams or Alfred release.
 
 ![Continue Watching — RC2](docs/screenshots/rc2-continue-watching.webp)
 
@@ -20,12 +20,12 @@ A native keyboard-first media companion for AIOStreams Desktop. Browse your serv
 
 ## Install or update
 
-The first prebuilt release is being prepared. Once published, download the versioned installer from [GitHub Releases](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases), open it in Alfred and run aiop-connect. End users do not need a compiler. Until then, build from source:
+The first prebuilt installer passed the macOS build and checksum checks. Once published, download the versioned installer from [GitHub Releases](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases), open it in Alfred and run aiop-connect. End users do not need a compiler. Until then, build from source:
 
 Requires Alfred 6 workflow support, AIOStreams Desktop and a compatible authenticated HTTPS Jellyfin endpoint. For a source build, use Python 3 and Xcode command line tools on macOS. Runtime targets macOS 13+ on arm64/x86_64; Alfred/Desktop may impose newer requirements. Clean-machine compatibility is not yet certified.
 
 ```sh
-git switch release/0.1.0
+git switch main
 git pull --ff-only
 python3 build.py
 open .build/aio-preview/AIOStreams-Addon-Preview.alfredworkflow

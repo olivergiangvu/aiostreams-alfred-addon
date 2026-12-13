@@ -1,6 +1,6 @@
 # Release readiness — 0.1.0
 
-Baseline: owner-accepted RC2, including existing workflow functionality and repository cleanup. This branch prepares the first stable version; it is not a public release. Main remains the accepted RC2 baseline pending verification.
+Baseline: owner-accepted RC2, including existing workflow functionality and repository cleanup. This branch prepares the first stable version; it is not a public release. Main contains the verified stable source and updated release documentation; release/0.1.0 retains the exact build commit.
 
 ## Build and verify
 
@@ -15,13 +15,13 @@ The release builder requires macOS, clean checkout, both Swift suites and the ex
 
 ## Required gates before publication
 
-- [ ] Full macOS build and checksum validation completed; record source commit.
+- [x] Full macOS build and checksum validation completed: b8b279d68a98de31d94140cb889cc516ddbdffca, [CI run 49111560522](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/49111560522).
 - [ ] Import on existing Mac; confirm version 0.1.0, old Keychain/configuration and shortcuts, search, Favorites, Pinned Catalogs and playback.
 - [ ] Clean-machine import and account setup; verify platform security and any Keychain prompts. Intel execution is a separate test from verifying the binary slice.
 - [ ] Confirm public redistribution rights for code and assets, choose a compatible license, and include required notices. See THIRD-PARTY-NOTICES.md.
 - [ ] Review all reachable Git history, branches, tags and screenshots for private data and rights; current-tree cleanup alone is insufficient.
 - [ ] Add authentic Episode List image when raw file is available; review all gallery captions and personal viewing history.
-- [ ] Reconcile main and development branch without overwriting owner changes; promote verified release commit.
-- [ ] Create a draft GitHub Release at that commit, attach verified files from dist/0.1.0, review notes, then make the repository public and publish when all gates are complete.
+- [x] Preserve owner changes; promote verified stable source and release documentation to main and development branch.
+- [ ] Verify the private draft GitHub Release with its five verified files. Review notes and all open gates before making the repository public and publishing.
 
 Do not publish with an unverified installer, claim notarization, or add an unapproved license. Manual update via GitHub Releases is the initial distribution mechanism; no background auto-update code.

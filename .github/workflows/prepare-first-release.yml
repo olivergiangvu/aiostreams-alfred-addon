@@ -1,0 +1,45 @@
+name: Prepare private v0.1.0 draft
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/prepare-first-release.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD_SHA: b8b279d68a98de31d94140cb889cc516ddbdffca
+      BUILD_RUN: '49111560522'
+    steps:
+      - name: Verify private repository and completed build
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh repo view "$GITHUB_REPOSITORY" --json visibility --jq .visibility)" = PRIVATE
+          test "$(gh run view "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --json conclusion --jq .conclusion)" = success
+          test "$(gh run view "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$BUILD_SHA"
+          if gh release view v0.1.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to replace it."
+            exit 1
+          fi
+      - name: Download and verify exact release artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --name aiostreams-addon-0.1.0-candidate --dir release-files
+          cd release-files
+          grep -Fx "Source commit: $BUILD_SHA" BUILD-INFO.txt
+          sha256sum -c SHA256SUMS.txt
+          echo 'b7f6e16253a49d95125716773ad8ce395cee5d92828a367ab9833e32249e539b  AIOStreams-Addon-0.1.0.alfredworkflow' | sha256sum -c -
+      - name: Create draft only
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-files
+          gh release create v0.1.0 --repo "$GITHUB_REPOSITORY" --draft --target "$BUILD_SHA" --title "AIOStreams Add-on v0.1.0" --notes-file RELEASE-NOTES.md AIOStreams-Addon-0.1.0.alfredworkflow SHA256SUMS.txt BUILD-INFO.txt RELEASE-NOTES.md THIRD-PARTY-NOTICES.md
+          gh release view v0.1.0 --repo "$GITHUB_REPOSITORY" --json isDraft,tagName,url,assets --jq '{isDraft,tagName,url,assets:[.assets[].name]}'

@@ -1,6 +1,6 @@
 # Build, install and operate
 
-Current candidate: **0.1.0-rc.2**. See [changelog](../CHANGELOG.md).
+Current version: **0.1.0** (verified build, publication pending). See [changelog](../CHANGELOG.md).
 
 ## Requirements
 
