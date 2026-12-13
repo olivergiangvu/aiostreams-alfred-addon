@@ -381,7 +381,8 @@ enum PreviewPrefetch {
             vars["helpOpen"] = "0"
             let primary = PreviewPresentation.contentFocusTarget(view: view)
             let emptyFallback = ["grid": "search", "list": "search", "hero": "search",
-                                 "catalogPicker": "catalogFilter", "source": "sourceNative", "info": "search"]
+                                 "catalogPicker": "catalogFilter", "source": "sourceNative", "info": "search",
+                                 "movie": "heroMore", "season": "heroMore"]
             var target = primary
             if (ids[primary] as? UI)?["focus"] as? Bool == false {
                 target = emptyFallback[view] ?? primary
@@ -390,6 +391,7 @@ enum PreviewPrefetch {
                 ids[target] = control
             }
             if view == "settings" {
+                target = PreviewPresentation.contentFocusTarget(view: view, preferred: vars["focusZone"] as? String ?? "")
                 var control = ids[target] as? UI ?? [:]
                 control["focus"] = true
                 ids[target] = control
@@ -1079,6 +1081,13 @@ enum PreviewPrefetch {
                 }
             }
             var result = settingsScreen(prefs, message: message)
+            if command != "settings" {
+                var vars = result["variables"] as? UI ?? [:]
+                let controls = ["browse": "settingBrowse", "detail": "settingDetail", "prefetch": "settingPrefetch"]
+                vars["focusZone"] = command == "setting-toggle" ? (controls[a[1]] ?? "settingBrowse") :
+                    (a[1] == "artwork" ? "clearArtwork" : "clearMetadata")
+                result["variables"] = vars
+            }
             if command == "settings" {
                 var vars = result["variables"] as? UI ?? [:]
                 vars["settingsOriginView"] = a[0]
