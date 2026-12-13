@@ -1,6 +1,6 @@
 # Release readiness — 0.1.0
 
-Baseline: owner-accepted RC2, including existing workflow functionality and repository cleanup. This branch prepares the first stable version; it is not a public release. Main contains the verified stable source and updated release documentation; release/0.1.0 retains the exact build commit.
+Baseline: owner-accepted RC2, including existing workflow functionality and repository cleanup. The first stable version is published within the private repository; public visibility is pending. Main contains the verified stable source and updated release documentation; release/0.1.0 retains the exact build commit.
 
 ## Build and verify
 
@@ -23,8 +23,9 @@ The release builder requires macOS, clean checkout, both Swift suites and the ex
 - [ ] Add authentic Episode List image when raw file is available; review all gallery captions and personal viewing history.
 - [x] Preserve owner changes; promote verified stable source and release documentation to main and development branch.
 - [x] Private draft v0.1.0 created and all five assets uploaded (release ID 480401511; [draft workflow](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/49111875196)). Installer digest matches CI.
-- [ ] Review release notes and all open gates before making the repository public and publishing.
+- [x] Publish v0.1.0 as the latest non-draft, non-prerelease GitHub Release within the private repository. All five assets retained; [release](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v0.1.0).
+- [ ] Review the remaining privacy, rights and clean-install gates before changing repository visibility to Public.
 
-The one-time private draft creation workflow was removed from the active tree after success. Its execution and source remain in Git history; the repeatable macOS build workflow is retained.
+The one-time private draft creation and publication workflows were removed from the active tree after success. Its execution and source remain in Git history; the repeatable macOS build workflow is retained.
 
 Do not publish with an unverified installer, claim notarization, or add an unapproved license. Manual update via GitHub Releases is the initial distribution mechanism; no background auto-update code.

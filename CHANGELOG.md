@@ -1,10 +1,10 @@
 # Changelog
 
-## 0.1.0 — first stable version (build verified; unpublished)
+## 0.1.0 — first stable version (published privately)
 
 - Preserve the owner-accepted RC2 runtime and installed identity; update package and diagnostics version to 0.1.0.
 - Prepare versioned installer, checksums, source-commit build information and distribution notices using the release builder.
-- macOS CI build, both Swift suites, universal slices, archive validation and checksums passed. Publish only after clean installation, history/privacy and redistribution gates are satisfied. No public release has been made yet.
+- macOS CI build, both Swift suites, universal slices, archive validation and checksums passed. Publish only after clean installation, history/privacy and redistribution gates are satisfied. The v0.1.0 release is published in the private repository; public visibility remains pending.
 
 ## 0.1.0-rc.2 — repository cleanup
 

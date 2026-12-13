@@ -4,7 +4,13 @@
 
 A native keyboard-first media companion for AIOStreams Desktop. Browse your server, find a title, choose a source and hand off playback to Desktop.
 
-**0.1.0 — stable build verified; private release draft ready.** Independent project, not an official AIOStreams or Alfred release.
+**v0.1.0 — first stable release.** Independent project, not an official AIOStreams or Alfred release.
+
+[![Release v0.1.0](https://img.shields.io/badge/Release-v0.1.0-7253c6)](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v0.1.0) [![Download Alfred workflow](https://img.shields.io/badge/Download-.alfredworkflow-7253c6)](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v0.1.0/AIOStreams-Addon-0.1.0.alfredworkflow)
+
+**[Download AIOStreams-Addon-0.1.0.alfredworkflow](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v0.1.0/AIOStreams-Addon-0.1.0.alfredworkflow)** · [Release notes and checksums](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v0.1.0)
+
+The release is available to authorized repository users. Public repository visibility is pending.
 
 ![Continue Watching — RC2](docs/screenshots/rc2-continue-watching.webp)
 
@@ -20,7 +26,13 @@ A native keyboard-first media companion for AIOStreams Desktop. Browse your serv
 
 ## Install or update
 
-The first prebuilt installer passed the macOS build and checksum checks. Once published, download the versioned installer from [GitHub Releases](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases), open it in Alfred and run aiop-connect. End users do not need a compiler. Until then, build from source:
+1. [Download the verified v0.1.0 installer](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v0.1.0/AIOStreams-Addon-0.1.0.alfredworkflow).
+2. Double-click the file and import into Alfred.
+3. Run `aiop-connect` and connect your server/profile. Then open `aiop`.
+
+No compiler or Terminal required for the prebuilt installer.
+
+### Optional source build
 
 Requires Alfred 6 workflow support, AIOStreams Desktop and a compatible authenticated HTTPS Jellyfin endpoint. For a source build, use Python 3 and Xcode command line tools on macOS. Runtime targets macOS 13+ on arm64/x86_64; Alfred/Desktop may impose newer requirements. Clean-machine compatibility is not yet certified.
 
@@ -31,7 +43,7 @@ python3 build.py
 open .build/aio-preview/AIOStreams-Addon-Preview.alfredworkflow
 ```
 
-Existing users import as an update. The old `python3 preview/build.py` command, package path and installed identity are retained. Local ad-hoc signed builds may prompt for Keychain access. A verified installer is attached to the private release draft; public downloads are not available yet. Maintainers: run `python3 scripts/build-release.py` for a versioned installer, SHA-256 manifest and notices. See [release checklist](docs/RELEASE-CHECKLIST.md).
+Existing users import as an update. The old `python3 preview/build.py` command, package path and installed identity are retained. Local ad-hoc signed builds may prompt for Keychain access. The installer is attached to the published v0.1.0 release. Access remains restricted while the repository is private. Maintainers: run `python3 scripts/build-release.py` for a versioned installer, SHA-256 manifest and notices. See [release checklist](docs/RELEASE-CHECKLIST.md).
 
 ## Connect your account
 
