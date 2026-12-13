@@ -103,6 +103,30 @@ import Foundation
         assert(PreviewPresentation.safeSourceFilename("Filename not reported") == nil)
         assert(PreviewPresentation.compactSourceField("Not reported") == "—")
         assert(PreviewPresentation.compactSourceField("AAC") == "AAC")
+        // Local filtering preserves the full source row and provider ordering.
+        let sourceList: [[String: String]] = [
+            ["uid": "a", "filename": "Battlestar.Galactica.1978.1080p.BluRay.x264.DTS-FGT.mkv", "sourceName.text": "Comet 1080p", "sourceAudio.tooltip": "DTS", "sourceCached": "0"],
+            ["uid": "b", "filename": "Battlestar.Galactica.1979.2160p.HDR.mkv", "sourceName.text": "Torrentio", "sourceLanguages.tooltip": "English · Polish", "sourceCached": "1"],
+            ["uid": "c", "filename": "Filename not reported", "sourceName.text": "IPTV VOD", "sourceAudio.tooltip": "Not reported", "sourceCached": "0"],
+            ["uid": "d", "filename": "Another.1978.1080p.DTS.mkv", "sourceName.text": "Knaben", "sourceLanguages.tooltip": "Français", "sourceCached": "1"]
+        ]
+        func matched(_ query: String) -> [String] {
+            PreviewPresentation.filteredSources(sourceList, query: query).compactMap { $0["uid"] }
+        }
+        assert(matched("") == ["a", "b", "c", "d"])
+        assert(matched("1978 1080P dts") == ["a", "d"])
+        assert(matched("DTS-FGT") == ["a"])
+        assert(matched("4K HDR") == ["b"])
+        assert(matched("English cached") == ["b"])
+        assert(matched("cached") == ["b", "d"])
+        assert(matched("francais") == ["d"])
+        assert(matched("IPTV") == ["c"])
+        assert(matched("not reported") == [])
+        assert(matched("Comet HDR") == [])
+        assert(PreviewPresentation.filteredSources(sourceList, query: "FGT").first == sourceList.first)
+        assert(PreviewPresentation.contentFocusTarget(view: "source", preferred: "sourceFilter") == "sourceFilter")
+        assert(PreviewPresentation.sourceLoadingTitle(["source-refresh", "source", "e1", "Episode", "0", "episode", episodeTitle, "previous-version", "1080p"]) == episodeTitle)
+
 
         assert(PreviewPresentation.pageCommand(direction: "next", view: "grid", allowed: "1", mode: "catalog", key: "a|B", offset: "12", size: "12", series: "", season: "", episodeOffset: "0") == ["page","next","catalog|a|B","12","12"])
         assert(PreviewPresentation.pageCommand(direction: "previous", view: "grid", allowed: "0", mode: "catalog", key: "a", offset: "0", size: "12", series: "", season: "", episodeOffset: "0") == nil)
