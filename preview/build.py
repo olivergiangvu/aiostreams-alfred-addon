@@ -142,7 +142,7 @@ def ui():
             label(key + "Value", size=12, weight="medium", colour="#FFFFFF")
         ], id=key, hidden=True, spacing=3)
     def back_action():
-        return action("navigate-back", "{var:activeView}", "{var:heroID}", "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}", "{var:heroOriginID}", "{var:catalogGroup}", "{var:catalogTerm}", "{var:heroSeasonID}", "{var:heroOffset}", "{var:sourceReturn}", "{var:sourceOriginID}", "{var:settingsOriginView}", "{var:settingsOriginUID}", "{var:sourceKind}", "{var:sourceResume}", "{var:sourceTitle}", "{var:sourceLoadingActive}")
+        return action("navigate-back", "{var:activeView}", "{var:heroID}", "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}", "{var:heroOriginID}", "{var:catalogGroup}", "{var:catalogTerm}", "{var:heroSeasonID}", "{var:heroOffset}", "{var:sourceReturn}", "{var:sourceOriginID}", "{var:settingsOriginView}", "{var:settingsOriginUID}", "{var:sourceKind}", "{var:sourceResume}", "{var:sourceTitle}", "{var:contentFocus}", "{var:sourceLoadingActive}")
     def page_key(direction):
         allowed = "canPrevious" if direction == "previous" else "canNext"
         return {"type": "script", "src": "run", "async": True,
