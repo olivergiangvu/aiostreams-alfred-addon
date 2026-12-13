@@ -513,7 +513,7 @@ enum PreviewBrowseCache {
         let aired = items.filter { !PreviewPresentation.isUnaired($0) }
         let watched = aired.filter(PreviewPresentation.isWatched).count
         let future = items.count - aired.count
-        let episodeSummary = "\(watched)/\(aired.count) aired watched" + (future > 0 ? " · \(future) unaired" : "")
+        let episodeSummary = "\(watched)/\(aired.count) watched" + (future > 0 ? " · \(future) unaired" : "")
         let range = rows.isEmpty ? "No episodes" : "\(offset + 1)–\(offset + page.Items.count) / \(page.TotalRecordCount.map(String.init) ?? "?")"
         var ids: UI = [
             "hero": ["hidden": true], "episodePanel": ["hidden": false],

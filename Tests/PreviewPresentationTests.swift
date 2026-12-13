@@ -61,7 +61,7 @@ import Foundation
         assert(alias.explicitVersionID(itemID: "a1110100000001a1a0ffffffff000000") == "a1110100000001a1a0ffffffff000001")
         assert(PreviewPresentation.sourceFacts(alias).contains("1080p · HEVC · HDR · Atmos"))
         let resumeEpisode = try item("""
-        {"Id":"e1","Name":"Resume","Type":"Episode","SeriesId":"s1","UserData":{"LastPlayedDate":"2020-12-01T00:00:00Z","PlaybackPositionTicks":10000000}}
+        {"Id":"e1","Name":"Resume","Type":"Episode","SeriesId":"s1","UserData":{"LastPlayedDate":"2026-12-01T00:00:00Z","PlaybackPositionTicks":10000000}}
         """)
         let nextEpisode = try item("""
         {"Id":"e2","Name":"Next","Type":"Episode","SeriesId":"s1","aiostreams":{"showWatchedAt":"2026-12-12T00:00:00Z"}}
