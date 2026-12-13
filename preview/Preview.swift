@@ -503,7 +503,14 @@ enum PreviewPrefetch {
                     emit(completed(timed(result, elapsed: ProcessInfo.processInfo.systemUptime - started, requestID: id)))
                 } catch {
                     guard PreviewRequest.current(id) else { emit([:]); return }
-                    let message = (error as? AIOClientError)?.description ?? "Search unavailable. Try again."
+                    let message: String
+                    if let network = error as? URLError, network.code == .timedOut {
+                        message = "Search API timed out. Try again."
+                    } else if error is PreviewKeychain.Failure {
+                        message = "Keychain unavailable. Use aiop-connect."
+                    } else {
+                        message = (error as? AIOClientError)?.description ?? "Search unavailable. Try again."
+                    }
                     emit(completed(["variables": ["requestID": id, "clickArm": "", "clickBefore": "",
                                                    "focusZone": "search"],
                                     "pulse": ["interval": 0], "update": ["relayout": false,
@@ -594,7 +601,7 @@ enum PreviewPrefetch {
                 emit(["variables": ["requestID": ""], "update": ["ids": ["status": ["text": message]]]])
             } else if args.first == "load" {
                 emit(args.count > 1 && PreviewRequest.current(args[1]) ? completed(update(["status": ["text": message]])) : [:])
-            } else if args.first == "ui" { emit(update(["status": ["text": message]])) }
+            } else if args.first == "search-action" || args.first == "ui" { emit(update(["status": ["text": message]])) }
             else { print(message); exit(1) }
         }
     }
@@ -1763,6 +1770,7 @@ enum PreviewPrefetch {
                 guard let requestID else { return false }
                 return PreviewRequest.current(requestID)
             })
+            let apiStarted = ProcessInfo.processInfo.systemUptime
             let full: JellyfinPage
             var partial = false
             var cacheHit = false
@@ -1779,12 +1787,17 @@ enum PreviewPrefetch {
                 async let movies = try? searchClient.search(term, limit: PreviewPresentation.desktopSearchLimit, types: "Movie")
                 async let shows = try? searchClient.search(term, limit: PreviewPresentation.desktopSearchLimit, types: "Series")
                 let (moviePage, showPage) = await (movies, shows)
-                guard moviePage != nil || showPage != nil else { throw AIOClientError.invalidResponse }
+                guard moviePage != nil || showPage != nil else {
+                    let elapsed = ProcessInfo.processInfo.systemUptime - apiStarted
+                    let timing = PreviewPreferences.load().timingVisible ? " · API " + PreviewPresentation.latencyLabel(elapsed) : ""
+                    return update(["status": ["text": "Search API unavailable. Try again." + timing], "search": ["focus": true]])
+                }
                 partial = moviePage == nil || showPage == nil
                 full = PreviewPresentation.searchResults([moviePage, showPage].compactMap { $0 })
                 if !partial { store.save(full, key: hash) }
             }
             if let requestID, !PreviewRequest.current(requestID) { return [:] }
+            let apiElapsed = ProcessInfo.processInfo.systemUptime - apiStarted
             let moviesOnly = full.Items.filter { $0.Type == "Movie" }
             let showsOnly = full.Items.filter { $0.Type == "Series" }
             let scoped = scope == "movies" ? moviesOnly : (scope == "series" ? showsOnly : full.Items)
@@ -1798,6 +1811,16 @@ enum PreviewPrefetch {
             var result = await render(page, title: heading, account: account, client: client, grid: true, mode: "search",
                                 key: scope + "|" + term, offset: pageOffset, pageSize: 12, requestID: requestID)
             if !partial { result["_profileCache"] = cacheHit }
+            if var changes = result["update"] as? UI, var ids = changes["ids"] as? UI,
+               var status = ids["status"] as? UI, let label = status["text"] as? String {
+                let stage = cacheHit ? "Search cache hit" : "Search API"
+                let timing = !cacheHit && PreviewPreferences.load().timingVisible
+                    ? " " + PreviewPresentation.latencyLabel(apiElapsed) : ""
+                status["text"] = label + " · " + stage + timing
+                ids["status"] = status
+                changes["ids"] = ids
+                result["update"] = changes
+            }
             return result
         case "watchlist":
             var pageOffset = offset
