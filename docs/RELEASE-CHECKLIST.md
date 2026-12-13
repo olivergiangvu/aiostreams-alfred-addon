@@ -1,4 +1,4 @@
-# Release readiness — 0.1.0-rc.1.2
+# Release readiness — 0.1.0-rc.1.3
 
 Accepted baseline: Beta 5.1, commit 005029a. The owner confirmed Beta 5 and the eight navigation-refinement acceptance items.
 
@@ -32,7 +32,7 @@ The full build runs both Swift test suites, produces arm64/x86_64 slices, signs 
 
 ## RC1 Mac acceptance
 
-- Search field and magnifier form one group; navigation is visually separate. Return and magnifier submit identical queries and render the results without another keystroke. Cmd+1 returns to the last rendered search (including scope/page); with no previous search it focuses the field. Cmd+L focuses search. Test Return from each main screen, especially Continue Watching and Favorites while artwork is still loading, typing with IME if applicable, and rapid successive searches. Footer should show Searching… before API completion, followed by results or explicit failure. Test magnifier separately. With timing enabled, compare Search API time with Handler time. Record whether feedback is absent, pending or completed rather than treating all delays as server latency. Blank/one-character submissions show guidance without navigating or querying the API.
+- Search field and magnifier form one group; navigation is visually separate. Return and magnifier submit identical queries and render the results without another keystroke. Cmd+1 returns to the last rendered search (including scope/page); with no previous search it focuses the field. Cmd+L focuses search. Test Return from each main screen, especially Continue Watching and Favorites while artwork is still loading, typing with IME if applicable, and rapid successive searches. The existing heading row should show a high-contrast Searching… indicator before API completion, without shifting the grid; it must disappear on completion, invalid input, failure or navigation. Footer should also show Searching… before API completion, followed by results or explicit failure. Test magnifier separately. With timing enabled, compare Search API time with Handler time. Record whether feedback is absent, pending or completed rather than treating all delays as server latency. Blank/one-character submissions show guidance without navigating or querying the API.
 - Check keyboard focus, toolbar fit and Search scope controls in the actual native window.
 - Re-run account, Favorites, Pinned Catalogs, home choices, Continue Watching, source selection/playback and diagnostics smoke tests.
 - Verify full build and import on the existing Mac. Test fresh installation and an independent account on another Mac before public release.
