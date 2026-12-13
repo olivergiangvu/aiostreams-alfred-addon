@@ -130,3 +130,7 @@ Season Grid explicitly selects its first valid season and arms that UID on rende
 ## Preview 3.14 — unified series playback and Back focus
 
 Series Detail opened from a series row requests scoped `/Shows/NextUp?SeriesId=...&EnableResumable=true&Limit=1` alongside season lookup. A valid same-series episode supplies Play/Resume and Sources. Explicit episode context from Continue Watching is retained. No target is fabricated if Next Up is empty or unavailable; season browsing stays available. The original browse UID is separate from the playback episode UID. Back reselects that UID if still present on the refreshed browse page, and Episode → Seasons restores the prior season. This is focus restoration, not a cached navigation stack or exact scroll restoration. Existing click and progressive artwork semantics stay unchanged. macOS runtime and live server tests pending.
+
+## Preview 3.15 — aired-aware season counts
+
+AIOStreams ChildCount includes scheduled episodes, while UnplayedItemCount and PlayedPercentage count aired episodes. Infer the aired denominator only from a consistent integer ratio; otherwise show remaining/total separately, or All aired watched when the denominator is unknown. Episode list labels future/virtual entries Unaired, excludes them from page watch counts, and guards Play/Sources while retaining Desktop details. No per-season counting request. macOS/server verification pending.

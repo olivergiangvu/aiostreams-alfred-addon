@@ -41,6 +41,7 @@ struct JellyfinItem: Decodable, Sendable {
     let ChildCount: Int?
     let CommunityRating: Double?
     let PremiereDate: String?
+    let LocationType: String?
     let SeriesName: String?
     let IsFolder: Bool?
     let OfficialRating: String?

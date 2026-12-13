@@ -33,7 +33,7 @@ import Foundation
         let season = try item("""
         {"Id":"6","Name":"Season 1","Type":"Season","ChildCount":12,"UserData":{"UnplayedItemCount":3}}
         """)
-        assert(PreviewPresentation.seasonFacts(season) == "9/12 watched")
+        assert(PreviewPresentation.seasonFacts(season) == "3 unwatched · 12 total")
         assert(PreviewPresentation.heroFacts(watched).contains("✓ Watched"))
         assert(PreviewPresentation.heroFacts(episode).contains("Resume 37s"))
         let rich = try item("""
@@ -227,6 +227,30 @@ import Foundation
         assert(PreviewPresentation.seriesPlaybackTarget(seriesID: showID, candidates: []) == nil)
         assert(PreviewPresentation.restoredSelection(preferred: "s2", available: ["s1", "s2"]) == "s2")
         assert(PreviewPresentation.restoredSelection(preferred: "missing", available: ["s1"]) == nil)
+        let partialSeason = try item("""
+        {"Id":"s","Name":"Season 2","Type":"Season","ChildCount":10,"UserData":{"Played":false,"UnplayedItemCount":1,"PlayedPercentage":85.71428571428571}}
+        """)
+        assert(PreviewPresentation.airedSeasonCount(partialSeason) == 7)
+        assert(PreviewPresentation.seasonFacts(partialSeason) == "6/7 watched · 3 unaired")
+        assert(PreviewPresentation.unwatchedBadge(partialSeason) == "1")
+        let allFuture = try item("""
+        {"Id":"s","Name":"Future","Type":"Season","ChildCount":3,"UserData":{"Played":false,"UnplayedItemCount":0,"PlayedPercentage":0}}
+        """)
+        assert(!PreviewPresentation.isWatched(allFuture))
+        assert(PreviewPresentation.seasonFacts(allFuture) == "3 unaired")
+        let caughtUp = try item("""
+        {"Id":"s","Name":"Caught up","Type":"Season","ChildCount":10,"UserData":{"Played":true,"UnplayedItemCount":0,"PlayedPercentage":100}}
+        """)
+        assert(PreviewPresentation.seasonFacts(caughtUp) == "All aired watched")
+        let futureEpisode = try item("""
+        {"Id":"e","Name":"Future","Type":"Episode","PremiereDate":"2099-01-01T00:00:00Z"}
+        """)
+        assert(PreviewPresentation.isUnaired(futureEpisode))
+        assert(PreviewPresentation.episodeState(futureEpisode) == "Unaired")
+        let virtualEpisode = try item("""
+        {"Id":"e","Name":"Future","Type":"Episode","LocationType":"Virtual"}
+        """)
+        assert(PreviewPresentation.isUnaired(virtualEpisode))
         print("Preview presentation tests passed")
     }
 }

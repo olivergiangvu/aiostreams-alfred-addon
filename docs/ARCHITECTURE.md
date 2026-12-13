@@ -151,3 +151,7 @@ The selection and initial click arm are generated from the same UID in the rende
 ### Series playback target and Back restoration (3.14)
 
 Scoped Next Up including resumable episodes resolves series playback without scanning season episodes. The hero origin remains the selected browse item, distinct from the resolved episode. Season activation passes the playback target as preferred episode; Back restores season or browse UID if still present. No new calls on focus and no direct Trakt writes. Back still reloads data.
+
+### Aired episode semantics
+
+Season totals use AIOStreams aggregate watch percentage and remaining count, never total minus remaining unless the inferred aired count equals total. Future/virtual episodes are read-only in the episode browser. No changes to server watch state.

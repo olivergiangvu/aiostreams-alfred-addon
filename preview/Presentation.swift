@@ -47,7 +47,7 @@ enum PreviewPresentation {
     static func seriesPlaybackTarget(seriesID: String, candidates: [JellyfinItem]) -> JellyfinItem? {
         guard let series = try? AIOStreamsLink.normalizedID(seriesID) else { return nil }
         return candidates.first { item in
-            guard item.Type == "Episode", !isWatched(item),
+            guard item.Type == "Episode", !isWatched(item), !isUnaired(item),
                   (item.ParentIndexNumber ?? 1) > 0,
                   (try? AIOStreamsLink.normalizedID(item.Id)) != nil,
                   let parent = item.SeriesId else { return false }
@@ -124,7 +124,8 @@ enum PreviewPresentation {
     static func isWatched(_ item: JellyfinItem) -> Bool {
         if item.Type == "Season" {
             if item.UserData?.Played == true { return true }
-            if let count = item.ChildCount, count > 0, item.UserData?.UnplayedItemCount == 0 { return true }
+            // Zero remaining also occurs when nothing has aired.
+            if item.UserData?.UnplayedItemCount == 0, item.UserData?.PlayedPercentage == 100 { return true }
             return false
         }
         return ["Movie", "Series", "Episode"].contains(item.Type ?? "") && item.UserData?.Played == true
@@ -275,13 +276,28 @@ enum PreviewPresentation {
         return String(format: "★ %.1f", score)
     }
 
+    static func isUnaired(_ item: JellyfinItem, now: Date = Date()) -> Bool {
+        guard item.Type == "Episode" else { return false }
+        if item.LocationType?.lowercased() == "virtual" { return true }
+        guard let raw = item.PremiereDate else { return false }
+        let parser = ISO8601DateFormatter()
+        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = parser.date(from: raw) { return date > now }
+        parser.formatOptions = [.withInternetDateTime]
+        if let date = parser.date(from: raw) { return date > now }
+        if raw.count == 10, let date = parser.date(from: raw + "T00:00:00Z") { return date > now }
+        return false
+    }
+
     static func episodeState(_ item: JellyfinItem) -> String {
+        if isUnaired(item) { return "Unaired" }
         if artworkComplete(item) { return "✓ Watched" }
         if resumeMS(item) > 0 { return "▶ Resume " + durationLabel(resumeMS(item)) }
         return item.UserData?.Played == nil ? "Watch state unknown" : "Unwatched"
     }
 
     static func episodeActionLabel(_ item: JellyfinItem) -> String {
+        if isUnaired(item) { return "Not aired yet" }
         let verb = resumeMS(item) > 0 ? "Resume" : "Play"
         return episodeCode(item).map { verb + " " + $0 } ?? verb
     }
@@ -422,12 +438,36 @@ enum PreviewPresentation {
         return facts.joined(separator: " · ")
     }
 
-    static func seasonFacts(_ item: JellyfinItem) -> String {
-        if let count = item.ChildCount, count > 0,
-           let remaining = item.UserData?.UnplayedItemCount, (0...count).contains(remaining) {
-            return "\(count - remaining)/\(count) watched"
+    // ChildCount includes future episodes; percentage and remaining use
+    // aired episodes only. Infer a count only when the ratio has a unique
+    // integer solution. With 100% and zero remaining the count is unknown.
+    static func airedSeasonCount(_ item: JellyfinItem) -> Int? {
+        guard let total = item.ChildCount, total > 0, total <= 100_000,
+              let remaining = item.UserData?.UnplayedItemCount, remaining > 0, remaining <= total,
+              let pct = item.UserData?.PlayedPercentage, pct.isFinite, (0..<100).contains(pct) else { return nil }
+        let estimate = Double(remaining) / (1 - pct / 100)
+        guard estimate.isFinite, estimate <= Double(total) + 0.5 else { return nil }
+        let aired = Int(estimate.rounded())
+        guard aired >= remaining, aired <= total else { return nil }
+        func matches(_ n: Int) -> Bool {
+            n >= remaining && n <= total && abs(100 * Double(n - remaining) / Double(n) - pct) < 0.000001
         }
-        if item.UserData?.Played == true { return "✓ Watched" }
+        guard matches(aired), !matches(aired - 1), !matches(aired + 1) else { return nil }
+        return aired
+    }
+
+    static func seasonFacts(_ item: JellyfinItem) -> String {
+        if let total = item.ChildCount, let remaining = item.UserData?.UnplayedItemCount,
+           let aired = airedSeasonCount(item) {
+            let future = total - aired
+            return "\(aired - remaining)/\(aired) watched" + (future > 0 ? " · \(future) unaired" : "")
+        }
+        if item.UserData?.Played == true { return "All aired watched" }
+        if let remaining = item.UserData?.UnplayedItemCount, remaining > 0 {
+            return "\(remaining) unwatched" + (item.ChildCount.map { " · \($0) total" } ?? "")
+        }
+        if item.UserData?.UnplayedItemCount == 0, item.UserData?.PlayedPercentage == 0,
+           let total = item.ChildCount, total > 0 { return "\(total) unaired" }
         if let count = item.ChildCount { return "\(count) episodes" }
         return "Open season"
     }

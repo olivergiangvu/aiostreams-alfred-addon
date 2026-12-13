@@ -418,10 +418,11 @@ enum PreviewRequest {
             let title = item.Name.replacingOccurrences(of: "\n", with: " ")
             let state = PreviewPresentation.episodeState(item)
             let facts = [code, PreviewPresentation.episodePreviewFacts(item)].joined(separator: " · ")
-            let complete = PreviewPresentation.artworkComplete(item)
-            let progress = PreviewPresentation.episodeRowProgress(item)
+            let unaired = PreviewPresentation.isUnaired(item)
+            let complete = !unaired && PreviewPresentation.artworkComplete(item)
+            let progress = unaired ? nil : PreviewPresentation.episodeRowProgress(item)
             let path = artwork[item.Id] ?? placeholder
-            return ["uid": id, "itemID": id, "kind": "Episode",
+            return ["uid": id, "itemID": id, "kind": unaired ? "Unaired" : "Episode",
                     "resume": String(PreviewPresentation.resumeMS(item)),
                     "heroRowTitle.text": title,
                     "heroRowSubtitle.text": code + (complete ? "" : " · " + state),
@@ -438,14 +439,17 @@ enum PreviewRequest {
         let selected = rows.first(where: { ($0["uid"] as? String) == preferred }) ?? rows.first
         let selectedID = selected?["uid"] as? String ?? ""
         let more = page.Items.count >= 12 && (page.TotalRecordCount.map { offset + page.Items.count < $0 } ?? true)
-        let watched = items.filter(PreviewPresentation.isWatched).count
+        let aired = items.filter { !PreviewPresentation.isUnaired($0) }
+        let watched = aired.filter(PreviewPresentation.isWatched).count
+        let future = items.count - aired.count
+        let episodeSummary = "\(watched)/\(aired.count) aired watched" + (future > 0 ? " · \(future) unaired" : "")
         let range = rows.isEmpty ? "No episodes" : "\(offset + 1)–\(offset + page.Items.count) / \(page.TotalRecordCount.map(String.init) ?? "?")"
         var ids: UI = [
             "hero": ["hidden": true], "episodePanel": ["hidden": false],
             "resultsZone": ["hidden": true], "postersZone": ["hidden": true], "infoPanel": ["hidden": true], "catalogPanel": ["hidden": true],
             "results": ["hidden": true], "posters": ["hidden": true],
             "heading": ["text": items.first?.SeriesName.map { $0 + " · Episodes" } ?? "Episodes"],
-            "episodeListHeading": ["text": "\(watched)/\(items.count) watched · \(range)"],
+            "episodeListHeading": ["text": episodeSummary + " · " + range],
             "heroRows": ["hidden": false, "focus": !rows.isEmpty, "select": selectedID,
                          "data": ["type": "basic", "src": rows]],
             "episodeTitle": ["text": selected?["previewTitle"] as? String ?? "No episodes available"],
@@ -675,11 +679,23 @@ enum PreviewRequest {
             if a[2] == "Season" {
                 return try await heroEpisodes(seriesID: a[0], seasonID: a[1], offset: 0, account: account, client: client)
             }
+            if a[2] == "Unaired" { return update(["status": ["text": "This episode has not aired yet."]]) }
             if a[2] == "Episode" { return try await handle(["open", a[1], "Episode", a[3], ""], requestID: requestID) }
             return [:]
         case "open", "details", "sources":
             guard a.count >= 2, let id = try? AIOStreamsLink.normalizedID(a[0]) else { return [:] }
             let kind = a[1]
+            if kind == "Unaired" {
+                if command == "details" {
+                    let link = try AIOStreamsLink.item(id)
+                    let opened = await MainActor.run {
+                        if let requestID, !PreviewRequest.current(requestID) { return false }
+                        return NSWorkspace.shared.open(link)
+                    }
+                    return opened ? ["finish": [:] as UI] : update(["status": ["text": "Could not open AIOStreams Desktop."]])
+                }
+                return update(["status": ["text": "This episode has not aired yet."]])
+            }
             if command == "open" && kind == "Folder" {
                 return await render(try await client.catalog(viewID: id, limit: 12), title: "Catalog", account: account, client: client, grid: true, mode: "catalog", key: id, pageSize: 12, requestID: requestID)
             }
