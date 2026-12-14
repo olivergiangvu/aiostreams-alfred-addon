@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2 — Continue Watching expansion and performance
+
+- Expand the Resume/Next Up index to up to 150 candidates before deduplication, retaining 12 posters per page.
+- Preload artwork for the next two pages and reuse an account-scoped snapshot for 15 minutes.
+- Restore cached lists on reopen, expand the index asynchronously after initial display and retain a complete snapshot on a failed deep refresh.
+- Add safe request error reporting, deep-fetch timeout and pagination/expansion-policy regression coverage.
+- Owner accepted all nine Beta.2 QA checks on the existing Mac; stable artifact validation is required before publication.
+
 ## 0.1.1 — source selection hotfix
 
 - Fix mouse activation on the Source Selection screen: clicking a playable source now uses the same playback action as Return.
