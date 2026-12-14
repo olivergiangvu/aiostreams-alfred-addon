@@ -1,6 +1,6 @@
 # Release readiness — 0.1.0
 
-Baseline: owner-accepted RC2, including existing workflow functionality and repository cleanup. The first stable version is published within the private repository; public visibility is pending. Main contains the verified stable source and updated release documentation; release/0.1.0 retains the exact build commit.
+Baseline: owner-accepted RC2, including existing workflow functionality and repository cleanup. The first stable version was originally published within the private repository. As of 2026-12-14 the repository is listed as public; the remaining unchecked privacy, redistribution and clean-machine gates are not certified by that visibility change. Main contains the verified stable source and updated release documentation; release/0.1.0 retains the exact build commit.
 
 ## Build and verify
 
@@ -25,7 +25,7 @@ The release builder requires macOS, clean checkout, both Swift suites and the ex
 - [x] Preserve owner changes; promote verified stable source and release documentation to main and development branch.
 - [x] Private draft v0.1.0 created and all five assets uploaded (release ID 480401511; [draft workflow](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/49111875196)). Installer digest matches CI.
 - [x] Publish v0.1.0 as the latest non-draft, non-prerelease GitHub Release within the private repository. All five assets retained; [release](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v0.1.0).
-- [ ] Review the remaining privacy, rights and clean-install gates before changing repository visibility to Public.
+- [ ] Complete and record the remaining privacy, rights and clean-install gates; repository visibility is already public.
 
 The one-time private draft creation and publication workflows were removed from the active tree after success. Its execution and source remain in Git history; the repeatable macOS build workflow is retained.
 
