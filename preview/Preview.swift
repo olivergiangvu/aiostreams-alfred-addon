@@ -87,6 +87,70 @@ enum PreviewSourceSnapshot {
 
 // Short-lived, account-scoped render snapshots for Back only. Never store
 // raw API responses, credentials, signed streams or playback information.
+// A short-lived, account-scoped snapshot shared by separate Alfred helper invocations.
+// Only browse fields are stored; no external URLs, credentials or source links.
+enum PreviewContinueSnapshot {
+    static let ttl: TimeInterval = 15 * 60
+    struct Value: Codable {
+        let items: [JellyfinItem]
+        let nextIDs: Set<String>
+        let resumeUnavailable: Bool
+        let nextUnavailable: Bool
+        var expanded: Bool? = nil
+        var lastAttempt: Date? = nil
+        var fetchedAt: Date? = nil
+        var lastError: String? = nil
+        // beta.1 full snapshots remain readable (missing expanded means old full fetch).
+        var isComplete: Bool { (expanded ?? true) && !resumeUnavailable && !nextUnavailable }
+    }
+    static func directory() -> URL {
+        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("continue-snapshot-v1", isDirectory: true)
+    }
+    static func file(_ account: PreviewAccount) -> URL {
+        let parts = [account.server, account.deviceID, account.login.User.Id]
+        let data = (try? JSONSerialization.data(withJSONObject: parts)) ?? Data()
+        let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        return directory().appendingPathComponent(hash + ".json")
+    }
+    static func clear() { try? FileManager.default.removeItem(at: directory()) }
+    static func load(_ account: PreviewAccount) -> Value? {
+        let url = file(account)
+        guard let info = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
+              let modified = info.contentModificationDate, let size = info.fileSize, size <= 2_000_000,
+              Date().timeIntervalSince(modified) >= 0, Date().timeIntervalSince(modified) <= ttl,
+              let bytes = try? Data(contentsOf: url),
+              var value = try? JSONDecoder().decode(Value.self, from: bytes), value.items.count <= 150 else { return nil }
+        let fetched = value.fetchedAt ?? modified
+        let age = Date().timeIntervalSince(fetched)
+        guard age >= 0, age <= ttl else { return nil }
+        value.fetchedAt = fetched
+        return value
+    }
+    static func save(_ value: Value, account: PreviewAccount, requestID: String?) {
+        guard let requestID, PreviewRequest.current(requestID) else { return }
+        // Explicit allowlist: sufficient for browse labels, selection and poster caching.
+        let keys: Set<String> = ["Id", "Name", "Type", "ProductionYear", "SeriesId", "ParentIndexNumber", "IndexNumber",
+            "UserData", "RunTimeTicks", "ImageTags", "BackdropImageTags", "ParentBackdropItemId", "ParentBackdropImageTags",
+            "SeriesPrimaryImageTag", "CollectionType", "ChildCount", "SeriesName", "IsFolder"]
+        do {
+            let items = try value.items.map { item -> JellyfinItem in
+                let encoded = try JSONEncoder().encode(item)
+                guard let fields = try JSONSerialization.jsonObject(with: encoded) as? UI else { throw AIOClientError.invalidResponse }
+                let filtered = fields.filter { keys.contains($0.key) }
+                return try JSONDecoder().decode(JellyfinItem.self, from: JSONSerialization.data(withJSONObject: filtered))
+            }
+            let safe = Value(items: items, nextIDs: value.nextIDs, resumeUnavailable: value.resumeUnavailable,
+                             nextUnavailable: value.nextUnavailable, expanded: value.expanded, lastAttempt: value.lastAttempt, fetchedAt: value.fetchedAt, lastError: value.lastError)
+            let bytes = try JSONEncoder().encode(safe)
+            guard bytes.count <= 2_000_000, PreviewRequest.current(requestID) else { return }
+            try FileManager.default.createDirectory(at: directory(), withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+            guard PreviewRequest.current(requestID) else { return }
+            try bytes.write(to: file(account), options: .atomic)
+        } catch { /* Optional cache; pagination can fall back to live data. */ }
+    }
+}
+
 enum PreviewBrowseCache {
     static let ttl: TimeInterval = 45
     static func directory() -> URL {
@@ -98,7 +162,10 @@ enum PreviewBrowseCache {
         let hash = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
         return directory().appendingPathComponent(hash + ".json")
     }
-    static func clear() { try? FileManager.default.removeItem(at: directory()) }
+    static func clear() {
+        try? FileManager.default.removeItem(at: directory())
+        PreviewContinueSnapshot.clear()
+    }
     static func save(_ result: UI, jobs: [UI], account: PreviewAccount, mode: String, key: String, offset: Int) {
         guard ["search", "catalog"].contains(mode) else { return }
         do {
@@ -576,9 +643,14 @@ enum PreviewPrefetch {
                 let result = await PreviewPrefetch.run(requestID: args[1], id: args[2], kind: args[3],
                                                        sampledID: args[4], sampledKind: args[5])
                 emit(PreviewRequest.current(args[1]) ? result : [:])
+            case "continue-expand":
+                guard args.count == 4, PreviewRequest.current(args[1]) else { emit([:]); return }
+                let result = await expandContinue(requestID: args[1], offset: max(0, Int(args[2]) ?? 0), selected: args[3])
+                emit(PreviewRequest.current(args[1]) ? result : [:])
             case "poster-artwork":
                 guard (2...3).contains(args.count), PreviewRequest.current(args[1]) else { emit([:]); return }
-                let result = await completePosterArtwork(requestID: args[1], prefetch: args.count == 3 && args[2] == "1")
+                let result = await completePosterArtwork(requestID: args[1], prefetch: args.count == 3 && args[2] == "1",
+                                                         expandContinue: args.count == 3 && args[2] == "continue-expand")
                 emit(PreviewRequest.current(args[1]) ? result : [:])
             case "load":
                 guard args.count >= 3, PreviewRequest.current(args[1]) else { emit([:]); return }
@@ -800,7 +872,8 @@ enum PreviewPrefetch {
 
     static func render(_ page: JellyfinPage, title: String, account: PreviewAccount,
                        client: JellyfinClient, grid: Bool = false, mode: String = "", key: String = "",
-                       offset: Int = 0, pageSize: Int = 0, nextIDs: Set<String> = [], requestID: String? = nil) async -> UI {
+                       offset: Int = 0, pageSize: Int = 0, nextIDs: Set<String> = [], requestID: String? = nil,
+                       preloadItems: [JellyfinItem] = [], expandContinue: Bool = false) async -> UI {
         let diagnostics = page.Items.filter(diagnostic).count
         let media = page.Items.filter { !diagnostic($0) }
         let progressive = grid && requestID.map(PreviewRequest.current) == true
@@ -850,6 +923,11 @@ enum PreviewPrefetch {
             }
             return row
         }
+        // Visible rows are queued first. Lookahead jobs warm only disk artwork;
+        // without a row payload they can never replace a visible UI row.
+        if progressive, mode == "resume" {
+            jobs += preloadItems.prefix(24).map { ["item": posterArtworkDescriptor($0)] as UI }
+        }
         let prefetch = PreviewPreferences.load().prefetch && progressive && ["search", "catalog"].contains(mode) && !rows.isEmpty
         let total = page.TotalRecordCount.map { "/\($0)" } ?? ""
         let countLabel = ["resume", "search", "watchlist"].contains(mode) && !rows.isEmpty ? "\(offset + 1)–\(offset + rows.count)\(total)" : "\(rows.count)\(total)"
@@ -876,12 +954,13 @@ enum PreviewPrefetch {
             PreviewBrowseCache.save(result, jobs: jobs, account: account, mode: mode, key: key, offset: offset)
         }
         if prefetch { result["pulse"] = PreviewPrefetch.samplePulse() }
+        if progressive, expandContinue { result["pulse"] = continueExpansionPulse() }
         if let requestID, progressive, !jobs.isEmpty,
            let file = PreviewRequest.artworkJob(requestID),
            let encoded = try? JSONSerialization.data(withJSONObject: jobs),
            PreviewRequest.current(requestID),
            (try? encoded.write(to: file, options: .atomic)) != nil {
-            result["pulse"] = ["src": "run", "args": ["poster-artwork", "{var:requestID}", prefetch ? "1" : "0"],
+            result["pulse"] = ["src": "run", "args": ["poster-artwork", "{var:requestID}", expandContinue ? "continue-expand" : (prefetch ? "1" : "0")],
                                "interval": 0.2, "intervalmode": "delay"]
         }
         if progressive {
@@ -918,8 +997,8 @@ enum PreviewPrefetch {
         return data
     }
 
-    static func completePosterArtwork(requestID: String, prefetch: Bool = false) async -> UI {
-        let stop: UI = ["pulse": ["interval": 0]]
+    static func completePosterArtwork(requestID: String, prefetch: Bool = false, expandContinue: Bool = false) async -> UI {
+        let stop: UI = expandContinue ? ["pulse": continueExpansionPulse()] : ["pulse": ["interval": 0]]
         guard PreviewRequest.current(requestID), let file = PreviewRequest.artworkJob(requestID),
               let bytes = try? Data(contentsOf: file),
               let jobs = (try? JSONSerialization.jsonObject(with: bytes)) as? [UI], !jobs.isEmpty else { return stop }
@@ -1327,28 +1406,125 @@ enum PreviewPrefetch {
                 "update": ["relayout": true, "ids": ids]])
     }
 
-    static func continuePage(offset: Int, account: PreviewAccount, client: JellyfinClient, requestID: String? = nil) async throws -> UI {
-        async let resume = try? client.resume(limit: 12)
-        async let next = try? client.nextUp(limit: 12)
-        let (r, n) = await (resume, next)
-        guard r != nil || n != nil else { throw AIOClientError.invalidResponse }
-        let resumeItems = r?.Items ?? []
-        let nextItems = n?.Items ?? []
-        let merged = PreviewPresentation.mergedContinue(resume: resumeItems, next: nextItems)
-        let start = min(max(0, offset), max(0, (max(0, merged.count - 1) / 12) * 12))
-        let page = Array(merged.dropFirst(start).prefix(12))
-        var result = await render(JellyfinPage(Items: page, TotalRecordCount: merged.count), title: "Continue Watching",
-                                  account: account, client: client, grid: true, mode: "resume", offset: start, pageSize: 12,
-                                  nextIDs: Set(nextItems.map(\.Id)).subtracting(Set(resumeItems.map(\.Id))), requestID: requestID)
-        if r == nil || n == nil,
+    // Return only safe failure categories; never log URLs, credentials or response bodies.
+    static func continueFetch(_ work: () async throws -> JellyfinPage) async -> (JellyfinPage?, String?) {
+        do { return (try await work(), nil) }
+        catch let e as URLError {
+            return (nil, e.code == .timedOut ? "timeout" : "network error")
+        } catch let e as AIOClientError {
+            return (nil, e.description)
+        } catch is DecodingError { return (nil, "response decoding failed") }
+        catch { return (nil, "request failed") }
+    }
+
+    static func continueSnapshot(resume: JellyfinPage?, next: JellyfinPage?, expanded: Bool,
+                                 previous: PreviewContinueSnapshot.Value? = nil,
+                                 attempted: Date? = nil) -> PreviewContinueSnapshot.Value {
+        func valid(_ item: JellyfinItem) -> Bool {
+            !diagnostic(item) && (try? AIOStreamsLink.normalizedID(item.Id)) != nil
+        }
+        // Never discard the cached side just because its new request failed.
+        let oldNextIDs = previous?.nextIDs ?? []
+        let oldItems = previous?.items ?? []
+        let resumeItems = Array((resume?.Items ?? oldItems.filter { !oldNextIDs.contains($0.Id) }).prefix(100)).filter(valid)
+        let nextItems = Array((next?.Items ?? oldItems.filter { oldNextIDs.contains($0.Id) }).prefix(50)).filter(valid)
+        return .init(items: PreviewPresentation.mergedContinue(resume: resumeItems, next: nextItems),
+                     nextIDs: Set(nextItems.map(\.Id)).subtracting(Set(resumeItems.map(\.Id))),
+                     resumeUnavailable: resume == nil, nextUnavailable: next == nil,
+                     expanded: expanded && resume != nil && next != nil, lastAttempt: attempted, fetchedAt: Date())
+    }
+
+    static func continueExpansionPulse() -> UI {
+        ["src": "run", "args": ["continue-expand", "{var:requestID}", "{var:browseOffset}", "{value:posters.selected.uid}"],
+         "interval": 0.2, "intervalmode": "delay"]
+    }
+
+    static func renderContinue(_ snapshot: PreviewContinueSnapshot.Value, offset: Int, account: PreviewAccount,
+                               client: JellyfinClient, requestID: String?, expand: Bool, notice: String? = nil) async -> UI {
+        let window = PreviewPresentation.continueWindow(total: snapshot.items.count, offset: offset)
+        let page = Array(snapshot.items[window.start..<window.end])
+        let lookahead = expand ? [] : Array(snapshot.items[window.end..<window.preloadEnd])
+        var result = await render(JellyfinPage(Items: page, TotalRecordCount: snapshot.items.count), title: "Continue Watching",
+                                  account: account, client: client, grid: true, mode: "resume", offset: window.start, pageSize: 12,
+                                  nextIDs: snapshot.nextIDs, requestID: requestID, preloadItems: lookahead, expandContinue: expand)
+        var notices: [String] = []
+        if expand { notices.append("Expanding library…") }
+        else if !snapshot.isComplete { notices.append("Partial list · ⌘2 retry") }
+        if let notice = notice ?? snapshot.lastError { notices.append(notice) }
+        else if !expand {
+            if snapshot.resumeUnavailable { notices.append("Resume unavailable") }
+            if snapshot.nextUnavailable { notices.append("Next Up unavailable") }
+        }
+        if !notices.isEmpty,
            var changes = result["update"] as? UI, var ids = changes["ids"] as? UI,
            var status = ids["status"] as? UI, let caption = status["text"] as? String {
-            status["text"] = caption + (r == nil ? " · Resume unavailable" : " · Next Up unavailable")
+            status["text"] = caption + " · " + notices.joined(separator: " · ")
             ids["status"] = status
             changes["ids"] = ids
             result["update"] = changes
         }
         return result
+    }
+
+    static func continuePage(offset: Int, account: PreviewAccount, client: JellyfinClient, requestID: String? = nil,
+                             reuseSnapshot: Bool = false) async throws -> UI {
+        if let cached = PreviewContinueSnapshot.load(account) {
+            // Page/back/launch reuse a complete snapshot. Explicit CW refresh revalidates
+            // without blanking it. A cooldown prevents a failed deep fetch looping.
+            let expand = requestID != nil && PreviewPresentation.continueShouldExpand(
+                complete: cached.isComplete, refresh: !reuseSnapshot, lastAttempt: cached.lastAttempt)
+            return await renderContinue(cached, offset: offset, account: account, client: client,
+                                        requestID: requestID, expand: expand)
+        }
+        // Cold start: use the same modest limits as stable 0.1.1. Heavy requests
+        // run only after the first page has been emitted to Alfred.
+        async let resume = continueFetch { try await client.resume(limit: 12) }
+        async let next = continueFetch { try await client.nextUp(limit: 12) }
+        let (r, n) = await (resume, next)
+        if let requestID, !PreviewRequest.current(requestID) { return [:] }
+        let snapshot = continueSnapshot(resume: r.0, next: n.0, expanded: false)
+        PreviewContinueSnapshot.save(snapshot, account: account, requestID: requestID)
+        let notice = [r.1.map { "Resume: " + $0 }, n.1.map { "Next Up: " + $0 }].compactMap { $0 }.joined(separator: " · ")
+        return await renderContinue(snapshot, offset: offset, account: account, client: client,
+                                    requestID: requestID, expand: requestID != nil, notice: notice.isEmpty ? nil : notice)
+    }
+
+    static func expandContinue(requestID: String, offset: Int, selected: String) async -> UI {
+        let stop: UI = ["pulse": ["interval": 0]]
+        guard PreviewRequest.current(requestID), let account = try? PreviewKeychain.active(),
+              let client = try? account.client() else { return stop }
+        let previous = PreviewContinueSnapshot.load(account) ?? continueSnapshot(resume: nil, next: nil, expanded: false)
+        // Only the deep index uses the longer timeout; detail and search remain unchanged.
+        async let resume = continueFetch { try await client.resume(limit: 100, timeout: 30) }
+        async let next = continueFetch { try await client.nextUp(limit: 50, timeout: 30) }
+        let (r, n) = await (resume, next)
+        guard PreviewRequest.current(requestID) else { return [:] }
+        let errors = [r.1.map { "Resume: " + $0 }, n.1.map { "Next Up: " + $0 }].compactMap { $0 }
+        let notice = errors.isEmpty ? nil : (previous.isComplete ? "Cached list · " : "") + errors.joined(separator: " · ")
+        var snapshot: PreviewContinueSnapshot.Value
+        if (previous.isComplete && (r.0 == nil || n.0 == nil)) || (r.0 == nil && n.0 == nil) {
+            // A failed refresh must not downgrade the last complete 141-item (etc.) index.
+            var retained = previous
+            retained.lastAttempt = Date()
+            snapshot = retained
+        } else {
+            snapshot = continueSnapshot(resume: r.0, next: n.0, expanded: true, previous: previous, attempted: Date())
+        }
+        snapshot.lastError = notice
+        PreviewContinueSnapshot.save(snapshot, account: account, requestID: requestID)
+        var result = await renderContinue(snapshot, offset: offset, account: account, client: client,
+                                          requestID: requestID, expand: false, notice: notice)
+        guard PreviewRequest.current(requestID) else { return [:] }
+        // Do not steal focus from a user typing a new search while refresh was in flight.
+        if var changes = result["update"] as? UI, var ids = changes["ids"] as? UI,
+           var posters = ids["posters"] as? UI {
+            posters.removeValue(forKey: "focus")
+            ids["posters"] = posters
+            changes["ids"] = ids
+            result["update"] = changes
+        }
+        if result["pulse"] == nil { result["pulse"] = ["interval": 0] }
+        return restoreBrowseSelection(result, preferred: selected)
     }
 
     static func catalogPicker(group: String, term: String, account: PreviewAccount, client: JellyfinClient,
@@ -1463,7 +1639,8 @@ enum PreviewPrefetch {
         var a = Array(args.dropFirst())
         if command == "launch" {
             PreviewProfileStore.clear()
-            return try await handle(PreviewPresentation.launchCommand(query: a.first ?? "", home: PreviewPreferences.load().homeView), requestID: requestID)
+            let launch = PreviewPresentation.launchCommand(query: a.first ?? "", home: PreviewPreferences.load().homeView)
+            return try await handle(launch == ["resume"] ? ["resume-cached"] : launch, requestID: requestID)
         }
         if command == "diagnostic-run" {
             guard a.count == 4, a[0] == "settings", a[1] != "1" else { return [:] }
@@ -1472,7 +1649,7 @@ enum PreviewPrefetch {
             var catalogs: Int?
             var artwork: PreviewDiagnostics.Cache?
             let metadata = PreviewDiagnostics.cacheStats([PreviewBrowseCache.directory(), PreviewDetailCache.root(),
-                                                          PreviewPrefetch.root(), PreviewSourceSnapshot.directory()])
+                                                          PreviewPrefetch.root(), PreviewSourceSnapshot.directory(), PreviewContinueSnapshot.directory()])
             do {
                 if let account = try PreviewKeychain.active() {
                     artwork = PreviewDiagnostics.cacheStats([PreviewArtwork.cacheDirectory(account: account)])
@@ -1884,7 +2061,9 @@ enum PreviewPrefetch {
                 } catch { return update(["status": ["text": message + " · Reopen to refresh display."]]) }
             }
             return update(["status": ["text": message], "watchToggle": ["image": ["type": "symbol", "src": current ? "plus.circle" : "minus.circle", "size": ["width": 16]]]])
-        case "resume", "next": return try await continuePage(offset: offset, account: account, client: client, requestID: requestID)
+        case "resume", "next", "resume-cached":
+            return try await continuePage(offset: offset, account: account, client: client, requestID: requestID,
+                                          reuseSnapshot: pagingSearch || restoringBack || command == "resume-cached")
         case "catalog":
             guard let key = a.first else { return [:] }
             let parts = key.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
