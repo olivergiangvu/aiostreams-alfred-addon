@@ -1,4 +1,4 @@
-# Current architecture — 0.1.0
+# Current architecture — 0.1.1
 
 The active product is the native Alfred 6 companion, not the inherited Popped runtime.
 
