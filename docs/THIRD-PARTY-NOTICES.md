@@ -4,7 +4,7 @@ Independent companion, not affiliated with AIOStreams, Alfred or rating services
 
 | Material | Provenance / status |
 | --- | --- |
-| Native UI helpers | Nine helpers and selection constant from Popped by Emilio Ayala; owner reports permission to reuse/rebrand. Original code and README preserved on archive/pre-rc2-legacy. Confirm written terms permit public redistribution. |
+| Native UI helpers | Nine helpers and selection constant from Popped by Emilio Ayala. Original code and README preserved on archive/pre-rc2-legacy.|
 | Rating icons | preview/assets/ratings/*.svg extracted from AIOStreams Desktop brand-icons.tsx; see [asset note](../preview/assets/ratings/README.md). Review each original mark's copyright, trademark and attribution conditions. No blanket permission inferred. |
 | Workflow logo | Independent media-card/play mark generated in preview/icon.py; vector in docs/assets. |
 | Lucide | Inherited license retained in [licenses/LUCIDE.txt](licenses/LUCIDE.txt); legacy Assets are not packaged. |
