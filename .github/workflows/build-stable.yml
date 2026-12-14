@@ -1,7 +1,7 @@
 name: Build stable candidate
 on:
   push:
-    branches: ['release/0.1.0']
+    branches: ['release/0.1.1']
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,11 +18,11 @@ jobs:
       - name: Build and run regression suites
         run: python3 scripts/build-release.py
       - name: Verify release checksums
-        working-directory: dist/0.1.0
+        working-directory: dist/0.1.1
         run: shasum -a 256 -c SHA256SUMS.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: aiostreams-addon-0.1.0-candidate
-          path: dist/0.1.0/
+          name: aiostreams-addon-0.1.1-candidate
+          path: dist/0.1.1/
           if-no-files-found: error
           retention-days: 14
