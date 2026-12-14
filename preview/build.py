@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 
 # Shared inventory for button hints, shortcut help and binding validation.
 SHORTCUT_GROUPS = (
@@ -466,7 +466,7 @@ def ui():
     source_selected = selection("sourceRows")
     source_activate = action("open", *source_selected)
     source_rows = dataview("sourceRows", source_cell, 64, spacing=3,
-                           events=native_activation("sourceRows", source_activate), behaviour=click_selection,
+                           events=[event("actioned", source_activate)], behaviour=click_selection,
                            accessibility={"label": "Playable versions"})
     source_zone = view("stack", [source_rows], shortcuts=keys("sourceRows", source_activate))
     source_retry = action("source-refresh", "{var:activeView}", "{var:sourceOriginID}", "{var:sourceKind}",
@@ -834,7 +834,15 @@ def validate_navigation_layout(document):
     assert global_keys["⌘["][1]["args"][2] == "navigate-back"
     assert len(global_keys["⌘S"][1]["args"]) == 31
     assert components["sourcePanel"]["hidden"] and components["sourceLoading"]["hidden"]
-    assert components["sourceRows"]["events"][0]["action"][-1]["args"][0] == "focused-click"
+    source_events = components["sourceRows"]["events"]
+    assert len(source_events) == 1
+    assert source_events[0]["triggers"] == "actioned"
+    expected_source_action = action("open", *tuple(
+        "{value:sourceRows.selected." + field + "}"
+        for field in ("itemID", "kind", "resume", "version")
+    ))
+    assert source_events[0]["action"] == expected_source_action
+    assert components["sourceRows"]["behaviour"]["selection"]["hover"] is False
     for key in ("⌘1", "⌘2", "⌘3", "⌘I", "⌘D", "⌘S", "⌘P", "⌘↑", "⌘R", "⌘⇧D", "⌥1", "⌥2", "⌥3", "⌥4", "⌥5"):
         assert key in global_keys
     assert components["settingsPanel"]["hidden"] is True
