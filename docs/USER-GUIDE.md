@@ -1,6 +1,6 @@
 # User guide — AIOStreams Add-on
 
-[Home](../README.md) · [Download](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v0.1.1) · [Full shortcuts](HOTKEYS.md)
+[Home](../README.md) · [Download](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v0.1.2) · [Full shortcuts](HOTKEYS.md)
 
 ## 1. Install and connect
 
