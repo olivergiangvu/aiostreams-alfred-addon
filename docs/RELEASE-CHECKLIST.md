@@ -16,7 +16,8 @@ The release builder requires macOS, clean checkout, both Swift suites and the ex
 ## Required gates before publication
 
 - [x] Full macOS build and checksum validation completed: b8b279d68a98de31d94140cb889cc516ddbdffca, [CI run 49111560522](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/49111560522).
-- [ ] Import on existing Mac; confirm version 0.1.0, old Keychain/configuration and shortcuts, search, Favorites, Pinned Catalogs and playback.
+- [x] Existing Mac preference inventory (2026-12-14) confirms installed AIOStreams Add-on version 0.1.0 with unchanged bundle identifier `local.alfred.aiostreams-addon.preview` in the configured sync folder.
+- [ ] Confirm preserved Keychain/configuration and shortcuts, search, Favorites, Pinned Catalogs and playback after import.
 - [ ] Clean-machine import and account setup; verify platform security and any Keychain prompts. Intel execution is a separate test from verifying the binary slice.
 - [ ] Confirm public redistribution rights for code and assets, choose a compatible license, and include required notices. See THIRD-PARTY-NOTICES.md.
 - [ ] Review all reachable Git history, branches, tags and screenshots for private data and rights; current-tree cleanup alone is insufficient.
