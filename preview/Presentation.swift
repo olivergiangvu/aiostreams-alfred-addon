@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "0.1.1"
+    static let version = "0.1.2"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -244,6 +244,25 @@ enum PreviewPresentation {
         let start = min(max(0, offset), page.Items.count)
         let count = min(max(0, size), page.Items.count - start)
         return JellyfinPage(Items: Array(page.Items[start..<(start + count)]), TotalRecordCount: page.Items.count)
+    }
+
+    // A page is always 12 items; the lookahead is exactly two following pages.
+    static func continueWindow(total: Int, offset: Int) -> (start: Int, end: Int, preloadEnd: Int) {
+        let count = max(0, total)
+        let start = min((max(0, offset) / 12) * 12, (max(0, count - 1) / 12) * 12)
+        let end = start + min(12, count - start)
+        let preloadEnd = end + min(24, count - end)
+        return (start, end, preloadEnd)
+    }
+
+    // A cached complete list is enough for ordinary paging/reopening. Failed
+    // expansions are retried on a later visit, not on every artwork pulse.
+    static func continueShouldExpand(complete: Bool, refresh: Bool, lastAttempt: Date?, now: Date = Date()) -> Bool {
+        if refresh { return true } // Explicit ⌘2 retry bypasses the automatic cooldown.
+        guard !complete else { return false }
+        guard let lastAttempt else { return true }
+        let age = now.timeIntervalSince(lastAttempt)
+        return age < 0 || age >= 30
     }
 
     // Same merge policy as Desktop mergeRows: resume wins duplicate item
