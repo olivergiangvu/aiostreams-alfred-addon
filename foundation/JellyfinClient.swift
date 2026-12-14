@@ -327,14 +327,14 @@ struct JellyfinClient {
         ])
     }
 
-    func resume(limit: Int = 12) async throws -> JellyfinPage {
+    func resume(limit: Int = 12, timeout: TimeInterval = 8) async throws -> JellyfinPage {
         try await request("UserItems/Resume", query: userQuery() + [
             .init(name: "MediaTypes", value: "Video"),
             .init(name: "Limit", value: String(min(100, max(1, limit))))
-        ], timeout: 8)
+        ], timeout: timeout)
     }
 
-    func nextUp(limit: Int = 12, seriesID: String? = nil, includeResumable: Bool = false) async throws -> JellyfinPage {
+    func nextUp(limit: Int = 12, seriesID: String? = nil, includeResumable: Bool = false, timeout: TimeInterval = 8) async throws -> JellyfinPage {
         var query = try userQuery() + [
             URLQueryItem(name: "EnableResumable", value: includeResumable ? "true" : "false"),
             URLQueryItem(name: "Limit", value: String(min(50, max(1, limit))))
@@ -345,7 +345,7 @@ struct JellyfinClient {
         if let seriesID, let id = try? AIOStreamsLink.normalizedID(seriesID) {
             return try await metadataPage("Shows/NextUp", query: query, key: "next-\(id)-\(includeResumable)-\(limit)", timeout: 8)
         }
-        return try await request("Shows/NextUp", query: query, timeout: 8)
+        return try await request("Shows/NextUp", query: query, timeout: timeout)
     }
 
     func item(itemID: String, timeout: TimeInterval? = nil) async throws -> JellyfinItem {
