@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 
 # Shared inventory for button hints, shortcut help and binding validation.
 SHORTCUT_GROUPS = (
