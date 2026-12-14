@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 — source selection hotfix
+
+- Fix mouse activation on the Source Selection screen: clicking a playable source now uses the same playback action as Return.
+- Preserve keyboard navigation, filtering, refresh, provider notices and other browse interactions.
+- Update generated UI regression checks. Owner reported all eight hotfix acceptance checks passed on the existing Mac; versioned release build validation is still required.
+
 ## 0.1.0 — first stable version (published privately)
 
 - Preserve the owner-accepted RC2 runtime and installed identity; update package and diagnostics version to 0.1.0.
