@@ -10,7 +10,7 @@ A native keyboard-first media companion for AIOStreams Desktop. Browse your serv
 
 **[Download AIOStreams-Addon-0.1.0.alfredworkflow](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v0.1.0/AIOStreams-Addon-0.1.0.alfredworkflow)** · [Release notes and checksums](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v0.1.0)
 
-The release is available to authorized repository users. Public repository visibility is pending.
+The repository is currently listed as public on GitHub. v0.1.0 was originally published privately. See the [release checklist](docs/RELEASE-CHECKLIST.md) for outstanding clean-machine, privacy and redistribution verification; public visibility alone does not certify those gates.
 
 ![Continue Watching — RC2](docs/screenshots/rc2-continue-watching.webp)
 
@@ -43,7 +43,7 @@ python3 build.py
 open .build/aio-preview/AIOStreams-Addon-Preview.alfredworkflow
 ```
 
-Existing users import as an update. The old `python3 preview/build.py` command, package path and installed identity are retained. Local ad-hoc signed builds may prompt for Keychain access. The installer is attached to the published v0.1.0 release. Access remains restricted while the repository is private. Maintainers: run `python3 scripts/build-release.py` for a versioned installer, SHA-256 manifest and notices. See [release checklist](docs/RELEASE-CHECKLIST.md).
+Existing users import as an update. The old `python3 preview/build.py` command, package path and installed identity are retained. Local ad-hoc signed builds may prompt for Keychain access. The installer is attached to the published v0.1.0 release. The release was originally published privately; current repository visibility is public. See the release checklist for remaining verification gates. Maintainers: run `python3 scripts/build-release.py` for a versioned installer, SHA-256 manifest and notices. See [release checklist](docs/RELEASE-CHECKLIST.md).
 
 ## Connect your account
 
