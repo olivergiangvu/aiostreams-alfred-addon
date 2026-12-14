@@ -267,6 +267,37 @@ import Foundation
         assert(deduplicatedSearch.Items.map(\.Id) == [testMovies[0].Id, testShows[0].Id])
 
 
+        // Continue Watching has no gaps or duplicate boundary items; at most two pages ahead.
+        for total in [0, 1, 11, 12, 13, 22, 24, 25, 36, 37, 96, 150] {
+            for offset in [-12, 0, 12, 24, 36, 84, 144, 156] {
+                let w = PreviewPresentation.continueWindow(total: total, offset: offset)
+                assert(w.start >= 0 && w.start % 12 == 0 && w.start <= w.end)
+                assert(w.end <= w.preloadEnd && w.preloadEnd <= total)
+                assert(w.end - w.start <= 12 && w.preloadEnd - w.end <= 24)
+                assert(total == 0 || w.start < total)
+            }
+            var visited: [Int] = []
+            for offset in stride(from: 0, to: total, by: 12) {
+                let w = PreviewPresentation.continueWindow(total: total, offset: offset)
+                visited += Array(w.start..<w.end)
+            }
+            assert(visited == Array(0..<total))
+        }
+        let firstCW = PreviewPresentation.continueWindow(total: 150, offset: 0)
+        assert(firstCW.start == 0 && firstCW.end == 12 && firstCW.preloadEnd == 36)
+        let nextCW = PreviewPresentation.continueWindow(total: 150, offset: 12)
+        assert(nextCW.start == 12 && nextCW.end == 24 && nextCW.preloadEnd == 48)
+        let lastCW = PreviewPresentation.continueWindow(total: 150, offset: 144)
+        assert(lastCW.start == 144 && lastCW.end == 150 && lastCW.preloadEnd == 150)
+
+        let cwNow = Date(timeIntervalSince1970: 1000)
+        assert(!PreviewPresentation.continueShouldExpand(complete: true, refresh: false, lastAttempt: nil, now: cwNow))
+        assert(PreviewPresentation.continueShouldExpand(complete: false, refresh: false, lastAttempt: nil, now: cwNow))
+        assert(PreviewPresentation.continueShouldExpand(complete: true, refresh: true, lastAttempt: nil, now: cwNow))
+        assert(!PreviewPresentation.continueShouldExpand(complete: false, refresh: false, lastAttempt: cwNow, now: cwNow))
+        assert(PreviewPresentation.continueShouldExpand(complete: false, refresh: false, lastAttempt: cwNow.addingTimeInterval(-30), now: cwNow))
+        assert(PreviewPresentation.continueShouldExpand(complete: true, refresh: true, lastAttempt: cwNow.addingTimeInterval(-31), now: cwNow))
+
         // Local filtering preserves the full source row and provider ordering.
         let sourceList: [[String: String]] = [
             ["uid": "a", "filename": "Battlestar.Galactica.1978.1080p.BluRay.x264.DTS-FGT.mkv", "sourceName.text": "Comet 1080p", "sourceAudio.tooltip": "DTS", "sourceCached": "0"],
