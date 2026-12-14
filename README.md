@@ -4,9 +4,9 @@
 
 Find your next movie or episode, browse catalogs and choose a stream from a keyboard-first macOS window. Playback opens in AIOStreams Desktop.
 
-[![Stable](https://img.shields.io/badge/Stable-v0.1.0-7253c6)](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v0.1.0)
+[![Stable](https://img.shields.io/badge/Stable-v0.1.1-7253c6)](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v0.1.1)
 
-**[Download Alfred workflow](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v0.1.0/AIOStreams-Addon-0.1.0.alfredworkflow)** · [User guide](docs/USER-GUIDE.md) · [Keyboard shortcuts](docs/HOTKEYS.md)
+**[Download Alfred workflow](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v0.1.1/AIOStreams-Addon-0.1.1.alfredworkflow)** · [User guide](docs/USER-GUIDE.md) · [Keyboard shortcuts](docs/HOTKEYS.md)
 
 ![Continue Watching](docs/screenshots/rc2-continue-watching.webp)
 
