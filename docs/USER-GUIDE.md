@@ -1,0 +1,39 @@
+# User guide — AIOStreams Add-on
+
+[Home](../README.md) · [Download](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v0.1.0) · [Full shortcuts](HOTKEYS.md)
+
+## 1. Install and connect
+
+Import the released .alfredworkflow by double-clicking it. In Alfred Preferences → Workflows → AIOStreams Add-on → Configure Workflow, optionally enter the HTTPS Jellyfin endpoint and username. Leave URL blank if it contains credentials. Run aiop-connect and enter credentials in the secure native dialog. Use the same server/profile as Desktop. The authenticated session is kept in Keychain.
+
+Existing users import as an update; no source build is necessary. Run aiop-connect again when switching profiles or to disconnect. A changed ad-hoc-signed executable can request Keychain access; clean-machine compatibility is not certified.
+
+## 2. Browse and play
+
+![Search results from earlier UI](screenshots/rc1.2-search.webp)
+
+Run aiop for the home screen or aiop followed by a title. Enter at least two characters and Return to search. Use arrows and Return to open titles, episodes and source selection. Choose the stream to hand off to AIOStreams Desktop.
+
+| Screen | Action |
+| --- | --- |
+| Search | ⌘1 previous search, ⌘L focus search |
+| Continue Watching | ⌘2 |
+| Catalogs | ⌘3 |
+| Favorites | ⌘4, ⌘⇧B toggle movie/show favorite |
+| Pinned Catalogs | ⌘5, ⌘⇧P pin/unpin selected catalog |
+| Sources | ⌘F filter, ⌘⇧F clear, ⌘⇧C copy filename, ⌘R refresh |
+| Keyboard directory | ⌘K |
+
+![Episode list from RC2](screenshots/rc2-episode-list.webp)
+
+Favorites are stored on the server; Pinned Catalogs are local. Favorite the parent movie/show rather than an episode or catalog.
+
+## 3. Personalize
+
+Set an optional Alfred hotkey in the workflow (Double Option or another free shortcut; no default global shortcut). Set Action to Pass through to workflow, Argument None. Settings contains display preferences, default home view, search scope, cache and timing options. Use ⌘⌥7 to cycle home view, ⌘⌥8 for footer timing and ⌘⌥9 for pinned-first ordering.
+
+## 4. Help
+
+If search is slow, distinguish server response from local handling using timing. If playback fails, verify Desktop and the same server/profile, then try the source in Desktop. For authentication issues reconnect using aiop-connect. See [Troubleshooting](TROUBLESHOOTING.md).
+
+No direct stream player or Trakt writer; playback is handled by Desktop and server tracking. Do not share credentials or private manifest URLs. [Privacy and notices](THIRD-PARTY-NOTICES.md).
