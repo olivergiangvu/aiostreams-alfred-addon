@@ -4,9 +4,9 @@
 
 Find your next movie or episode, browse catalogs and choose a stream from a keyboard-first macOS window. Playback opens in AIOStreams Desktop.
 
-[![Stable](https://img.shields.io/badge/Stable-v0.1.1-7253c6)](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v0.1.1)
+[![Stable](https://img.shields.io/badge/Stable-v0.1.2-7253c6)](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v0.1.2)
 
-**[Download Alfred workflow](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v0.1.1/AIOStreams-Addon-0.1.1.alfredworkflow)** · [User guide](docs/USER-GUIDE.md) · [Keyboard shortcuts](docs/HOTKEYS.md)
+**[Download Alfred workflow](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v0.1.2/AIOStreams-Addon-0.1.2.alfredworkflow)** · [User guide](docs/USER-GUIDE.md) · [Keyboard shortcuts](docs/HOTKEYS.md)
 
 ![Continue Watching](docs/screenshots/rc2-continue-watching.webp)
 
@@ -15,6 +15,7 @@ Find your next movie or episode, browse catalogs and choose a stream from a keyb
 ## Features
 
 - Search movies and series; browse Continue Watching, Next Up and catalogs.
+- Expanded Continue Watching: up to 150 candidates before deduplication, 12 posters per page, two-page artwork preload and cached reopening.
 - Server Favorites and local Pinned Catalogs.
 - Title and episode details, artwork and resume.
 - Source selection with quality, audio, subtitle and filename details.
