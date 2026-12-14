@@ -26,3 +26,47 @@ jobs:
           path: dist/0.1.1/
           if-no-files-found: error
           retention-days: 14
+
+  publish-0-1-1:
+    # One-time owner-approved maintenance release; never publish from main or manual dispatch.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release/0.1.1'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download and verify the exact candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name aiostreams-addon-0.1.1-candidate --dir release-files
+          cd release-files
+          sha256sum -c SHA256SUMS.txt
+          grep -Fx 'Version: 0.1.1' BUILD-INFO.txt
+          grep -Fx "Source commit: $GITHUB_SHA" BUILD-INFO.txt
+          test -s AIOStreams-Addon-0.1.1.alfredworkflow
+      - name: Publish stable 0.1.1 and fast-forward main
+        shell: bash
+        run: |
+          set -euo pipefail
+          main_before=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          test "$main_before" = "495a132ba2eef70d4db114323019e2e8f8d3b6ad"
+          release_head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release/0.1.1" --jq .object.sha)
+          test "$release_head" = "$GITHUB_SHA"
+          # Do not overwrite a prior tag or release.
+          if gh release view v0.1.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'Release already exists; manual review required.' >&2
+            exit 1
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.1.1" >/dev/null 2>&1; then
+            echo 'Tag already exists; manual review required.' >&2
+            exit 1
+          fi
+          gh release create v0.1.1 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "AIOStreams Add-on v0.1.1" --notes-file release-files/RELEASE-NOTES.md
+          gh release upload v0.1.1 --repo "$GITHUB_REPOSITORY" release-files/AIOStreams-Addon-0.1.1.alfredworkflow release-files/SHA256SUMS.txt release-files/BUILD-INFO.txt release-files/THIRD-PARTY-NOTICES.md release-files/RELEASE-NOTES.md
+          test "$(gh release view v0.1.1 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets | length')" = 5
+          gh release edit v0.1.1 --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/main" -f sha="$GITHUB_SHA" -F force=false --jq .object.sha
