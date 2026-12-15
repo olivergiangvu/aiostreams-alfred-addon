@@ -31,6 +31,12 @@ import Foundation
             originTitle: rememberedItem, originItem: rememberedItem, parentMode: "search", parentKey: "all|A+B", parentOffset: 12, filter: "all", depth: 1)
         let discoveryKey = discovery.encoded()!
         assert(PreviewPresentation.FilmographyContext.decode(discoveryKey)?.parentKey == "all|A+B")
+        // Profile-first traversal reuses the same context, even when returning
+        // from a filtered credit page or a nested discovery.
+        let profileContext = PreviewPresentation.FilmographyContext.decode(discoveryKey)!
+        assert(profileContext.originTitle == rememberedItem && profileContext.personID == rememberedVersion)
+        assert(profileContext.parentOffset == 12 && profileContext.parentMode == "search")
+        assert(PreviewPresentation.FilmographyContext.decode(profileContext.encoded()!)?.originItem == rememberedItem)
         var filtered = discovery
         filtered.filter = "movies"
         assert(filtered.types == "Movie")
