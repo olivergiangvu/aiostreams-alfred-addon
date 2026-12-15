@@ -273,7 +273,7 @@ def ui():
                 arrows.append(shortcut("→", action("detail-arrow", "{var:activeView}", identifier, "right", "{var:heroTargetKind}")))
             # Keep the original buttons and action events; only add a shortcut scope.
             rows.append(view("stack", [control], id=identifier + "ArrowZone", shortcuts=arrows,
-                             constraints={"size": {"width": widths[index], "height": 30}}))
+                             constraints={"size": {"width": widths[index], "height": 30 if episode else 28}}))
         return rows
     hero_buttons = inline("horizontal", arrow_action_row([
         icon_button("heroPlay", "Play", "play.fill", action("open", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", ""),
