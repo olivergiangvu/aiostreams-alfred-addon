@@ -2242,6 +2242,11 @@ enum PreviewPrefetch {
             }
             return infoFocusUpdate(target: target, cast: a[3], crew: a[4], field: field)
         }
+        if command == "detail-arrow" {
+            guard a.count == 4, let target = PreviewPresentation.detailActionNeighbor(view: a[0], current: a[1],
+                direction: a[2], playable: ["Movie", "Episode"].contains(a[3])) else { return [:] }
+            return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
+        }
         if command == "window-tab" {
             guard a.count == 1 else { return [:] }
             let parts = a[0].components(separatedBy: "|")
