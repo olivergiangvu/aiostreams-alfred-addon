@@ -96,6 +96,9 @@ struct JellyfinMediaSource: Decodable {
     let Container: String?
     let SupportsDirectPlay: Bool?
     let SupportsDirectStream: Bool?
+    // Only decoded in memory; never included in the source display snapshot.
+    let Path: String?
+    let RequiredHttpHeaders: [String: String]?
     // Match Desktop's isNotice() and conservatively handle older server labels.
     var isNotice: Bool {
         if Type?.lowercased() == "placeholder" { return true }
@@ -425,6 +428,26 @@ struct JellyfinClient {
             query: [.init(name: "UserId", value: login.User.Id)], method: favorite ? "POST" : "DELETE")
         guard result.IsFavorite == favorite else { throw AIOClientError.invalidResponse }
         return result
+    }
+
+    // AIOStreams direct URL parity: preserve the original HTTP(S) address,
+    // especially HLS relative segments. Fall back to the authenticated stream
+    // route for a version with no usable direct address. Never use an item alias.
+    func copyStreamLink(itemID: String, source: JellyfinMediaSource) throws -> URL {
+        let id = try AIOStreamsLink.normalizedID(itemID)
+        guard let version = source.explicitVersionID(itemID: id) else { throw AIOClientError.invalidID }
+        if let raw = source.Path, raw.rangeOfCharacter(from: .controlCharacters) == nil,
+           let parts = URLComponents(string: raw), let scheme = parts.scheme?.lowercased(),
+           ["https", "http"].contains(scheme), let host = parts.host, !host.isEmpty,
+           let url = URL(string: raw) {
+            return url
+        }
+        guard let login else { throw AIOClientError.unauthenticated }
+        return try endpoint("Videos/\(id)/stream", query: [
+            .init(name: "static", value: "true"),
+            .init(name: "MediaSourceId", value: version),
+            .init(name: "ApiKey", value: login.AccessToken)
+        ])
     }
 
     func playbackInfo(itemID: String) async throws -> JellyfinPlaybackInfo {
