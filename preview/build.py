@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.0-alpha.4.10"
+VERSION = "2.0.0-alpha.4.11"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -63,7 +63,7 @@ SHORTCUT_GROUPS = (
 )
 BUTTON_SHORTCUTS = {identifier: (title, key) for _, entries in SHORTCUT_GROUPS
                     for key, title, identifiers in entries for identifier in identifiers}
-BUTTON_SHORTCUTS["find"] = ("Submit search", "↩")
+BUTTON_SHORTCUTS["find"] = BUTTON_SHORTCUTS["similarFind"] = ("Submit search", "↩")
 # Command-C belongs to the focused content zone, not the window/search field.
 ROOT_SHORTCUTS = {key for _, entries in SHORTCUT_GROUPS for key, _, _ in entries} - {"⌘C"}
 
@@ -79,7 +79,7 @@ def action(*args):
             {"type": "json", "src": {"update": {"relayout": False, "ids": {"status": {"text": "Resolving stream link…"}}}}},
             {"type": "script", "src": "run", "args": ["ui", *args], "async": True},
         ]
-    if args[0] in ("init", "focus-content", "focus-filter", "help-toggle", "focus-zone", "window-tab", "detail-arrow", "search-down", "similar-focus", "info-focus", "info-selection", "copy-source-filename", "copy-info", "source-filter", "diagnostic-copy"):
+    if args[0] in ("init", "focus-content", "focus-filter", "help-toggle", "focus-zone", "window-tab", "detail-arrow", "search-down", "similar-focus", "search-focus", "info-focus", "info-selection", "copy-source-filename", "copy-info", "source-filter", "diagnostic-copy"):
         return {"type": "script", "src": "run", "args": ["ui", *args], "async": False}
     # Match Popped's short begin + asynchronous load pattern.
     return [
@@ -91,6 +91,8 @@ def ui():
     def focus(target):
         return {"type": "json", "variables": {"focusZone": target},
                 "src": {"update": {"relayout": False, "ids": {target: {"focus": True}}}}}
+    def search_focus():
+        return action("search-focus", "{var:activeView}", "{var:browseMode}", "{var:sourceLoadingActive}", "{var:helpOpen}")
     def tab_focus(target, backwards=False):
         return tab_keys(focus(target), backwards=backwards)
     def tab_content(backwards=False):
@@ -110,11 +112,11 @@ def ui():
     def keys(target, activate, grid=False):
         return [shortcut("↑", move(target, "up")), shortcut("↓", move(target, "down")),
                 *([shortcut("←", move(target, "left")), shortcut("→", move(target, "right"))] if grid else []),
-                shortcut("↩", activate), shortcut("⌘L", focus("search")),
-                *tab_focus({"catalogRows": "catalogFilter", "sourceRows": "sourceFilter",
-                            "heroRows": "episodePlay", "seasonGrid": "heroMore"}.get(target, "search")),
-                *tab_focus({"catalogRows": "catalogFilter", "sourceRows": "sourceNative",
-                            "heroRows": "search", "seasonGrid": "search"}.get(target, "search"), backwards=True)]
+                shortcut("↩", activate), shortcut("⌘L", search_focus() if target == "posters" else focus("search")),
+                *(tab_keys(search_focus()) if target == "posters" else tab_focus({"catalogRows": "catalogFilter", "sourceRows": "sourceFilter",
+                            "heroRows": "episodePlay", "seasonGrid": "heroMore"}.get(target, "search"))),
+                *(tab_keys(search_focus(), backwards=True) if target == "posters" else tab_focus({"catalogRows": "catalogFilter", "sourceRows": "sourceNative",
+                            "heroRows": "search", "seasonGrid": "search"}.get(target, "search"), backwards=True))]
     # Native actioned, one activation handler only. Remember clicked UID
     # independently of selection-change ordering and mouse hover.
     click_selection = {"selection": {"allowempty": False, "hover": False}}
@@ -191,7 +193,7 @@ def ui():
         return action("page", direction, "{var:browseMode}|{var:browseKey}", "{var:browseOffset}", "{var:browsePageSize}")
     # Native textfield actioned handles Return, including text composition.
     # Immediate JSON feedback does not wait for a helper or network request.
-    def search_action(mode, *args):
+    def search_action(mode, *args, similar=False):
         return [
             {"type": "json", "src": {"pulse": {"interval": 0},
                 "update": {"relayout": True, "ids": {
@@ -199,7 +201,7 @@ def ui():
                     "searchIndicator": {"hidden": False},
                     "searchIndicatorText": {"text": "Searching…" if mode == "submit" else "Opening search results…"},
                     "status": {"text": "Searching…" if mode == "submit" else "Opening search results…"}}}}},
-            {"type": "script", "src": "run", "args": ["search-action", mode, *args], "async": True}
+            {"type": "script", "src": "run", "args": ["search-action-similar" if similar else "search-action", mode, *args], "async": True}
         ]
     submit_search = search_action("submit", "{value:search.text}")
     return_search = search_action("return", "{var:lastSearchKey}", "{var:lastSearchOffset}")
@@ -209,6 +211,12 @@ def ui():
         "font": {"size": 15}, "events": [event("actioned", search_action("submit", "{value:self.text}"))],
         "constraints": {"size": {"height": 36}}
     }
+    # Separate, statically declared Search responder for Similar only. Never
+    # mutate a live view's shortcuts or hide the focusable child itself.
+    similar_search = {**search, "id": "similarSearch", "focus": False,
+        "events": [event("actioned", search_action("submit", "{value:self.text}", similar=True))]}
+    similar_find = button("similarFind", "", search_action("submit", "{value:similarSearch.text}", similar=True),
+                          image={"type": "symbol", "src": "magnifyingglass", "size": {"width": 16}})
     settings_action = action("settings", "{var:activeView}", "{value:posters.selected.uid}", "{value:results.selected.uid}", "{value:heroRows.selected.uid}", "{value:seasonGrid.selected.uid}", "{value:catalogRows.selected.uid}", "{value:sourceRows.selected.uid}")
     watch_toggle = action("watch-toggle", "{var:activeView}", "{value:posters.selected.itemID}", "{value:posters.selected.kind}",
                           "{value:results.selected.itemID}", "{value:results.selected.kind}", "{var:heroID}", "{var:heroKind}",
@@ -291,17 +299,14 @@ def ui():
                              "{var:sourceReturn}", "{var:sourceTitle}", "{value:sourceRows.selected.uid}", "{var:sourceFilterTerm}")
     similar_refresh = refresh_context
     # Same native button + single shortcut scope pattern as the accepted hero actions.
-    similar_refresh_row = button("similarRefresh", "Refresh", similar_refresh, hidden=True, bordered=True,
+    similar_refresh_row = button("similarRefresh", "Refresh", similar_refresh, bordered=True,
                                  constraints={"size": {"width": 100, "height": 24}})
-    # Restore the original, single Alpha.4.3 Search shortcut for non-Similar screens.
-    # PreviewPresentation.searchInputShortcuts installs a literal native focus action
-    # on this same scope when a Similar screen is rendered.
+    # Keep the original single Alpha.4.3 Search shortcut on its regular scope.
     search_down = action("search-down", "{var:heroTargetKind}",
                          "{var:activeView}|{var:contentFocus}|{var:sourceLoadingActive}|{var:helpOpen}|{var:infoCastFirst}|{var:infoCrewFirst}|{var:infoFieldFirst}|{var:infoFieldSelected}")
-    # Refresh's arrows use the same native JSON mechanism as the accepted probe.
-    # Empty grids keep focus on Refresh.
-    native_refresh_down = {"type": "json", "variables": {"focusZone": "{var:similarRefreshDownTarget}"},
-        "src": {"update": {"relayout": False, "ids": "{var:similarRefreshDownIDs}"}}}
+    # Literal targets as in the accepted probe. Only the containing scope is
+    # toggled; the native button and its shortcuts are constructed together.
+    native_refresh_down = focus("posters")
     hero_buttons = inline("horizontal", arrow_action_row([
         icon_button("heroPlay", "Play", "play.fill", action("open", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", ""),
                     constraints={"size": {"width": 150, "height": 28}}),
@@ -802,21 +807,30 @@ def ui():
     root = inline("vertical", [
         view("border", [
             region(toolbar, "right", {"width": 506}, left=16),
-            region(view("border", [
-                region(icon_button("find", "Submit search", "magnifyingglass", submit_search), "right", {"width": 36}, left=4),
-                region(view("stack", [search],
-                            id="searchInputZone", shortcuts=[shortcut("↓", search_down),
-                                       *tab_content(), *tab_content(backwards=True)]), "centre")
-            ], id="searchGroup"), "centre")
+            region(view("stack", [
+                view("border", [
+                    region(icon_button("find", "Submit search", "magnifyingglass", submit_search), "right", {"width": 36}, left=4),
+                    region(view("stack", [search],
+                                id="searchInputZone", shortcuts=[shortcut("↓", search_down),
+                                           *tab_content(), *tab_content(backwards=True)]), "centre")
+                ], id="searchGroup"),
+                view("border", [
+                    region(similar_find, "right", {"width": 36}, left=4),
+                    region(view("stack", [similar_search], id="similarSearchInputZone",
+                                shortcuts=[shortcut("↓", focus("similarRefresh")),
+                                           *tab_focus("similarRefresh"), *tab_focus("similarRefresh", backwards=True)]), "centre")
+                ], id="similarSearchGroup", hidden=True)
+            ], id="searchGroupHost"), "centre")
         ], constraints={"size": {"height": 36}}),
         sized(view("border", [region(heading_zone, "centre"),
                              region(view("stack", [search_scopes,
                                  view("stack", [similar_refresh_row],
-                                     id="similarRefreshZone",
+                                     id="similarRefreshZone", hidden=True,
                                      constraints={"position": "right", "size": {"width": 100, "height": 24}},
                                      shortcuts=[shortcut("↩", similar_refresh),
                                                 shortcut("↓", native_refresh_down),
-                                                shortcut("↑", focus("search"))])
+                                                shortcut("↑", focus("similarSearch")),
+                                                *tab_focus("posters"), *tab_focus("similarSearch", backwards=True)])
                              ]), "right", {"width": 308}, left=8)]), 24),
         content, pager
     ], spacing=8, padding=16, id="foreground")
@@ -831,8 +845,8 @@ def ui():
     ], id="root", cliptobounds=True,
         events=[event("preload", action("init", "{var:query}")),
                 event("launched", action("launch", "{var:query}"))],
-        shortcuts=[shortcut("⌘L", focus("search")),
-                   shortcut("⌘F", action("focus-filter", "{var:activeView}", "{var:sourceLoadingActive}", "{var:helpOpen}")),
+        shortcuts=[shortcut("⌘L", search_focus()),
+                   shortcut("⌘F", action("focus-filter", "{var:activeView}", "{var:sourceLoadingActive}", "{var:helpOpen}", "{var:browseMode}")),
                    shortcut("⌘⇧F", source_filter_clear),
                    shortcut("⌘K", help_action(True)),
                    shortcut("⌘⇧K", help_action(False)),
@@ -871,8 +885,6 @@ def ui():
                    *[shortcut("⌥" + str(i + 1), category_key(group))
                      for i, group in enumerate(("all", "series", "movies", "collections", "other", "favorites"))]])
     return {"bundleid": BUNDLE,
-            "variables": {"similarRefreshDownIDs": {"similarRefresh": {"focus": True}},
-                          "similarRefreshDownTarget": "similarRefresh"},
             "variablesconfig": {"query": {"src": "args[0]", "default": ""},
             "requestID": {"default": ""}, "clickArm": {"default": ""}, "clickBefore": {"default": ""}, "focusedReady": {"default": ""}, "activeView": {"default": "list"}, "browseMode": {"default": "resume"},
             "prefetchID": {"default": ""}, "prefetchKind": {"default": ""},
@@ -1137,13 +1149,22 @@ def validate_navigation_layout(document):
         assert down["args"] == ["ui", "detail-arrow", "{var:activeView}", identifier, "down", "{var:heroTargetKind}"]
     assert components["heroSimilar"]["events"][0]["action"] == global_keys["⌘⇧M"]
     assert next(entry["action"] for entry in components["heroSimilarArrowZone"]["shortcuts"] if entry["shortcut"] == "↩") == global_keys["⌘⇧M"]
-    assert components["similarRefresh"]["hidden"] is True
-    assert not components["similarRefreshZone"].get("hidden", False)
+    assert not components["similarRefresh"].get("hidden", False)
+    assert components["similarRefreshZone"]["hidden"] is True
+    assert components["similarSearchGroup"]["hidden"] is True
+    assert not components["searchGroup"].get("hidden", False)
+    assert [child["id"] for child in components["similarSearchInputZone"]["components"]] == ["similarSearch"]
+    similar_search_keys = {entry["shortcut"]: entry["action"] for entry in components["similarSearchInputZone"]["shortcuts"]}
+    assert similar_search_keys["↓"]["src"]["update"]["ids"] == {"similarRefresh": {"focus": True}}
+    assert similar_search_keys["↓"]["type"] == "json"
+    assert components["similarSearch"]["events"][0]["action"][1]["args"] == ["search-action-similar", "submit", "{value:self.text}"]
+    assert components["similarFind"]["events"][0]["action"][1]["args"] == ["search-action-similar", "submit", "{value:similarSearch.text}"]
+    assert global_keys["⌘L"]["args"][1] == "search-focus"
     refresh_arrows = {entry["shortcut"]: entry["action"] for entry in components["similarRefreshZone"]["shortcuts"]}
     assert refresh_arrows["↩"] == global_keys["⌘R"]
     assert refresh_arrows["↓"]["type"] == refresh_arrows["↑"]["type"] == "json"
-    assert refresh_arrows["↓"]["src"]["update"]["ids"] == "{var:similarRefreshDownIDs}"
-    assert refresh_arrows["↑"]["src"]["update"]["ids"] == {"search": {"focus": True}}
+    assert refresh_arrows["↓"]["src"]["update"]["ids"] == {"posters": {"focus": True}}
+    assert refresh_arrows["↑"]["src"]["update"]["ids"] == {"similarSearch": {"focus": True}}
     assert global_keys["⌘⇧M"][0]["args"][-1] == "{var:heroName}"
     assert components["similarRefresh"]["events"][0]["action"] == global_keys["⌘R"]
     assert components["sourceRefresh"]["events"][0]["action"] == global_keys["⌘R"]

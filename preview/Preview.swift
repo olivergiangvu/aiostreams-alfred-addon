@@ -708,14 +708,15 @@ enum PreviewPrefetch {
                 }
                 emit(["variables": variables, "pulse": pulse,
                       "update": ["relayout": loading || cancel, "ids": ids]])
-            case "search-action":
+            case "search-action", "search-action-similar":
+                let searchTarget = args.first == "search-action-similar" ? "similarSearch" : "search"
                 let arguments = Array(args.dropFirst())
                 guard let command = PreviewPresentation.searchActionCommand(arguments) else {
                     let message = arguments.first == "return"
                         ? "No previous search. Type a title and press Return."
                         : "Enter at least two characters to search."
-                    emit(searchIndicatorFinished(["variables": ["focusZone": "search"], "update": ["relayout": false,
-                          "ids": ["search": ["focus": true], "status": ["text": message]]]]))
+                    emit(searchIndicatorFinished(["variables": ["focusZone": searchTarget], "update": ["relayout": false,
+                          "ids": [searchTarget: ["focus": true], "status": ["text": message]]]]))
                     return
                 }
                 let id = try PreviewRequest.begin()
@@ -741,9 +742,9 @@ enum PreviewPrefetch {
                         message = (error as? AIOClientError)?.description ?? "Search unavailable. Try again."
                     }
                     emit(completed(["variables": ["requestID": id, "clickArm": "", "clickBefore": "",
-                                                   "focusZone": "search"],
+                                                   "focusZone": searchTarget],
                                     "pulse": ["interval": 0], "update": ["relayout": false,
-                                    "ids": ["search": ["focus": true], "status": ["text": message]]]]))
+                                    "ids": [searchTarget: ["focus": true], "status": ["text": message]]]]))
                 }
             case "page-key":
                 guard [11, 12].contains(args.count), PreviewRequest.current(args[1]),
@@ -847,7 +848,7 @@ enum PreviewPrefetch {
                 emit(searchIndicatorFinished(["variables": ["requestID": "", "focusedReady": ""], "update": ["ids": ["status": ["text": message]]]]))
             } else if args.first == "load" || args.first == "focused-load" {
                 emit(args.count > 1 && PreviewRequest.current(args[1]) ? completed(update(["status": ["text": message]])) : [:])
-            } else if args.first == "search-action" {
+            } else if ["search-action", "search-action-similar"].contains(args.first ?? "") {
                 emit(searchIndicatorFinished(update(["status": ["text": message]])))
             } else if args.first == "ui" { emit(update(["status": ["text": message]])) }
             else { print(message); exit(1) }
@@ -937,10 +938,11 @@ enum PreviewPrefetch {
             let searchVisible = view == "grid" && variables["browseMode"] as? String == "search"
             let filmographyVisible = view == "grid" && variables["browseMode"] as? String == "filmography"
             let similarVisible = view == "grid" && variables["browseMode"] as? String == "similar"
-            ids["similarRefresh"] = ["hidden": !similarVisible]
-            // Update the actual local shortcut array, not a global key handler.
-            // The Similar Search Down action contains a literal target and no script.
-            ids["searchInputZone"] = ["shortcuts": PreviewPresentation.searchInputShortcuts(similar: similarVisible)]
+            // Swap preconstructed native scopes by visibility only. Never mutate
+            // shortcuts on an existing responder or hide its individual child.
+            ids["similarRefreshZone"] = ["hidden": !similarVisible]
+            ids["similarSearchGroup"] = ["hidden": !similarVisible]
+            ids["searchGroup"] = ["hidden": similarVisible]
             let profileVisible = view == "person-profile"
             ids["searchScopes"] = ["hidden": !(searchVisible || filmographyVisible)]
             ids["personProfile"] = ["hidden": !filmographyVisible, "text": "Profile"]
@@ -987,9 +989,6 @@ enum PreviewPrefetch {
             }
             ids["keyboardLegend"] = ["text": legend + " · ⌘K Shortcuts"]
             var vars = variables
-            let refreshDown = similarVisible && (variables["similarHasRows"] as? String == "1") ? "posters" : "similarRefresh"
-            vars["similarRefreshDownTarget"] = refreshDown
-            vars["similarRefreshDownIDs"] = [refreshDown: ["focus": true]] as UI
             if searchVisible {
                 let key = variables["browseKey"] as? String ?? ""
                 let parsed = key.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
@@ -1000,6 +999,7 @@ enum PreviewPrefetch {
                 var searchField = ids["search"] as? UI ?? [:]
                 searchField["text"] = term
                 ids["search"] = searchField
+                ids["similarSearch"] = ["text": term]
             }
             vars["helpOpen"] = "0"
             let primary = PreviewPresentation.contentFocusTarget(view: view)
@@ -1019,7 +1019,7 @@ enum PreviewPrefetch {
                 var searchControl = ids["search"] as? UI ?? [:]
                 searchControl.removeValue(forKey: "focus")
                 ids["search"] = searchControl
-                ids["similarRefresh"] = ["hidden": false, "focus": true]
+                ids["similarRefresh"] = ["focus": true]
             }
             if ["info", "person-profile"].contains(view) {
                 let zones = PreviewPresentation.infoZones(view: view, cast: vars["infoCastFirst"] as? String ?? "",
@@ -2433,6 +2433,11 @@ enum PreviewPrefetch {
             similarTrace(target == "search" ? "refresh arrow to search" : (target == "posters" ? "refresh arrow to posters" : "refresh arrow stays"))
             return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
         }
+        if command == "search-focus" {
+            guard a.count == 4 else { return [:] }
+            let target = PreviewPresentation.searchFocusTarget(view: a[0], mode: a[1], loading: a[2] == "1", help: a[3] == "1")
+            return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
+        }
         if command == "search-down" {
             guard [2, 3].contains(a.count) else { similarTrace("search arrow rejected: argument count"); return [:] }
             let parts = a[1].components(separatedBy: "|")
@@ -2471,8 +2476,9 @@ enum PreviewPrefetch {
             return ["variables": variables, "update": ["relayout": true, "ids": ids]]
         }
         if command == "focus-filter" {
-            guard a.count == 1 || (a.count == 3 && a[1] != "1" && a[2] != "1") else { return [:] }
-            let target = a.first == "catalogPicker" ? "catalogFilter" : (a.first == "source" ? "sourceFilter" : "search")
+            guard a.count == 1 || ([3, 4].contains(a.count) && a[1] != "1" && a[2] != "1") else { return [:] }
+            let target = a.first == "catalogPicker" ? "catalogFilter" : (a.first == "source" ? "sourceFilter" :
+                PreviewPresentation.searchFocusTarget(view: a.first ?? "", mode: a.count == 4 ? a[3] : ""))
             return ["variables": ["focusZone": target, "helpOpen": "0"], "update": ["relayout": false, "ids": [
                 "shortcutOverlay": ["hidden": true], target: ["focus": true]
             ]]]

@@ -51,3 +51,5 @@ Alpha.4.8: Refresh button itself is the single focus target; Search Down and Ref
 Alpha.4.9: Cmd+R unchanged. Restore earlier Search Down payload; native JSON focus for Refresh Up/Down. Temporary fixed native navigation markers in Alfred Workflow Debugger, prefixed AIO-NAV. No additional global shortcut.
 
 Alpha.4.10: More Like This uses a native Search Down action on its local Search scope. Other screens restore the Alpha.4.3 Search shortcut. Refresh Up/Down native actions; Return and Cmd+R use the same refresh route. Temporary native log action chains removed.
+
+Alpha.4.11: Similar has its own static Search scope with the same appearance as normal Search. Down targets Refresh; Refresh Up targets that Search field, Down targets posters, Return shares Cmd+R. Cmd+L and Cmd+F route to the visible Search field. No live shortcut-array changes.
