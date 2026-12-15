@@ -536,13 +536,19 @@ enum PreviewPrefetch {
                     "sourceLoadingTitle": ["text": title ?? "Selected title"],
                     "status": ["text": loading ? "Finding available sources…" : (cancel ? "Source search cancelled." : "Loading…")]
                 ]
+                var pulse: UI = ["interval": 0]
                 if loading {
                     ids["sourceCancel"] = ["focus": true]
                     var paths: [String: String] = [:]
                     if let itemID = PreviewPresentation.sourceLoadingItemID(command),
                        let account = try? PreviewKeychain.active() {
-                        paths = PreviewArtwork.sourceContext(account: account, itemID: itemID,
-                                                             includeBackdrop: PreviewPreferences.load().detailBackdrop).paths
+                        let art = PreviewArtwork.sourceContext(account: account, itemID: itemID,
+                                                              includeBackdrop: PreviewPreferences.load().detailBackdrop)
+                        paths = art.paths
+                        if art.needsArtwork {
+                            pulse = ["src": "run", "args": ["source-loading-artwork", id, itemID, title ?? "Selected title"],
+                                     "interval": 0, "now": true]
+                        }
                     }
                     ids.merge(sourceArtUpdates(paths, context: title ?? "Selected title", loading: true)) { _, new in new }
                 }
@@ -555,7 +561,7 @@ enum PreviewPrefetch {
                     ids["diagnosticCopy"] = ["enabled": false]
                     variables["diagnosticReport"] = ""
                 }
-                emit(["variables": variables, "pulse": ["interval": 0],
+                emit(["variables": variables, "pulse": pulse,
                       "update": ["relayout": loading || cancel, "ids": ids]])
             case "search-action":
                 let arguments = Array(args.dropFirst())
@@ -652,9 +658,9 @@ enum PreviewPrefetch {
                 let result = await PreviewPrefetch.run(requestID: args[1], id: args[2], kind: args[3],
                                                        sampledID: args[4], sampledKind: args[5])
                 emit(PreviewRequest.current(args[1]) ? result : [:])
-            case "source-artwork":
+            case "source-artwork", "source-loading-artwork":
                 guard args.count == 4, PreviewRequest.current(args[1]) else { emit([:]); return }
-                let result = await completeSourceArtwork(requestID: args[1], itemID: args[2], context: args[3])
+                let result = await completeSourceArtwork(requestID: args[1], itemID: args[2], context: args[3], loading: args[0] == "source-loading-artwork")
                 emit(PreviewRequest.current(args[1]) ? result : [:])
             case "continue-expand":
                 guard args.count == 4, PreviewRequest.current(args[1]) else { emit([:]); return }
@@ -907,8 +913,9 @@ enum PreviewPrefetch {
 
     // Artwork missing on the first visit is fetched after the source list is
     // already interactive. Never call PlaybackInfo or change list focus here.
-    static func completeSourceArtwork(requestID: String, itemID: String, context: String) async -> UI {
-        let stop: UI = ["pulse": ["interval": 0]]
+    static func completeSourceArtwork(requestID: String, itemID: String, context: String, loading: Bool = false) async -> UI {
+        // A late loading-only result must never change the source list or its pulse.
+        let stop: UI = loading ? [:] : ["pulse": ["interval": 0]]
         guard PreviewRequest.current(requestID),
               let account = try? PreviewKeychain.active(), let client = try? account.client(),
               let item = try? await client.item(itemID: itemID, timeout: 3),
@@ -931,8 +938,9 @@ enum PreviewPrefetch {
         guard PreviewRequest.current(requestID) else { return [:] }
         PreviewArtwork.rememberSourceContext(artItem, for: itemID, account: account, metadataResolved: true)
         let art = PreviewArtwork.sourceContext(account: account, itemID: itemID, includeBackdrop: includeBackdrop)
-        return ["pulse": ["interval": 0], "update": ["relayout": true,
-                 "ids": sourceArtUpdates(art.paths, context: context, loading: false)]]
+        var result = stop
+        result["update"] = ["relayout": true, "ids": sourceArtUpdates(art.paths, context: context, loading: loading)]
+        return result
     }
 
     static func render(_ page: JellyfinPage, title: String, account: PreviewAccount,
@@ -1965,43 +1973,47 @@ enum PreviewPrefetch {
             }
             return update(["status": ["text": copied ? "Copied \(label) to clipboard." : "Could not copy metadata."]])
         }
-        if command == "copy-context" {
-            guard a.count == 8, a[0] == "source", a[1] != "1", a[2] != "1",
+        if command == "copy-source-link" {
+            guard a.first == "source", a.count >= 4,
+                  a[1] != "1", a[2] != "1",
                   PreviewRequest.current(a[3]) else { return [:] }
             let requestID = a[3]
+            guard a.count == 7 else {
+                return update(["status": ["text": "Copy Link: incomplete action. Refresh sources."]])
+            }
             guard let id = try? AIOStreamsLink.normalizedID(a[5]),
-                  let version = try? AIOStreamsLink.normalizedID(a[6]),
-                  let snapshot = PreviewSourceSnapshot.load(a[4], itemID: id),
+                  let version = try? AIOStreamsLink.normalizedID(a[6]) else {
+                return update(["status": ["text": "Copy Link: no valid source selected."]])
+            }
+            guard let snapshot = PreviewSourceSnapshot.load(a[4], itemID: id),
                   snapshot.rows.contains(where: { $0["version"] == version && $0["itemID"] == id }) else {
-                return update(["status": ["text": "Select a playable source first, or refresh sources."]])
+                return update(["status": ["text": "Copy Link: source list expired. Refresh sources."]])
             }
             guard let account = try? PreviewKeychain.active(), let client = try? account.client() else {
                 return update(["status": ["text": "Connect your account before copying a link."]])
             }
             do {
-                // Reuse the server's current PlaybackInfo memo where available.
-                // Never write raw paths, headers or tokens to a snapshot or UI.
-                let info = try await client.playbackInfo(itemID: id)
+                let link = try await client.resolveCopyStreamLink(itemID: id, versionID: version)
                 guard PreviewRequest.current(requestID) else { return [:] }
-                guard let source = info.availableSources.first(where: { $0.explicitVersionID(itemID: id) == version }) else {
-                    return update(["status": ["text": "Selected source is no longer available. Refresh sources."]])
-                }
-                let link = try client.copyStreamLink(itemID: id, source: source)
                 let copied = await MainActor.run {
                     guard PreviewRequest.current(requestID) else { return false }
+                    let item = NSPasteboardItem()
+                    guard item.setString(link.absoluteString, forType: .string) else { return false }
+                    _ = item.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
                     NSPasteboard.general.clearContents()
-                    guard NSPasteboard.general.setString(link.absoluteString, forType: .string) else { return false }
-                    _ = NSPasteboard.general.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
-                    return true
+                    return NSPasteboard.general.writeObjects([item])
                 }
                 guard PreviewRequest.current(requestID) else { return [:] }
-                let needsHeaders = !(source.RequiredHttpHeaders ?? [:]).isEmpty
                 return update(["status": ["text": copied
-                    ? (needsHeaders ? "Stream link copied · Player may need HTTP headers." : "Stream link copied · Keep private.")
-                    : "Could not copy stream link."]])
+                    ? "Stream link copied · Keep private."
+                    : "Copy Link: clipboard write failed."]])
             } catch {
                 guard PreviewRequest.current(requestID) else { return [:] }
-                return update(["status": ["text": "Could not resolve stream link. Refresh or retry."]])
+                let reason: String
+                if let safe = error as? AIOClientError { reason = safe.description }
+                else if let network = error as? URLError, network.code == .timedOut { reason = "Request timed out." }
+                else { reason = "Network or response error." }
+                return update(["status": ["text": "Copy Link: \(reason) Refresh or retry."]])
             }
         }
         if command == "copy-source-filename" {
