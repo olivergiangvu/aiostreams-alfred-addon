@@ -31,3 +31,5 @@ Customizable per-action in-window shortcuts remain a separate feature. The nativ
 ## Current navigation
 
 Return in Search or magnifier submits; Cmd+1 restores last search, Cmd+L focuses input. Cmd+2 Continue Watching, Cmd+3 Catalogs, Cmd+4 Favorites, Cmd+5 Pinned Catalogs. Cmd+Shift+B toggles media Favorite; Cmd+Shift+P toggles catalog pin. Cmd+K opens contextual shortcuts.
+
+In Series Details and Episodes, Cmd+P uses the existing contextual Play / Resume action (resolved next/resumable episode or selected episode respectively). Up from the season grid reaches the first available title action; Down from title or episode actions returns to the grid/list without changing selection.

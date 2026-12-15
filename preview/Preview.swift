@@ -863,11 +863,11 @@ enum PreviewPrefetch {
             case "catalogPicker":
                 legend = "↵ Open · ⌘⇧P Pin / Unpin · ⌥1–6 Category · ⌘F Filter · ⌘[ Back"
             case "season":
-                legend = "↑↓ Sections · ←→ Select · ↵ Episodes / Action · ⌘←/→ Seasons · ⌘[ Back"
+                legend = "↑↓ Sections · ←→ Select · ↵ Episodes / Action · ⌘P Play / Resume · ⌘←/→ Page · ⌘[ Back"
             case "hero":
-                legend = "↑↓ Episodes · ←→ List / Actions · ↵ Play / Action · ⌘↑ Seasons · ⌘←/→ Page"
+                legend = "↑↓ Episodes · ←→ List / Actions · ⌘P Play / Resume · ⌘↑ Seasons · ⌘←/→ Page"
             case "movie":
-                legend = "⌘P Play · ⌘S Sources · ⌘⇧B Favorites · ⌘I Info · ⌘[ Back"
+                legend = "⌘P Play / Resume · ⌘S Sources · ⌘⇧B Favorites · ⌘I Info · ⌘[ Back"
             case "source":
                 legend = "↵ Play · ⌘F Filter · ⌘⇧F Clear · ⌘R Refresh · ⌘C Copy Link · ⌘[ Back"
             case "info":

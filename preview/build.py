@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.0-alpha.3.7"
+VERSION = "2.0.0-alpha.4.1"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -264,7 +264,7 @@ def ui():
             identifier = names[index]
             # Scope each arrow to the actual button, not a stale focus variable.
             arrows = [shortcut("↑", focus("heroRows" if episode else "search")),
-                      shortcut("↓", action("focus-zone", "{var:activeView}|{var:contentFocus}|{var:sourceLoadingActive}|{var:helpOpen}|{var:infoCastFirst}|{var:infoCrewFirst}|{var:infoFieldFirst}|{var:infoFieldSelected}"))]
+                      shortcut("↓", action("detail-arrow", "{var:activeView}", identifier, "down", "{var:heroTargetKind}"))]
             if index > 0:
                 arrows.append(shortcut("←", action("detail-arrow", "{var:activeView}", identifier, "left", "{var:heroTargetKind}")))
             elif episode:
@@ -392,7 +392,7 @@ def ui():
     compact_focus(season_grid, "seasonCell", "seasonFrame")
     season_grid["cell"]["init"].update({"seasonCount.hidden": True, "seasonCountText.text": ""})
     season_zone = view("stack", [season_grid], id="seasonZone", hidden=True,
-                       shortcuts=[k for k in keys("seasonGrid", season_activate, grid=True) if k["shortcut"] not in ("↑", "↓", "⇥", "\t", "⇧⇥", "⇧\t")] + [shortcut("↑", focus("heroMore"))])
+                       shortcuts=[k for k in keys("seasonGrid", season_activate, grid=True) if k["shortcut"] not in ("↑", "↓", "⇥", "\t", "⇧⇥", "⇧\t")] + [shortcut("↑", action("detail-arrow", "{var:activeView}", "seasonGrid", "up", "{var:heroTargetKind}"))])
     movie_summary = inline("vertical", [
         sized(label("movieTagline", size=15, weight="semibold", linebreak="wordwrap"), 30),
         label("movieCreditsHeading", "Cast", size=12, secondary=True),
@@ -1092,6 +1092,11 @@ def validate_navigation_layout(document):
     for identifier in ("heroPlay", "heroSources", "heroDesktop", "heroMore", "episodePlay", "heroEpisodeSources", "episodeDesktop"):
         scoped = {key["shortcut"] for key in components[identifier + "ArrowZone"]["shortcuts"]}
         assert {"↑", "↓"}.issubset(scoped), identifier
+    season_arrows = {entry["shortcut"]: entry["action"] for entry in components["seasonZone"]["shortcuts"]}
+    assert season_arrows["↑"]["args"] == ["ui", "detail-arrow", "{var:activeView}", "seasonGrid", "up", "{var:heroTargetKind}"]
+    for identifier in ("heroPlay", "heroSources", "heroDesktop", "heroMore", "episodePlay", "heroEpisodeSources", "episodeDesktop"):
+        down = next(entry["action"] for entry in components[identifier + "ArrowZone"]["shortcuts"] if entry["shortcut"] == "↓")
+        assert down["args"] == ["ui", "detail-arrow", "{var:activeView}", identifier, "down", "{var:heroTargetKind}"]
     assert components["searchScopes"]["hidden"] is True
     search_group_ids = {node.get("id") for node in walk(components["searchGroup"])}
     toolbar_ids = {node.get("id") for node in walk(components["navigationToolbar"])}

@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.0-alpha.3.7"
+    static let version = "2.0.0-alpha.4.1"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -542,6 +542,16 @@ enum PreviewPresentation {
         case "hero":
             controls = ["episodePlay", "heroEpisodeSources", "episodeDesktop"]
         default: return nil
+        }
+        // Vertical transitions are explicit: do not use stale contentFocus.
+        // Keep the selected season/episode unchanged when moving to actions.
+        if view == "season", current == "seasonGrid", direction == "up" {
+            return controls.first
+        }
+        if direction == "down", controls.contains(current) {
+            if view == "season" { return "seasonGrid" }
+            if view == "hero" { return "heroRows" }
+            return nil
         }
         guard let index = controls.firstIndex(of: current), ["left", "right"].contains(direction) else { return nil }
         let next = index + (direction == "left" ? -1 : 1)
