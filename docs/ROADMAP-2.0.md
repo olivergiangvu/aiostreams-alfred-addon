@@ -27,3 +27,8 @@ Incremental commits on development-2.0; macOS CI validates each push. Owner test
 - Resolve the exact selected version on demand via PlaybackInfo; use its direct Path where available, else the authenticated Videos stream route. Never silently substitute another version. Copy runs asynchronously and does not start playback.
 - Raw paths, headers and tokens never enter the UI payload, display snapshot or logs. Clipboard is marked concealed on a best-effort basis. Links may be private, expire, or require HTTP headers; do not share them publicly.
 - QA: test IPTV/HLS and VOD in an external player, copy after filtering, no-result state, stale version, navigation during copy, and Info shortcuts. The toolbar button operates on the highlighted row; arrow keys select without playback.
+
+### Alpha.1.2 — Row-local copy UX
+- Supersedes the alpha.1.1 toolbar button with a borderless copy icon at the trailing edge of each source row. Click resolves the cell's own version (`{data:version}`), not the currently selected row.
+- Command-C in the source list copies its focused source; the shortcut is scoped to that list so search/filter fields retain normal text copying. Info keeps Command-C for a field and Command-Shift-C for all metadata.
+- Preserve row single-click and Return playback. Native Alfred nested-button event isolation requires runtime QA: click an icon in a non-selected row and confirm it copies that row without playback, then test arrow selection, filtering and native text copy. If Alfred also dispatches the parent actioned event, this is a release blocker.
