@@ -17,7 +17,8 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.0-alpha.3"
+VERSION = "2.0.0-alpha.3.1"
+HERO_RATING_SLOTS = 12
 
 # Shared inventory for button hints, shortcut help and binding validation.
 SHORTCUT_GROUPS = (
@@ -269,9 +270,9 @@ def ui():
              "constraints": {"position": "left", "size": {"width": 224, "height": 48}}}
         ]), 48),
         sized(label("heroFacts", size=12, colour="#E6E6E6"), 17),
-        sized(view("border", [region(inline("horizontal", [*[rating_slot(i) for i in range(5)],
+        sized(view("border", [region(inline("horizontal", [*[rating_slot(i) for i in range(HERO_RATING_SLOTS)],
                                      label("ratingOverflow", size=11, colour="#E6E6E6", hidden=True)],
-                     id="heroScores", spacing=8), "left")]), 19),
+                     id="heroScores", spacing=6), "left")]), 19),
         sized(label("heroGenres", size=12, colour="#E6E6E6"), 16),
         sized(label("heroOverview", size=12, colour="#FFFFFF", linebreak="wordwrap"), 48),
     ], spacing=2)
@@ -949,6 +950,9 @@ def validate_navigation_layout(document):
     assert components["sourceCancel"]["events"][0]["action"][1]["args"][-2:] == ["{var:sourceLoadingActive}", "{var:personProfileReturn}"]
     assert components["castRows"]["events"][0]["action"][1]["args"][2] == "person-open"
     assert components["castRows"]["cols"] == 5
+    assert len(components["heroScores"]["components"]) == HERO_RATING_SLOTS + 1
+    assert components["heroScores"]["spacing"] == 6
+    assert all(components[f"rating{i}"]["hidden"] is True for i in range(HERO_RATING_SLOTS))
     assert components["personProfile"]["hidden"] is True
     for identifier, direction in (("heroPrevious", "previous"), ("heroNext", "next")):
         assert components[identifier]["events"][0]["action"] == global_keys["⌘←" if direction == "previous" else "⌘→"]
