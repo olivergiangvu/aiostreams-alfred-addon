@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.0"
+    static let version = "2.0.1-beta.1"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -309,6 +309,13 @@ enum PreviewPresentation {
         if ["Movie", "Episode"].contains(kind), ["resume", "next"].contains(mode) { return "smart-resume" }
         if kind == "Movie" { return "hero" }
         return "open"
+    }
+
+    // Episode browser playback follows the same explicit-version policy as Continue Watching.
+    // Keep the episode identity, resume offset and return route independent of the series.
+    static func episodePlaybackRoute(itemID: String, kind: String, resume: String, context: String) -> [String]? {
+        guard kind == "Episode", (try? AIOStreamsLink.normalizedID(itemID)) != nil else { return nil }
+        return ["smart-resume", itemID, kind, resume, "", "episode", context]
     }
 
     // Resume position alone does not identify a previous stream. Never
@@ -1271,6 +1278,9 @@ enum PreviewPresentation {
         case "browse-open":
             guard command.count == 7, browseActivation(kind: command[2], mode: command[5]) == "smart-resume" else { return nil }
             return title(command[1], command[2], command[6])
+        case "hero-row":
+            guard command.count == 6, episodePlaybackRoute(itemID: command[2], kind: command[3], resume: command[4], context: command[5]) != nil else { return nil }
+            return title(command[2], command[3], command[5])
         case "sources":
             guard command.count == 7 else { return nil }
             return title(command[1], command[2], command[6])
@@ -1284,6 +1294,10 @@ enum PreviewPresentation {
             return nil
         case "context-key":
             guard [29, 30].contains(command.count) else { return nil }
+            if command[1] == "play", command[2] == "hero" {
+                guard episodePlaybackRoute(itemID: command[13], kind: command[14], resume: command[15], context: command[17]) != nil else { return nil }
+                return title(command[13], command[14], command[17])
+            }
             if command[1] == "play", command.count == 30, ["resume", "next"].contains(command[29]) {
                 if command[2] == "grid" { return title(command[8], command[9], command[12]) }
                 if command[2] == "list" { return title(command[3], command[4], command[7]) }
@@ -1307,6 +1321,7 @@ enum PreviewPresentation {
         let raw: String
         switch command.first {
         case "sources", "browse-open": raw = command[1]
+        case "hero-row": raw = command[2]
         case "source-refresh": raw = command[2]
         case "dispatch": raw = command[2] == "grid" ? command[7] : command[3]
         case "context-key":

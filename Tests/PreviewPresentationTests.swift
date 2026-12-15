@@ -27,6 +27,30 @@ import Foundation
         assert(PreviewPresentation.sourceLoadingTitle(cwCommand) == "A · S01E02")
         assert(PreviewPresentation.sourceLoadingItemID(cwCommand) == rememberedItem)
         assert(PreviewPresentation.sourceLoadingTitle(["browse-open", rememberedItem, "Movie", "0", "", "search", "A"]) == nil)
+        // Episode row, mouse-confirmed activation, Play button and Cmd+P must
+        // identify exactly the same episode and share the smart-resume policy.
+        let episodeContext = "A · S01E02 · Episode 2"
+        let episodeRoute = PreviewPresentation.episodePlaybackRoute(itemID: rememberedItem, kind: "Episode", resume: "12345", context: episodeContext)
+        assert(episodeRoute == ["smart-resume", rememberedItem, "Episode", "12345", "", "episode", episodeContext])
+        assert(PreviewPresentation.episodePlaybackRoute(itemID: rememberedItem, kind: "Episode", resume: "0", context: "")?.last == "")
+        assert(PreviewPresentation.episodePlaybackRoute(itemID: rememberedItem, kind: "Unaired", resume: "0", context: episodeContext) == nil)
+        assert(PreviewPresentation.episodePlaybackRoute(itemID: "bad", kind: "Episode", resume: "0", context: episodeContext) == nil)
+        let epClick = ["hero-row", otherVersion, rememberedItem, "Episode", "12345", episodeContext]
+        assert(PreviewPresentation.sourceLoadingTitle(epClick) == episodeContext)
+        assert(PreviewPresentation.sourceLoadingItemID(epClick) == rememberedItem)
+        assert(PreviewPresentation.sourceLoadingTitle(["hero-row", otherVersion, rememberedItem, "Unaired", "0", episodeContext]) == nil)
+        var epKey = Array(repeating: "", count: 30)
+        epKey[0] = "context-key"; epKey[1] = "play"; epKey[2] = "hero"
+        epKey[13] = rememberedItem; epKey[14] = "Episode"; epKey[15] = "12345"; epKey[17] = episodeContext
+        epKey[29] = "search"
+        assert(PreviewPresentation.sourceLoadingTitle(epKey) == episodeContext)
+        assert(PreviewPresentation.sourceLoadingItemID(epKey) == rememberedItem)
+        epKey[29] = "resume"
+        assert(PreviewPresentation.sourceLoadingTitle(epKey) == episodeContext)
+        epKey[14] = "Unaired"
+        assert(PreviewPresentation.sourceLoadingTitle(epKey) == nil)
+        epKey[2] = "source"
+        assert(PreviewPresentation.sourceLoadingTitle(epKey) == nil)
         let discovery = PreviewPresentation.FilmographyContext(personID: rememberedVersion, name: "演员 · Example",
             originTitle: rememberedItem, originItem: rememberedItem, parentMode: "search", parentKey: "all|A+B", parentOffset: 12, filter: "all", depth: 1)
         let discoveryKey = discovery.encoded()!

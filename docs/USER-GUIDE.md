@@ -38,6 +38,10 @@ Continue Watching reuses the last source handed off by Alfred only if that versi
 
 Favorites are stored on the server; Pinned Catalogs are local. Favorite the parent movie/show rather than an episode or catalog.
 
+## 2.1 Episode playback — 2.0.1 candidate
+
+On the episode list, Return, a confirmed click, Play/Resume and Cmd+P use the same remembered-source validation as Continue Watching. A remembered source is reused only when it still appears in the episode's current source list; otherwise the native source picker opens. Cinematic loading is cancellable. Sources (Cmd+S) always opens the picker; Desktop (Cmd+D) explicitly opens Desktop details. Back from Sources restores the episode and page. Unaired episodes cannot start playback.
+
 ## 3. Personalize
 
 Set an optional Alfred hotkey in the workflow (Double Option or another free shortcut; no default global shortcut). Set Action to Pass through to workflow, Argument None. Settings contains display preferences, default home view, search scope, cache and timing options. Use ⌘⌥7 to cycle home view, ⌘⌥8 for footer timing and ⌘⌥9 for pinned-first ordering.

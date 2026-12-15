@@ -2286,7 +2286,7 @@ enum PreviewPrefetch {
                     route = ["resume", "next"].contains(mode)
                         ? ["smart-resume"] + selected + [view, selectedTitle] : ["open"] + selected
                 }
-                else if view == "hero" { route = ["hero-row", a[21]] + episode }
+                else if view == "hero" { route = ["hero-row", a[21]] + episode + [a[16]] }
                 else if ["season", "movie"].contains(view), ["Movie", "Episode"].contains(target[1]) { route = ["open"] + target + [""] }
                 else if view == "source" { route = ["open"] + Array(a[23...25]) + [a[15]] }
             case "seasons":
@@ -3084,7 +3084,10 @@ enum PreviewPrefetch {
                 return try await heroEpisodes(seriesID: a[0], seasonID: a[1], offset: 0, account: account, client: client, requestID: requestID)
             }
             if a[2] == "Unaired" { return update(["status": ["text": "This episode has not aired yet."]]) }
-            if a[2] == "Episode" { return try await handle(["open", a[1], "Episode", a[3], ""], requestID: requestID) }
+            if let route = PreviewPresentation.episodePlaybackRoute(itemID: a[1], kind: a[2], resume: a[3],
+                context: a.count > 4 ? a[4] : "") {
+                return try await handle(route, requestID: requestID)
+            }
             return [:]
         case "open", "details", "sources", "smart-resume":
             guard a.count >= 2, let id = try? AIOStreamsLink.normalizedID(a[0]) else { return [:] }

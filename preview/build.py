@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.0"
+VERSION = "2.0.1-beta.1"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -189,7 +189,7 @@ def ui():
                     "args": ["focused-click", "{var:requestID}", "{var:clickBefore}",
                              target, uid, *activate[1]["args"][2:]]}
         steps = [snapshot, remember, dispatch]
-        if target == "posters":
+        if target in ("posters", "heroRows"):
             # A confirmed mouse activation uses the same immediate loading UI as Return.
             prepare = {**dispatch, "async": False, "args": ["focused-prepare", *dispatch["args"][1:]]}
             load = {"type": "script", "src": "run", "async": True,
@@ -426,7 +426,7 @@ def ui():
                    "background": "#626269", "hidden": True}, 4)
         ], spacing=1), "centre")
     ], id="heroRow", padding=4, cornerradius=6)
-    hero_activate = action("hero-row", "{var:heroID}", *hero_selected)
+    hero_activate = action("hero-row", "{var:heroID}", *hero_selected, "{value:heroRows.selected.sourceContext}")
     hero_rows = dataview("heroRows", hero_row, 44, spacing=2,
                          events=native_activation("heroRows", hero_activate, episode_changed), behaviour=click_selection,
                          accessibility={"label": "Episodes. Click to select; click the focused episode or press Return to play."})
@@ -1085,7 +1085,7 @@ def validate_navigation_layout(document):
         activation = components[identifier]["events"][-1]["action"]
         assert activation[0]["variables"]["clickBefore"] == "{var:clickArm}"
         assert activation[1]["variables"]["clickArm"] == identifier + "|{value:" + identifier + ".selected.uid}"
-        assert activation[-1]["async"] is True and activation[-1]["args"][0] == ("focused-load" if identifier == "posters" else "focused-click"), identifier
+        assert activation[-1]["async"] is True and activation[-1]["args"][0] == ("focused-load" if identifier in ("posters", "heroRows") else "focused-click"), identifier
     poster_actions = components["posters"]["events"][-1]["action"]
     assert poster_actions[-2]["args"][0] == "focused-prepare" and poster_actions[-2]["async"] is False
     poster_args = poster_actions[-1]["args"]
@@ -1109,6 +1109,14 @@ def validate_navigation_layout(document):
     assert components["heroRowProgress"]["type"] == "progress"
     assert not any(n.get("id") == "episodeRating" for n in episode_nodes)
     assert components["episodePlay"]["events"][0]["triggers"] == "actioned"
+    episode_actions = components["heroRows"]["events"][-1]["action"]
+    assert episode_actions[-2]["args"][0] == "focused-prepare" and episode_actions[-2]["async"] is False
+    assert episode_actions[-2]["args"][5:] == episode_actions[-1]["args"][3:]
+    expected_episode = ["hero-row", "{var:heroID}", "{value:heroRows.selected.itemID}", "{value:heroRows.selected.kind}", "{value:heroRows.selected.resume}", "{value:heroRows.selected.sourceContext}"]
+    assert episode_actions[-1]["args"][3:] == expected_episode
+    ep_play = components["episodePlay"]["events"][0]["action"]
+    assert ep_play[0]["args"] == ["begin", *expected_episode]
+    assert ep_play[1]["args"] == ["load", "{var:requestID}", *expected_episode]
     global_keys = {x["shortcut"]: x["action"] for x in document["window"]["root"]["shortcuts"]}
     assert global_keys["⌘←"]["args"][0] == "page-key"
     assert global_keys["⌘→"]["args"][0] == "page-key"
