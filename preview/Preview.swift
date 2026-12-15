@@ -131,7 +131,7 @@ enum PreviewContinueSnapshot {
         // Explicit allowlist: sufficient for browse labels, selection and poster caching.
         let keys: Set<String> = ["Id", "Name", "Type", "ProductionYear", "SeriesId", "ParentIndexNumber", "IndexNumber",
             "UserData", "RunTimeTicks", "ImageTags", "BackdropImageTags", "ParentBackdropItemId", "ParentBackdropImageTags",
-            "SeriesPrimaryImageTag", "CollectionType", "ChildCount", "SeriesName", "IsFolder"]
+            "SeriesPrimaryImageTag", "ParentLogoItemId", "ParentLogoImageTag", "CollectionType", "ChildCount", "SeriesName", "IsFolder"]
         do {
             let items = try value.items.map { item -> JellyfinItem in
                 let encoded = try JSONEncoder().encode(item)
@@ -541,9 +541,10 @@ enum PreviewPrefetch {
                     var paths: [String: String] = [:]
                     if let itemID = PreviewPresentation.sourceLoadingItemID(command),
                        let account = try? PreviewKeychain.active() {
-                        paths = PreviewArtwork.sourceContext(account: account, itemID: itemID).paths
+                        paths = PreviewArtwork.sourceContext(account: account, itemID: itemID,
+                                                             includeBackdrop: PreviewPreferences.load().detailBackdrop).paths
                     }
-                    ids.merge(sourceArtUpdates(paths, prefix: "sourceLoading")) { _, new in new }
+                    ids.merge(sourceArtUpdates(paths, context: title ?? "Selected title", loading: true)) { _, new in new }
                 }
                 var variables: UI = ["requestID": id, "clickArm": "", "clickBefore": "",
                                      "sourceLoadingActive": (loading || cancel) ? "1" : "0", "helpOpen": "0"]
@@ -652,8 +653,8 @@ enum PreviewPrefetch {
                                                        sampledID: args[4], sampledKind: args[5])
                 emit(PreviewRequest.current(args[1]) ? result : [:])
             case "source-artwork":
-                guard args.count == 3, PreviewRequest.current(args[1]) else { emit([:]); return }
-                let result = await completeSourceArtwork(requestID: args[1], itemID: args[2])
+                guard args.count == 4, PreviewRequest.current(args[1]) else { emit([:]); return }
+                let result = await completeSourceArtwork(requestID: args[1], itemID: args[2], context: args[3])
                 emit(PreviewRequest.current(args[1]) ? result : [:])
             case "continue-expand":
                 guard args.count == 4, PreviewRequest.current(args[1]) else { emit([:]); return }
@@ -884,32 +885,54 @@ enum PreviewPrefetch {
         return ["image": image]
     }
 
-    static func sourceArtUpdates(_ paths: [String: String], prefix: String) -> UI {
-        var ids: UI = [:]
-        for (key, suffix) in [("poster", "Poster"), ("logo", "Logo")] {
-            if let path = paths[key], FileManager.default.fileExists(atPath: path) {
-                ids[prefix + suffix] = ["hidden": false, "image": ["type": "file", "src": path]]
-            } else {
-                ids[prefix + suffix] = ["hidden": true]
-            }
+    static func sourceArtUpdates(_ paths: [String: String], context: String, loading: Bool) -> UI {
+        let prefix = loading ? "sourceLoading" : "sourceHeader"
+        let backdropID = loading ? "sourceLoadingBackdrop" : "windowBackdrop"
+        let washID = loading ? "sourceLoadingWash" : "windowBackdropWash"
+        func available(_ key: String) -> String? {
+            guard let path = paths[key], FileManager.default.fileExists(atPath: path) else { return nil }
+            return path
         }
-        return ids
+        let logo = available("logo")
+        let backdrop = PreviewPreferences.load().detailBackdrop ? available("backdrop") : nil
+        let subtitle = PreviewPresentation.sourceLogoSubtitle(context)
+        return [
+            prefix + "Logo": logo.map { ["hidden": false, "image": ["type": "file", "src": $0]] as UI } ?? ["hidden": true],
+            prefix + "Title": ["text": context, "hidden": logo != nil],
+            prefix + "Context": ["text": subtitle, "hidden": logo == nil || subtitle.isEmpty],
+            backdropID: backdrop.map { ["hidden": false, "image": ["type": "file", "src": $0]] as UI } ?? ["hidden": true],
+            washID: ["hidden": backdrop == nil]
+        ]
     }
 
     // Artwork missing on the first visit is fetched after the source list is
     // already interactive. Never call PlaybackInfo or change list focus here.
-    static func completeSourceArtwork(requestID: String, itemID: String) async -> UI {
+    static func completeSourceArtwork(requestID: String, itemID: String, context: String) async -> UI {
         let stop: UI = ["pulse": ["interval": 0]]
         guard PreviewRequest.current(requestID),
               let account = try? PreviewKeychain.active(), let client = try? account.client(),
               let item = try? await client.item(itemID: itemID, timeout: 3),
               PreviewRequest.current(requestID) else { return stop }
-        _ = await PreviewArtwork(client: client, account: account).heroAssets(for: item, seasons: [], includeBackdrop: false)
+        let includeBackdrop = PreviewPreferences.load().detailBackdrop
+        var artItem = item
+        // Some episode responses omit inherited logo/backdrop tags. Prefer
+        // the parent series if it supplies missing cinematic artwork.
+        if item.Type == "Episode", let seriesID = item.SeriesId,
+           (item.ImageTags?["Logo"] == nil && item.ParentLogoImageTag == nil ||
+             includeBackdrop && PreviewArtwork.backdropCacheKey(for: item) == nil),
+           let series = try? await client.item(itemID: seriesID, timeout: 3),
+           PreviewRequest.current(requestID) {
+            let hasLogo = series.ImageTags?["Logo"] != nil || series.ParentLogoImageTag != nil
+            let hasBackdrop = PreviewArtwork.backdropCacheKey(for: series) != nil
+            if hasLogo || (includeBackdrop && hasBackdrop) { artItem = series }
+        }
         guard PreviewRequest.current(requestID) else { return [:] }
-        PreviewArtwork.rememberSourceContext(item, account: account)
-        let context = PreviewArtwork.sourceContext(account: account, itemID: itemID)
+        await PreviewArtwork(client: client, account: account).sourceAssets(for: artItem, includeBackdrop: includeBackdrop)
+        guard PreviewRequest.current(requestID) else { return [:] }
+        PreviewArtwork.rememberSourceContext(artItem, for: itemID, account: account, metadataResolved: true)
+        let art = PreviewArtwork.sourceContext(account: account, itemID: itemID, includeBackdrop: includeBackdrop)
         return ["pulse": ["interval": 0], "update": ["relayout": true,
-                "ids": sourceArtUpdates(context.paths, prefix: "sourceHeader")]]
+                 "ids": sourceArtUpdates(art.paths, context: context, loading: false)]]
     }
 
     static func render(_ page: JellyfinPage, title: String, account: PreviewAccount,
@@ -2373,13 +2396,14 @@ enum PreviewPrefetch {
                         (rows.isEmpty ? "No playable versions. Try Refresh or Desktop selector." : "No matching sources. Clear or change the filter.")
                 ]
                 if let first = visible.first?["uid"] { sourceRowsUpdate["select"] = first }
-                let sourceArt = PreviewArtwork.sourceContext(account: account, itemID: id)
+                let sourceArt = PreviewArtwork.sourceContext(account: account, itemID: id,
+                                                            includeBackdrop: PreviewPreferences.load().detailBackdrop)
                 var ids: UI = [
-                    "sourceMediaHeader": ["hidden": false], "sourceHeaderContext": ["text": context],
+                    "sourceMediaHeader": ["hidden": false],
                     "hero": ["hidden": true], "episodePanel": ["hidden": true], "infoPanel": ["hidden": true], "catalogPanel": ["hidden": true],
                     "windowBackdrop": ["hidden": true], "windowBackdropWash": ["hidden": true],
                     "details": ["hidden": true, "enabled": false], "desktop": ["hidden": true, "enabled": false], "sources": ["hidden": true, "enabled": false],
-                    "heading": ["text": "Select Source · \(context)"],
+                    "heading": ["text": "Select Source"],
                     "sourceFilter": ["text": query, "enabled": !snapshotID.isEmpty, "focus": !rows.isEmpty && visible.isEmpty],
                     "sourceFilterClear": ["enabled": !snapshotID.isEmpty],
                     "sourceSummary": ["text": status, "tooltip": status], "status": ["text": (sourceFailed ? "Source request failed" : "Choose a version") + (PreviewPreferences.load().timingVisible ? " · API " + PreviewPresentation.latencyLabel(sourceElapsed) : "")],
@@ -2389,11 +2413,11 @@ enum PreviewPrefetch {
                     "sourceNative": ["focus": rows.isEmpty],
                     "previousPage": ["enabled": false], "nextPage": ["enabled": false]
                 ]
-                ids.merge(sourceArtUpdates(sourceArt.paths, prefix: "sourceHeader")) { _, new in new }
+                ids.merge(sourceArtUpdates(sourceArt.paths, context: context, loading: false)) { _, new in new }
                 let update: UI = ["relayout": true, "ids": ids]
                 var result: UI = ["variables": variables, "update": update]
                 if requestID != nil && sourceArt.needsArtwork {
-                    result["pulse"] = ["src": "run", "args": ["source-artwork", "{var:requestID}", id],
+                    result["pulse"] = ["src": "run", "args": ["source-artwork", "{var:requestID}", id, context],
                                        "interval": 0.2, "intervalmode": "delay"]
                 }
                 return result
