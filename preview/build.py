@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.0-alpha.2"
+VERSION = "2.0.0-alpha.3"
 
 # Shared inventory for button hints, shortcut help and binding validation.
 SHORTCUT_GROUPS = (
@@ -42,7 +42,7 @@ SHORTCUT_GROUPS = (
     ("Catalogs", (
         ("⌘F", "Focus source / catalog filter", ()), ("⌘⇧F", "Clear source filter", ("sourceFilterClear",)), ("⌥1", "All (Search / Catalogs)", ("cat-all", "searchAll")),
         ("⌥2", "Shows / Series", ("cat-series", "searchShows")), ("⌥3", "Movies", ("cat-movies", "searchMovies")),
-        ("⌥4", "Collections", ("cat-collections",)), ("⌥5", "Other", ("cat-other",)),
+        ("⌥4", "Collections / Person profile", ("cat-collections", "personProfile")), ("⌥5", "Other", ("cat-other",)),
         ("⌥6", "Pinned Catalogs", ("cat-favorites",)), ("⌘⇧P", "Pin / unpin selected catalog", ("catalogFavorite",)),
     )),
     ("Settings", (
@@ -168,7 +168,7 @@ def ui():
             label(key + "Value", size=12, weight="medium", colour="#FFFFFF")
         ], id=key, hidden=True, spacing=3)
     def back_action():
-        return action("navigate-back", "{var:activeView}", "{var:heroID}", "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}", "{var:heroOriginID}", "{var:catalogGroup}", "{var:catalogTerm}", "{var:heroSeasonID}", "{var:heroOffset}", "{var:sourceReturn}", "{var:sourceOriginID}", "{var:settingsOriginView}", "{var:settingsOriginUID}", "{var:sourceKind}", "{var:sourceResume}", "{var:sourceTitle}", "{var:contentFocus}", "{var:sourceLoadingActive}")
+        return action("navigate-back", "{var:activeView}", "{var:heroID}", "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}", "{var:heroOriginID}", "{var:catalogGroup}", "{var:catalogTerm}", "{var:heroSeasonID}", "{var:heroOffset}", "{var:sourceReturn}", "{var:sourceOriginID}", "{var:settingsOriginView}", "{var:settingsOriginUID}", "{var:sourceKind}", "{var:sourceResume}", "{var:sourceTitle}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:personProfileReturn}")
     def page_key(direction):
         allowed = "canPrevious" if direction == "previous" else "canNext"
         return {"type": "script", "src": "run", "async": True,
@@ -388,21 +388,30 @@ def ui():
             region(hero_content, "centre")
         ]), "centre")
     ], id="hero", hidden=True)
-    def cast_card(i):
-        key = f"cast{i}"
-        portrait = view("stack", [
-            {"type": "imageview", "id": key + "Placeholder", "resize": "centre",
+    cast_open = action("person-open", "{var:activeView}", "{value:castRows.selected.personID}",
+                       "{value:castRows.selected.personName}", "{var:heroID}", "{var:heroOriginID}",
+                       "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}")
+    cast_cell = inline("vertical", [
+        view("stack", [
+            {"type": "imageview", "id": "castPlaceholder", "resize": "centre",
              "image": {"type": "symbol", "src": "person.crop.rectangle", "size": {"width": 34}}},
-            {"type": "imageview", "id": key + "Photo", "resize": "fit", "cornerradius": 6,
+            {"type": "imageview", "id": "castPhoto", "resize": "fit", "cornerradius": 6,
              "constraints": {"position": "centre", "size": {"width": 70, "height": 96}}}
-        ], constraints={"size": {"height": 96}})
-        return inline("vertical", [portrait,
-            sized(label(key + "Name", size=12, weight="semibold", textalign="centre"), 18),
-            sized(label(key + "Role", size=11, secondary=True, textalign="centre"), 17)
-        ], spacing=2, id=key, hidden=True)
+        ], constraints={"size": {"height": 96}}),
+        sized(label("castName", size=12, weight="semibold", textalign="centre"), 18),
+        sized(label("castRole", size=11, secondary=True, textalign="centre"), 17)
+    ], id="castCell", spacing=2, padding=3, cornerradius=6)
+    cast_rows = dataview("castRows", cast_cell, 142, cols=5, spacing=5,
+                         events=[event("actioned", cast_open)], behaviour=click_selection,
+                         accessibility={"label": "Cast — open filmography"})
+    cast_rows["cell"]["init"].update({"castPhoto.hidden": True, "castPlaceholder.hidden": False})
+    cast_zone = view("stack", [cast_rows], shortcuts=[
+        shortcut("←", move("castRows", "left")), shortcut("→", move("castRows", "right")),
+        shortcut("↩", cast_open), shortcut("↓", focus("infoRows")),
+        *tab_focus("infoRows"), *tab_focus("search", backwards=True)])
     cast_section = view("border", [
-        region(label("castHeading", "Cast", size=15, weight="semibold"), "top", {"height": 24}),
-        region(view("grid", [cast_card(i) for i in range(5)], cols=5, rows=1, spacing=8), "centre")
+        region(label("castHeading", "Cast · ↵ Filmography", size=15, weight="semibold"), "top", {"height": 24}),
+        region(cast_zone, "centre")
     ], id="castSection")
     info_row = view("border", [
         region(label("infoLabel", size=12, weight="medium", secondary=True), "left", {"width": 96}, right=8),
@@ -414,7 +423,7 @@ def ui():
     info_zone = view("stack", [info_rows], shortcuts=[
         shortcut("↑", move("infoRows", "up")), shortcut("↓", move("infoRows", "down")),
         shortcut("⌘C", info_copy), shortcut("↩", info_copy),
-        *tab_focus("search"), *tab_focus("search", backwards=True)])
+        *tab_focus("search"), *tab_focus("castRows", backwards=True)])
     info_panel = view("border", [
         region(cast_section, "top", {"height": 166}, bottom=8),
         region(view("border", [
@@ -676,11 +685,12 @@ def ui():
     ], spacing=2)
     def category_key(group):
         return action("category-key", "{var:activeView}", "{var:browseMode}", group,
-                      "{value:catalogFilter.text}", "{var:searchTerm}")
+                      "{value:catalogFilter.text}", "{var:searchTerm}", "{var:browseKey}", "{value:posters.selected.uid}")
     search_scopes = inline("horizontal", [
         button("searchAll", "All", category_key("all")),
         button("searchMovies", "Movies", category_key("movies")),
-        button("searchShows", "Shows", category_key("series"))
+        button("searchShows", "Shows", category_key("series")),
+        button("personProfile", "Profile", category_key("collections"), hidden=True)
     ], id="searchScopes", hidden=True, spacing=4)
     # Reuse the existing 24-point title row; no extra banner or grid resize.
     search_indicator = view("stack", [
@@ -703,7 +713,7 @@ def ui():
             ], id="searchGroup"), "centre")
         ], constraints={"size": {"height": 36}}),
         sized(view("border", [region(heading_zone, "centre"),
-                             region(search_scopes, "right", {"width": 224}, left=8)]), 24),
+                             region(search_scopes, "right", {"width": 308}, left=8)]), 24),
         content, pager
     ], spacing=8, padding=16, id="foreground")
     root = view("stack", [
@@ -768,6 +778,7 @@ def ui():
             "sourceReturn": {"default": ""}, "sourceOriginID": {"default": ""},
             "sourceTitle": {"default": ""}, "sourceKind": {"default": ""}, "sourceResume": {"default": "0"},
             "sourceSnapshot": {"default": ""}, "sourceFilterTerm": {"default": ""},
+            "personProfileReturn": {"default": ""},
             "sourceLoadingActive": {"default": "0"}, "helpOpen": {"default": "0"}, "infoCopyAll": {"default": ""},
             "focusZone": {"default": "search"}, "contentFocus": {"default": "results"},
             "helpOriginFocus": {"default": ""},
@@ -935,7 +946,10 @@ def validate_navigation_layout(document):
     assert components["sourceFilter"]["events"][0]["action"]["args"][1] == "source-filter"
     assert components["sourceFilter"]["events"][0]["action"]["async"] is False
     assert components["sourceFilterClear"]["events"][0]["action"] == global_keys["⌘⇧F"]
-    assert components["sourceCancel"]["events"][0]["action"][1]["args"][-1] == "{var:sourceLoadingActive}"
+    assert components["sourceCancel"]["events"][0]["action"][1]["args"][-2:] == ["{var:sourceLoadingActive}", "{var:personProfileReturn}"]
+    assert components["castRows"]["events"][0]["action"][1]["args"][2] == "person-open"
+    assert components["castRows"]["cols"] == 5
+    assert components["personProfile"]["hidden"] is True
     for identifier, direction in (("heroPrevious", "previous"), ("heroNext", "next")):
         assert components[identifier]["events"][0]["action"] == global_keys["⌘←" if direction == "previous" else "⌘→"]
     assert components["sourceRows"]["cell"]["height"] == 64
