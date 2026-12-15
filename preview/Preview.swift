@@ -571,8 +571,35 @@ enum PreviewPrefetch {
         }
     }
 
+    // Temporary local QA trace: fixed event names only, never raw arguments, IDs,
+    // credentials, query strings, server addresses, title names or response bodies.
+    static func similarTrace(_ event: String) {
+        let folder = PreviewRequest.marker().deletingLastPathComponent()
+        let file = folder.appendingPathComponent("similar-qa.log")
+        let fm = FileManager.default
+        do {
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            if !fm.fileExists(atPath: file.path) ||
+                ((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) > 32_000 {
+                try Data().write(to: file, options: .atomic)
+                try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+            }
+            let handle = try FileHandle(forWritingTo: file)
+            defer { try? handle.close() }
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data(("\(Date().timeIntervalSince1970) " + event + "\n").utf8))
+        } catch { /* Diagnostics must not affect navigation. */ }
+    }
     static func main() async {
         let args = Array(CommandLine.arguments.dropFirst())
+        // Distinguish an actual Refresh dispatch from a competing poster/search action.
+        let routes: Set<String> = ["similar-refresh", "similar-open", "similar-focus", "search-down", "browse-open", "search", "navigate-back", "open", "context-key"]
+        if let stage = args.first, ["begin", "load", "ui", "focused-prepare", "focused-load"].contains(stage) {
+            let index = stage == "load" ? 2 : (stage == "focused-load" ? 3 : (stage == "focused-prepare" ? 5 : 1))
+            if args.indices.contains(index), routes.contains(args[index]) {
+                similarTrace(stage + " " + args[index])
+            }
+        }
         do {
             switch args.first {
             case "connect-dialog":
@@ -622,7 +649,11 @@ enum PreviewPrefetch {
                 if command.first == "similar-open",
                    (command.count != 13 || !["season", "movie"].contains(command[1]) ||
                     !["Movie", "Series"].contains(command[3]) || command[10] == "1" || command[11] == "1") { emit([:]); return }
-                // Refresh uses the dedicated single-dispatch handler, not begin/load.
+                if command.first == "similar-refresh",
+                   PreviewPresentation.similarRefreshCommand(Array(command.dropFirst())) == nil {
+                    similarTrace("refresh begin rejected")
+                    emit([:]); return
+                }
                 let id = try PreviewRequest.begin()
                 let title = PreviewPresentation.sourceLoadingTitle(command)
                 let loading = title != nil
@@ -704,27 +735,6 @@ enum PreviewPrefetch {
                                     "pulse": ["interval": 0], "update": ["relayout": false,
                                     "ids": ["search": ["focus": true], "status": ["text": message]]]]))
                 }
-            case "similar-refresh-key":
-                guard args.count == 9,
-                      let command = PreviewPresentation.similarRefreshCommand(Array(args.dropFirst(2))) else { emit([:]); return }
-                guard PreviewRequest.current(args[1]) else { emit([:]); return }
-                let id = try PreviewRequest.begin()
-                let started = ProcessInfo.processInfo.systemUptime
-                do {
-                    var result = try await handle(command, requestID: id)
-                    guard PreviewRequest.current(id) else { emit([:]); return }
-                    var vars = result["variables"] as? UI ?? [:]
-                    vars["requestID"] = id
-                    vars["clickArm"] = ""
-                    vars["clickBefore"] = ""
-                    result["variables"] = vars
-                    if result["pulse"] == nil { result["pulse"] = ["interval": 0] }
-                    emit(completed(timed(result, elapsed: ProcessInfo.processInfo.systemUptime - started, requestID: id)))
-                } catch {
-                    guard PreviewRequest.current(id) else { emit([:]); return }
-                    emit(completed(["variables": ["requestID": id, "clickArm": "", "clickBefore": ""],
-                        "pulse": ["interval": 0], "update": ["ids": ["status": ["text": "Refresh failed · Retry or Back"]]]]))
-                }
             case "page-key":
                 guard [11, 12].contains(args.count), PreviewRequest.current(args[1]),
                       let command = PreviewPresentation.pageCommand(direction: args[2], view: args[3], allowed: args[4],
@@ -799,11 +809,17 @@ enum PreviewPrefetch {
             case "load", "focused-load":
                 let focused = args.first == "focused-load"
                 guard args.count >= (focused ? 4 : 3), PreviewRequest.current(args[1]),
-                      !focused || args[2] == args[1] else { emit([:]); return }
+                      !focused || args[2] == args[1] else {
+                    if args.contains("similar-refresh") { similarTrace("refresh load rejected: request mismatch") }
+                    emit([:]); return
+                }
                 let requestID = args[1]
                 let started = ProcessInfo.processInfo.systemUptime
                 let result = try await handle(Array(args.dropFirst(focused ? 3 : 2)), requestID: requestID)
                 let elapsed = ProcessInfo.processInfo.systemUptime - started
+                if args.contains("similar-refresh") {
+                    similarTrace(PreviewRequest.current(requestID) ? "refresh load completed" : "refresh result superseded")
+                }
                 emit(PreviewRequest.current(requestID) ? completed(timed(result, elapsed: elapsed, requestID: requestID)) : [:])
             case "ui":
                 let result = try await handle(Array(args.dropFirst()))
@@ -911,9 +927,10 @@ enum PreviewPrefetch {
             let searchVisible = view == "grid" && variables["browseMode"] as? String == "search"
             let filmographyVisible = view == "grid" && variables["browseMode"] as? String == "filmography"
             let similarVisible = view == "grid" && variables["browseMode"] as? String == "similar"
-            ids["similarRefresh"] = ["hidden": !similarVisible]
-            // Only hide the native button, not its parent responder scope.
-            // The scope is inert outside Similar because every action checks the view/mode.
+            ids["similarRefresh"] = similarVisible
+                ? ["hidden": false, "data": ["type": "basic", "src": [["uid": "refresh"]]], "select": ""]
+                : ["hidden": true, "select": ""]
+            // Keep the native responder scope; its actions are gated by view/mode.
             let profileVisible = view == "person-profile"
             ids["searchScopes"] = ["hidden": !(searchVisible || filmographyVisible)]
             ids["personProfile"] = ["hidden": !filmographyVisible, "text": "Profile"]
@@ -989,7 +1006,10 @@ enum PreviewPrefetch {
                 var searchControl = ids["search"] as? UI ?? [:]
                 searchControl.removeValue(forKey: "focus")
                 ids["search"] = searchControl
-                ids["similarRefresh"] = ["hidden": false, "focus": true]
+                var refreshControl = ids["similarRefresh"] as? UI ?? [:]
+                refreshControl["focus"] = true
+                refreshControl["select"] = "refresh"
+                ids["similarRefresh"] = refreshControl
             }
             if ["info", "person-profile"].contains(view) {
                 let zones = PreviewPresentation.infoZones(view: view, cast: vars["infoCastFirst"] as? String ?? "",
@@ -2397,15 +2417,22 @@ enum PreviewPrefetch {
         }
         if command == "similar-focus" {
             guard a.count == 6, let target = PreviewPresentation.similarFocus(view: a[0], mode: a[1],
-                direction: a[2], hasRows: a[3] == "1", loading: a[4] == "1", help: a[5] == "1") else { return [:] }
-            return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
+                direction: a[2], hasRows: a[3] == "1", loading: a[4] == "1", help: a[5] == "1") else {
+                similarTrace("refresh arrow rejected"); return [:]
+            }
+            similarTrace(target == "search" ? "refresh arrow to search" : (target == "posters" ? "refresh arrow to posters" : "refresh arrow stays"))
+            var ids: UI = ["similarRefresh": ["select": target == "similarRefresh" ? "refresh" : ""]]
+            if target == "similarRefresh" { ids[target] = ["focus": true, "select": "refresh"] }
+            else { ids[target] = ["focus": true] }
+            return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": ids]]
         }
         if command == "search-down" {
             guard [2, 3].contains(a.count) else { return [:] }
             let parts = a[1].components(separatedBy: "|")
             if parts.count == 8, a.count == 3,
                let target = PreviewPresentation.similarSearchDown(view: parts[0], mode: a[2], loading: parts[2] == "1", help: parts[3] == "1") {
-                return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["hidden": false, "focus": true]]]]
+                similarTrace("search arrow to refresh")
+                return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["hidden": false, "focus": true, "select": "refresh"]]] ]
             }
             if parts.count == 8, parts[2] != "1", parts[3] != "1",
                let target = PreviewPresentation.detailActionNeighbor(view: parts[0], current: "search",
@@ -2659,17 +2686,27 @@ enum PreviewPrefetch {
 
         case "similar-refresh":
             guard a.count == 7, a[0] == "grid", a[1] == "similar", a[5] != "1", a[6] != "1",
-                  let context = PreviewPresentation.SimilarContext.decode(a[2]) else { return [:] }
+                  let context = PreviewPresentation.SimilarContext.decode(a[2]) else {
+                similarTrace("refresh handler rejected")
+                return update(["status": ["text": "Refresh unavailable · Reopen More Like This"]])
+            }
+            similarTrace("refresh handler entered")
             let key = a[2], previous = max(0, min(48, Int(a[3]) ?? 0)), selected = a[4]
             let existing = PreviewSimilarSnapshot.load(account, context.snapshot)
             do {
+                similarTrace("refresh API start")
                 let page = try await client.similarTitles(itemID: context.originTitle)
-                guard requestID.map(PreviewRequest.current) ?? false else { return [:] }
+                similarTrace("refresh API returned")
+                guard requestID.map(PreviewRequest.current) ?? false else { similarTrace("refresh API superseded"); return [:] }
                 try PreviewSimilarSnapshot.save(page.Items, account: account, snapshot: context.snapshot, requestID: requestID)
                 let start = PreviewPresentation.similarRefreshOffset(page.Items, previousOffset: previous, selected: selected)
-                return await renderSimilar(page.Items, key: key, offset: start, account: account, client: client,
+                similarTrace("refresh render start")
+                let result = await renderSimilar(page.Items, key: key, offset: start, account: account, client: client,
                     requestID: requestID, preferred: selected)
+                similarTrace("refresh render returned")
+                return result
             } catch {
+                similarTrace("refresh failed")
                 guard requestID.map(PreviewRequest.current) ?? false else { return [:] }
                 let retained = existing ?? []
                 let start = PreviewPresentation.similarRefreshOffset(retained, previousOffset: previous, selected: selected)

@@ -41,3 +41,5 @@ Alpha.4.3: Return on focused More Like This opens the recommendation browser; Cm
 Alpha.4.4: More Like This includes the origin title in its heading. Search Down focuses Refresh on this screen only; Down again reaches the poster grid when populated. Empty and unavailable recommendations focus Refresh directly. Existing playback and Sources keys are unchanged.
 
 Alpha.4.5: Refresh uses a single asynchronous request. Existing posters remain visible while it runs. Search Down focuses Refresh; Refresh Up goes to Search and Down returns to populated posters (stays on Refresh when empty). Return and Cmd+Shift+R share the same dispatch.
+
+Alpha.4.6: Refresh uses a native action row with the Alpha.4.3 dispatch. Return and Cmd+Shift+R share its action; Search Down selects the row, Up goes to Search, Down returns to populated posters. Runtime verification pending.

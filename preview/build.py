@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.0-alpha.4.5"
+VERSION = "2.0.0-alpha.4.6"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -38,7 +38,7 @@ SHORTCUT_GROUPS = (
         ("⌘S", "Select source", ("sources", "heroSources", "heroEpisodeSources")),
         ("⌘P", "Play / Resume", ("heroPlay", "episodePlay")), ("⌘↑", "Seasons", ("heroSeasonBack",)),
         ("⌘⇧M", "More Like This", ("heroSimilar",)),
-        ("⌘⇧R", "Refresh recommendations", ("similarRefresh",)),
+        ("⌘⇧R", "Refresh recommendations", ()),
         ("⌘R", "Refresh sources", ("sourceRefresh",)), ("⌘⇧D", "Desktop source selector", ("sourceNative",)),
         ("⌘C", "Copy stream link (Sources) / field (Info)", ("sourceCopyLink",)),
         ("⌘⇧C", "Copy all metadata (Info)", ()),
@@ -284,11 +284,19 @@ def ui():
                             "{var:heroOriginID}", "{value:seasonGrid.selected.itemID}", "{var:heroOffset}",
                             "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}",
                             "{var:sourceLoadingActive}", "{var:helpOpen}", "{var:heroName}")
-    # One async invocation: never leave a separate begin/loading UI awaiting a second dispatch.
-    similar_refresh = {"type": "script", "src": "run", "async": True,
-        "args": ["similar-refresh-key", "{var:requestID}", "{var:activeView}", "{var:browseMode}",
-                 "{var:browseKey}", "{var:browseOffset}", "{value:posters.selected.uid}",
-                 "{var:sourceLoadingActive}", "{var:helpOpen}"]}
+    # Restore the Alpha.4.3 activation path that passed native refresh QA.
+    similar_refresh = action("similar-refresh", "{var:activeView}", "{var:browseMode}", "{var:browseKey}",
+                             "{var:browseOffset}", "{value:posters.selected.uid}",
+                             "{var:sourceLoadingActive}", "{var:helpOpen}")
+    # Use the focusable native dataview pattern already used by Person Profile.
+    similar_refresh_row = dataview("similarRefresh",
+        view("stack", [label("similarRefreshLabel", "Refresh", size=12, textalign="centre",
+                              constraints={"position": "centre"})], id="similarRefreshCell", cornerradius=6),
+        24, cols=1, spacing=0, hidden=True,
+        events=[event("actioned", similar_refresh)],
+        behaviour={"selection": {"allowempty": True, "hover": False}},
+        accessibility={"label": "Refresh recommendations · Command Shift R"},
+        constraints={"size": {"width": 100, "height": 24}})
     hero_buttons = inline("horizontal", arrow_action_row([
         icon_button("heroPlay", "Play", "play.fill", action("open", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", ""),
                     constraints={"size": {"width": 150, "height": 28}}),
@@ -799,8 +807,7 @@ def ui():
         ], constraints={"size": {"height": 36}}),
         sized(view("border", [region(heading_zone, "centre"),
                              region(view("stack", [search_scopes,
-                                 view("stack", [button("similarRefresh", "Refresh", similar_refresh, hidden=True,
-                                     constraints={"size": {"width": 100, "height": 24}})],
+                                 view("stack", [similar_refresh_row],
                                      id="similarRefreshZone",
                                      constraints={"position": "right", "size": {"width": 100, "height": 24}},
                                      shortcuts=[shortcut("↩", similar_refresh),
@@ -1132,8 +1139,12 @@ def validate_navigation_layout(document):
     assert refresh_arrows["↑"]["args"][4] == "up"
     assert global_keys["⌘⇧M"][0]["args"][-1] == "{var:heroName}"
     assert components["similarRefresh"]["events"][0]["action"] == global_keys["⌘⇧R"]
-    assert global_keys["⌘⇧R"]["async"] is True
-    assert global_keys["⌘⇧R"]["args"] == ["similar-refresh-key", "{var:requestID}", "{var:activeView}", "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}", "{value:posters.selected.uid}", "{var:sourceLoadingActive}", "{var:helpOpen}"]
+    assert components["similarRefresh"]["type"] == "dataview"
+    assert components["similarRefresh"]["behaviour"]["selection"]["allowempty"] is True
+    begin_refresh, load_refresh = global_keys["⌘⇧R"]
+    assert begin_refresh["args"][:2] == ["begin", "similar-refresh"]
+    assert load_refresh["args"][:3] == ["load", "{var:requestID}", "similar-refresh"]
+    assert begin_refresh["args"][1:] == load_refresh["args"][2:]
     assert global_keys["⌘⇧M"][0]["args"][:2] == ["begin", "similar-open"]
     assert next(entry["action"] for entry in components["searchInputZone"]["shortcuts"] if entry["shortcut"] == "↓")["args"][1] == "search-down"
     assert components["searchScopes"]["hidden"] is True
