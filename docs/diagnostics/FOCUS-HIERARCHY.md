@@ -18,3 +18,14 @@ Cmd+R in these probes only assigns Refresh focus; it does not reload data. Cmd+2
 If standalone test fails, optionally load the same static.json / transition.json files from .build/aio-focus-probe into Try Alfred UI to compare host contexts. The Try Alfred UI host does not reproduce the original window lifecycle, so a pass there is not proof of app correctness.
 
 No product version bump or stable change. The probe is not a runtime fix; it is a controlled isolation experiment.
+
+## Round 2: differential bindings, lifecycle and pulse
+Owner confirmed static and transition 7/7 each. The first probes strip all original bindings and events. Preserve the full registered shortcut inventory from build.ui(), replace unrelated action bodies with harmless no-ops, and retain literal production native focus actions. This does not reproduce the real backend or every event body.
+
+Rebuild and reinstall the same diagnostic workflow, now version 1.1.0. Production is still frozen at 4.11.
+
+- aiop-probe-bindings: Cmd+L then Down, Up, Cmd+R, Return, Cmd+R, Down. Native-only; retains shortcut registrations and real focus action shape.
+- aiop-probe-lifecycle: Cmd+2 first, then the same sequence. Mock synchronous begin and asynchronous load return synthetic production-shaped full updates; no Swift or network. Return performs a mock refresh.
+- aiop-probe-pulse: same as lifecycle, with recurring 0.2-second mock poster cell replacement. If it fails, Cmd+Shift+P stops the pulse; retry Cmd+L/Down without refreshing (refresh restarts pulse).
+
+Compare actual focus and footer. If bindings fails, isolate local/hidden/root shortcut registration. If lifecycle alone fails, isolate script action execution or full render payload. If only pulse fails, isolate pulse/row replacement. If all pass, capture a sanitized production render/action trace or use controlled live A/B; do not claim root cause yet.

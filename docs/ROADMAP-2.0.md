@@ -123,3 +123,6 @@ Owner Alpha.4.10 QA 4/8: restored Series Details, Back and both Cmd+R routes; al
 
 ### Alpha.4.11 diagnostic hold
 Owner QA 6/10: normal Search, both refresh routes, Back and search submission passed; four Similar focus tests failed. Freeze product code. Add separate native-only static and transition probes generated from actual build.ui() hierarchy, with synthetic posters and no Swift/network. Compare native key delivery and focus in the same workflow launch mode before another fix. See docs/diagnostics/FOCUS-HIERARCHY.md. No Alpha.4.12 build or Beta acceptance yet.
+
+### Alpha.4.11 diagnostic round 2
+Owner static + dynamic hierarchy probes 14/14 PASS. Freeze production 4.11. Extend isolated diagnostic package to 1.1.0 with binding inventory, mock script lifecycle and mock poster pulse variants. Distinguish shortcut registration vs render/pulse effects; no claim of root cause or release. No backend, stable or product source changes.

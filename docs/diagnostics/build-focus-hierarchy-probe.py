@@ -6,7 +6,7 @@ import plistlib
 import sys
 from pathlib import Path
 from uuid import NAMESPACE_DNS, uuid5
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -114,13 +114,143 @@ def make_document(mode):
             assert isinstance(n.get("src"), dict)
     return doc
 
+def mock_script(route="noop", async_=False):
+    return {"type": "script", "src": "mock", "args": [route], "async": async_}
+
+def index(root):
+    return {n["id"]: n for n in nodes(root) if "id" in n}
+
+def mark_native(original, message):
+    result = copy.deepcopy(original)
+    assert result["type"] == "json"
+    result["src"]["update"]["ids"]["status"] = {"text": message}
+    return result
+
+def binding_document(mode):
+    # Preserve every real shortcut registration, including Tab aliases, hidden
+    # panels and root key inventory. Replace unrelated actions with harmless
+    # native no-ops, and explicitly mock the relevant script routes.
+    lifecycle = mode in ("lifecycle", "pulse")
+    doc = make_document("transition" if lifecycle else "static")
+    doc["window"]["title"] = NAME + " · " + mode
+    real = build.ui()
+    doc["variablesconfig"] = copy.deepcopy(real["variablesconfig"])
+    real_nodes = index(real["window"]["root"])
+    probe_nodes = index(doc["window"]["root"])
+    for identifier, real_node in real_nodes.items():
+        node = probe_nodes.get(identifier)
+        if node is None:
+            continue
+        for prop in ("shortcut", "shortcuts", "events"):
+            if prop not in real_node:
+                continue
+            if prop == "shortcut":
+                node[prop] = copy.deepcopy(real_node[prop])
+                continue
+            node[prop] = []
+            for entry in real_node[prop]:
+                action_entry = copy.deepcopy(entry)
+                original = entry["action"]
+                if isinstance(original, list):
+                    action_entry["action"] = [{"type": "json", "src": {}} for _ in original]
+                else:
+                    action_entry["action"] = {"type": "json", "src": {}}
+                node[prop].append(action_entry)
+
+    def set_key(identifier, k, a):
+        keys = probe_nodes[identifier].setdefault("shortcuts", [])
+        keys[:] = [entry for entry in keys if entry["shortcut"] != k]
+        keys.append(key(k, a))
+
+    for identifier, k, message in (
+            ("similarSearchInputZone", "↓", "Search Down received → Refresh"),
+            ("similarRefreshZone", "↑", "Refresh Up received → Search"),
+            ("similarRefreshZone", "↓", "Refresh Down received → Grid")):
+        original = next(e["action"] for e in real_nodes[identifier]["shortcuts"] if e["shortcut"] == k)
+        set_key(identifier, k, mark_native(original, message))
+
+    refresh = [mock_script("refresh-begin"), mock_script("refresh-load", True)]
+    # Keep the production Return/click action shape (sync script + async script)
+    # without server or Swift. In bindings mode compare direct native activation.
+    refresh_action = refresh if lifecycle else action("Refresh activation received")
+    set_key("similarRefreshZone", "↩", refresh_action)
+    probe_nodes["similarRefresh"]["events"] = event(refresh_action)
+    for identifier, target in (("similarSearchInputZone", "similarRefresh"),
+                               ("similarRefreshZone", "posters"),
+                               ("postersZone", "similarSearch")):
+        for entry in probe_nodes[identifier]["shortcuts"]:
+            if entry["shortcut"] in ("⇥", "\t", "⇧⇥", "⇧\t", "\u0019"):
+                entry["action"] = action("Tab received", target)
+    # Keep root key registrations; override only diagnostic controls. Cmd+R
+    # deliberately remains a direct-focus control, not the production refresh.
+    set_key("root", "⌘1", action("Regular screen", "search", screen(False)))
+    set_key("root", "⌘2", [mock_script("begin"), mock_script("render-" + mode, True)]
+            if lifecycle else action("Similar screen", "similarSearch", screen(True)))
+    set_key("root", "⌘L", mock_script("focus-search") if lifecycle
+            else action("Cmd+L → Similar Search", "similarSearch"))
+    set_key("postersZone", "⌘L", mock_script("focus-search") if lifecycle
+            else action("Cmd+L → Similar Search", "similarSearch"))
+    set_key("root", "⌘R", action("Cmd+R → Refresh (direct focus)", "similarRefresh"))
+    set_key("root", "⌘⇧P", {"type": "json", "src": {"pulse": {"interval": 0},
+            "update": {"ids": {"status": {"text": "Pulse stopped · Cmd+L to retest"}}}}})
+    probe_nodes["buildVersion"]["text"] = "Diagnostic · " + mode
+    probe_nodes["keyboardLegend"]["text"] = "Cmd+2 Similar · Cmd+L Search · Cmd+R direct focus · Cmd+Shift+P stop pulse"
+    probe_nodes["status"]["text"] = ("BINDINGS: Cmd+L then Down" if not lifecycle
+                                    else mode.upper() + ": Cmd+2 then Cmd+L and Down")
+    for n in nodes(doc):
+        if n.get("type") == "script":
+            assert n.get("src") == "mock" and n.get("args") in [
+                ["begin"], ["render-lifecycle"], ["render-pulse"], ["refresh-begin"],
+                ["refresh-load"], ["focus-search"]]
+        assert n.get("type") != "function"
+    return doc
+
+def mock_files(doc, mode):
+    # Mirror the relevant production render response shape, not private data.
+    # This mock deliberately has no account, executable binary or external I/O.
+    by_id = index(doc["window"]["root"])
+    data = copy.deepcopy(by_id["posters"]["data"])
+    ids = screen(True)
+    ids.update({
+        "windowBackdrop": {"hidden": True}, "windowBackdropWash": {"hidden": True},
+        "browseBackdropLayer": {"hidden": True},
+        "hero": {"hidden": True}, "episodePanel": {"hidden": True},
+        "infoPanel": {"hidden": True}, "catalogPanel": {"hidden": True},
+        "sourcePanel": {"hidden": True}, "settingsPanel": {"hidden": True},
+        "sourceLoading": {"hidden": True}, "shortcutOverlay": {"hidden": True},
+        "searchIndicator": {"hidden": True}, "searchScopes": {"hidden": True},
+        "resultsZone": {"hidden": True}, "results": {"hidden": True},
+        "postersZone": {"hidden": False},
+        "posters": {"hidden": False, "data": data, "focus": True, "select": "1"},
+        "status": {"text": "Mock render completed · Cmd+L then Down"},
+    })
+    pulse = {"interval": 0}
+    if mode == "pulse":
+        pulse = {"src": "mock", "args": ["pulse"], "interval": 0.2, "intervalmode": "delay"}
+    render = {"variables": {"activeView": "grid", "browseMode": "similar", "focusZone": "posters",
+                             "contentFocus": "posters", "requestID": "synthetic", "helpOpen": "0",
+                             "sourceLoadingActive": "0"},
+              "update": {"relayout": True, "ids": ids}, "pulse": pulse}
+    focus_search = action("Cmd+L → Similar Search", "similarSearch")["src"]
+    focus_search["variables"] = {"focusZone": "similarSearch"}
+    begin = {"variables": {"requestID": "synthetic"}, "pulse": {"interval": 0},
+             "update": {"relayout": False, "ids": {"status": {"text": "Mock begin"}}}}
+    row = copy.deepcopy(data["src"][-1])
+    row["posterSubtitle.text"] = "Mock artwork pulse"
+    # Modify a non-selected cell and never request focus or rewrite status.
+    pulse_update = {"update": {"relayout": False, "ids": {"posters": {
+        "data": {"type": "basic", "modify": {"replace": {"autoselect": False,
+                 "srcmap": {row["uid"]: row}}}}}}}}
+    return {"begin": begin, "render-" + mode: render, "refresh-begin": begin,
+            "refresh-load": render, "focus-search": focus_search, "pulse": pulse_update}
+
 def uid(name):
     return str(uuid5(NAMESPACE_DNS, BUNDLE + "/" + name)).upper()
 
 def package(documents):
-    meta = {"name": NAME, "bundleid": BUNDLE, "version": "1.0.0", "category": "Tools",
+    meta = {"name": NAME, "bundleid": BUNDLE, "version": "1.1.0", "category": "Tools",
             "description": "Isolated native focus diagnostic; no network or account.",
-            "readme": "Run aiop-probe-static or aiop-probe-transition. No production workflow changes.",
+            "readme": "Run aiop-probe-bindings, aiop-probe-lifecycle, aiop-probe-pulse. No production workflow changes.",
             "objects": [], "connections": {}, "uidata": {}}
     for i, mode in enumerate(documents):
         inp, out = uid(mode + "/keyword"), uid(mode + "/ui")
@@ -138,19 +268,31 @@ def package(documents):
     with ZipFile(result, "w", ZIP_DEFLATED) as z:
         z.writestr("info.plist", plistlib.dumps(meta))
         for mode, doc in documents.items():
-            z.writestr(mode + ".alfredui/ui.json", json.dumps(doc, ensure_ascii=False))
+            folder = mode + ".alfredui/"
+            z.writestr(folder + "ui.json", json.dumps(doc, ensure_ascii=False))
+            if mode in ("lifecycle", "pulse"):
+                # Fixed allowlisted routes, local packaged JSON only.
+                mock = ZipInfo(folder + "mock")
+                mock.create_system = 3
+                mock.external_attr = 0o100755 << 16
+                z.writestr(mock, '#!/bin/sh\ncase "$1" in\nbegin|render-lifecycle|render-pulse|refresh-begin|refresh-load|focus-search|pulse) cat "$(dirname "$0")/$1.json";;\n*) printf "{}\\n";;\nesac\n')
+                for route, payload in mock_files(doc, mode).items():
+                    z.writestr(folder + route + ".json", json.dumps(payload, ensure_ascii=False))
     with ZipFile(result) as z:
         assert z.testzip() is None
-        assert len(z.namelist()) == 3
+        assert len(z.namelist()) == len(set(z.namelist()))
+        for mode in documents:
+            assert mode + ".alfredui/ui.json" in z.namelist()
     return result
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     docs = {mode: make_document(mode) for mode in ("static", "transition")}
+    docs.update({mode: binding_document(mode) for mode in ("bindings", "lifecycle", "pulse")})
     for mode, doc in docs.items():
         (OUT / (mode + ".json")).write_text(json.dumps(doc, ensure_ascii=False, indent=2))
     print(package(docs))
-    print("Native-only static and transition probes generated; production package untouched.")
+    print("Five isolated probes generated, including mock script and pulse; production package untouched.")
 
 if __name__ == "__main__":
     main()
