@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.0-beta.1"
+    static let version = "2.0.0-beta.2"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -529,16 +529,42 @@ enum PreviewPresentation {
         if help { return "shortcutDone" }
         return view == "grid" && mode == "similar" ? "similarSearch" : "search"
     }
-    // Native selection is independent of focus. At the first displayed row
-    // of Similar, Up exits to Refresh; all other poster grids keep selectup.
-    static func posterGridUpTarget(view: String, mode: String, selected: String,
-                                   topUIDs: String, loading: Bool, help: Bool) -> String? {
-        guard view == "grid", !loading, !help else { return nil }
-        if mode == "similar" && (selected.isEmpty ||
-            topUIDs.split(separator: "|").contains(where: { String($0) == selected })) {
-            return "similarRefresh"
+    // Columns mirror the static native DataView layouts in build.py.
+    static let collectionColumns = ["posters": 6, "results": 1, "catalogRows": 2, "sourceRows": 1]
+    static func collectionTopUIDs(_ collection: String, available: [String]) -> String {
+        guard let columns = collectionColumns[collection] else { return "" }
+        return available.prefix(columns).joined(separator: "|")
+    }
+    static func collectionUpTarget(view: String, mode: String, collection: String,
+                                   selected: String, topUIDs: String, loading: Bool, help: Bool) -> String? {
+        guard !loading, !help else { return nil }
+        let expected = ["grid": "posters", "list": "results", "catalogPicker": "catalogRows", "source": "sourceRows"]
+        guard expected[view] == collection else { return nil }
+        let firstRow = selected.isEmpty || topUIDs.split(separator: "|").contains { String($0) == selected }
+        if !firstRow { return collection }
+        switch collection {
+        case "posters": return mode == "similar" ? "similarRefresh" : "search"
+        case "results": return "search"
+        case "catalogRows": return "catalogFilter"
+        case "sourceRows": return "sourceRefresh"
+        default: return nil
         }
-        return "posters"
+    }
+    static func collectionDownTarget(view: String, collection: String, hasRows: Bool,
+                                     loading: Bool, help: Bool) -> String? {
+        guard !loading, !help else { return nil }
+        switch (view, collection) {
+        case ("catalogPicker", "catalogRows"): return hasRows ? collection : "catalogFilter"
+        case ("source", "sourceRows"): return hasRows ? collection : "sourceRefresh"
+        default: return nil
+        }
+    }
+    static func collectionHeaderFromSearch(view: String) -> String? {
+        switch view {
+        case "catalogPicker": return "catalogFilter"
+        case "source": return "sourceRefresh"
+        default: return nil
+        }
     }
     static func similarFocus(view: String, mode: String, direction: String, hasRows: Bool, loading: Bool, help: Bool) -> String? {
         guard similarSearchDown(view: view, mode: mode, loading: loading, help: help) != nil else { return nil }

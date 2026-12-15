@@ -733,18 +733,37 @@ import Foundation
         assert(PreviewPresentation.similarInitialSelection(preferred: "", available: ["a"]) == "a")
         assert(PreviewPresentation.similarInitialSelection(preferred: "a", available: []) == nil)
         let topPosters = "p1|p2|p3|p4|p5|p6"
-        for selected in ["p1", "p6", ""] {
-            assert(PreviewPresentation.posterGridUpTarget(view: "grid", mode: "similar", selected: selected, topUIDs: topPosters, loading: false, help: false) == "similarRefresh")
+        let uids = (1...12).map { "p" + String($0) }
+        assert(PreviewPresentation.collectionTopUIDs("posters", available: uids) == topPosters)
+        assert(PreviewPresentation.collectionTopUIDs("catalogRows", available: uids) == "p1|p2")
+        assert(PreviewPresentation.collectionTopUIDs("results", available: uids) == "p1")
+        assert(PreviewPresentation.collectionTopUIDs("sourceRows", available: ["filtered"]) == "filtered")
+        assert(PreviewPresentation.collectionTopUIDs("sourceRows", available: []) == "")
+        for mode in ["resume", "search", "catalog", "watchlist", "filmography", "similar"] {
+            let header = mode == "similar" ? "similarRefresh" : "search"
+            for selected in ["p1", "p6", ""] {
+                assert(PreviewPresentation.collectionUpTarget(view: "grid", mode: mode, collection: "posters", selected: selected, topUIDs: topPosters, loading: false, help: false) == header)
+            }
+            for selected in ["p7", "p12"] {
+                assert(PreviewPresentation.collectionUpTarget(view: "grid", mode: mode, collection: "posters", selected: selected, topUIDs: topPosters, loading: false, help: false) == "posters")
+            }
         }
-        for selected in ["p7", "p12", "p10"] {
-            assert(PreviewPresentation.posterGridUpTarget(view: "grid", mode: "similar", selected: selected, topUIDs: topPosters, loading: false, help: false) == "posters")
+        for (view, collection, header, first) in [("list", "results", "search", "p1"), ("catalogPicker", "catalogRows", "catalogFilter", "p1|p2"), ("source", "sourceRows", "sourceRefresh", "p1")] {
+            assert(PreviewPresentation.collectionUpTarget(view: view, mode: "", collection: collection, selected: "p1", topUIDs: first, loading: false, help: false) == header)
+            assert(PreviewPresentation.collectionUpTarget(view: view, mode: "", collection: collection, selected: "p3", topUIDs: first, loading: false, help: false) == collection)
+            assert(PreviewPresentation.collectionUpTarget(view: view, mode: "", collection: collection, selected: "p1", topUIDs: first, loading: true, help: false) == nil)
+            assert(PreviewPresentation.collectionUpTarget(view: view, mode: "", collection: collection, selected: "p1", topUIDs: first, loading: false, help: true) == nil)
         }
-        for mode in ["resume", "search", "catalog", "watchlist", "filmography"] {
-            assert(PreviewPresentation.posterGridUpTarget(view: "grid", mode: mode, selected: "p1", topUIDs: topPosters, loading: false, help: false) == "posters")
-        }
-        assert(PreviewPresentation.posterGridUpTarget(view: "grid", mode: "similar", selected: "p1", topUIDs: topPosters, loading: true, help: false) == nil)
-        assert(PreviewPresentation.posterGridUpTarget(view: "grid", mode: "similar", selected: "p1", topUIDs: topPosters, loading: false, help: true) == nil)
-        assert(PreviewPresentation.posterGridUpTarget(view: "season", mode: "similar", selected: "p1", topUIDs: topPosters, loading: false, help: false) == nil)
+        assert(PreviewPresentation.collectionUpTarget(view: "season", mode: "similar", collection: "posters", selected: "p1", topUIDs: topPosters, loading: false, help: false) == nil)
+        assert(PreviewPresentation.collectionUpTarget(view: "catalogPicker", mode: "", collection: "catalogRows", selected: "p2", topUIDs: "p1|p2", loading: false, help: false) == "catalogFilter")
+        assert(PreviewPresentation.collectionDownTarget(view: "catalogPicker", collection: "catalogRows", hasRows: false, loading: false, help: false) == "catalogFilter")
+        assert(PreviewPresentation.collectionDownTarget(view: "catalogPicker", collection: "catalogRows", hasRows: true, loading: false, help: false) == "catalogRows")
+        assert(PreviewPresentation.collectionDownTarget(view: "source", collection: "sourceRows", hasRows: false, loading: false, help: false) == "sourceRefresh")
+        assert(PreviewPresentation.collectionDownTarget(view: "source", collection: "sourceRows", hasRows: true, loading: false, help: false) == "sourceRows")
+        assert(PreviewPresentation.collectionDownTarget(view: "source", collection: "sourceRows", hasRows: true, loading: true, help: false) == nil)
+        assert(PreviewPresentation.collectionHeaderFromSearch(view: "catalogPicker") == "catalogFilter")
+        assert(PreviewPresentation.collectionHeaderFromSearch(view: "source") == "sourceRefresh")
+        assert(PreviewPresentation.collectionHeaderFromSearch(view: "grid") == nil)
         assert(PreviewPresentation.searchFocusTarget(view: "grid", mode: "search") == "search")
         assert(PreviewPresentation.searchFocusTarget(view: "season", mode: "similar") == "search")
         assert(PreviewPresentation.searchFocusTarget(view: "grid", mode: "similar", loading: true) == "sourceCancel")

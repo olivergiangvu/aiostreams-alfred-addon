@@ -1067,6 +1067,20 @@ enum PreviewPrefetch {
             changes["ids"] = ids
             output["update"] = changes
         }
+        // Full row replacements (cached renders and local filters included)
+        // update the boundary. Artwork modify-only updates leave it intact.
+        if let changes = output["update"] as? UI, let ids = changes["ids"] as? UI {
+            var variables = output["variables"] as? UI ?? [:]
+            var updated = false
+            for collection in PreviewPresentation.collectionColumns.keys {
+                guard let control = ids[collection] as? UI, let data = control["data"] as? UI,
+                      let rows = data["src"] as? [UI] else { continue }
+                variables["navTop_" + collection] = PreviewPresentation.collectionTopUIDs(collection,
+                    available: rows.compactMap { $0["uid"] as? String })
+                updated = true
+            }
+            if updated { output["variables"] = variables }
+        }
         guard let data = try? JSONSerialization.data(withJSONObject: output),
               let text = String(data: data, encoding: .utf8) else { print("{}"); return }
         print(text)
@@ -2453,16 +2467,21 @@ enum PreviewPrefetch {
             similarTrace(target == "search" ? "refresh arrow to search" : (target == "posters" ? "refresh arrow to posters" : "refresh arrow stays"))
             return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
         }
-        if command == "poster-grid-up" {
-            guard a.count == 6, let target = PreviewPresentation.posterGridUpTarget(view: a[0], mode: a[1],
-                selected: a[2], topUIDs: a[3], loading: a[4] == "1", help: a[5] == "1") else { return [:] }
+        if command == "collection-up" {
+            guard a.count == 7, let target = PreviewPresentation.collectionUpTarget(view: a[0], mode: a[1],
+                collection: a[2], selected: a[3], topUIDs: a[4], loading: a[5] == "1", help: a[6] == "1") else { return [:] }
             let variables: UI = ["focusZone": target, "clickArm": "", "clickBefore": ""]
-            if target == "similarRefresh" {
-                // Do not deselect posters: returning Down restores the same selection.
+            if target != a[2] {
+                // Preserve selection when leaving the collection.
                 return ["variables": variables, "update": ["relayout": false, "ids": [target: ["focus": true]]]]
             }
-            // Alfred JSON functions preserve the native grid's selectup behavior.
-            return ["variables": variables, "functions": ["ids": ["posters": "selectup"]]]
+            return ["variables": variables, "functions": ["ids": [target: "selectup"]]]
+        }
+        if command == "collection-down" {
+            guard a.count == 5, let target = PreviewPresentation.collectionDownTarget(view: a[0],
+                collection: a[1], hasRows: !a[2].isEmpty, loading: a[3] == "1", help: a[4] == "1") else { return [:] }
+            return ["variables": ["focusZone": target, "clickArm": "", "clickBefore": ""],
+                    "update": ["relayout": false, "ids": [target: ["focus": true]]]]
         }
         if command == "search-focus" {
             guard a.count == 4 else { return [:] }
@@ -2481,6 +2500,10 @@ enum PreviewPrefetch {
                let target = PreviewPresentation.detailActionNeighbor(view: parts[0], current: "search",
                    direction: "down", playable: ["Movie", "Episode"].contains(a[0])) {
                 similarTrace("search arrow to title action")
+                return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
+            }
+            if parts.count == 8, parts[2] != "1", parts[3] != "1",
+               let target = PreviewPresentation.collectionHeaderFromSearch(view: parts[0]) {
                 return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
             }
             return try await handle(["focus-zone", a[1]], requestID: requestID)

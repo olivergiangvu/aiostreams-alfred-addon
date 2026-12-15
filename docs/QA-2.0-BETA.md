@@ -75,3 +75,6 @@ No automatic RC or stable release. Public distribution requires privacy, licensi
 Owner 6/6 PASS: import and exact version, configuration/Keychain, Search/Continue Watching/playback, Similar speed/navigation/refresh, Sources/Copy Link/Info, Profile/Filmography/Back. Exact CI 49561868687 succeeded. Development artifact ID 16892945470 is available at verification time; expiry 2026-12-29 14:24:58 UTC. Preserve a local copy before expiry. Artifact-service digest is not the installer checksum; use the included SHA256SUMS.txt to verify the installer.
 
 Hold Beta.1 for normal daily use (suggested 3–5 days, not a completed test). No rebuild or Beta.2 unless a specific issue is found. RC preparation may proceed in documentation only; see docs/QA-2.0-RC.md. Do not infer exceptional-state, clean-install or Intel runtime success from smoke/CI.
+
+## Beta.2 reopened navigation scope
+User requested cross-screen arrow consistency before RC. Test normal poster modes first/second row, list results, Catalog/Pinned filter after category/filter change, Source first/nonfirst row, empty filter, Refresh Return, overlays, paging, cache restoration, artwork hydration and playback/copy regression. Beta.1 remains known-good reference. Remaining secondary-control audit and release gates open.

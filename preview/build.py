@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.0-beta.1"
+VERSION = "2.0.0-beta.2"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -79,7 +79,7 @@ def action(*args):
             {"type": "json", "src": {"update": {"relayout": False, "ids": {"status": {"text": "Resolving stream link…"}}}}},
             {"type": "script", "src": "run", "args": ["ui", *args], "async": True},
         ]
-    if args[0] in ("init", "focus-content", "focus-filter", "help-toggle", "focus-zone", "window-tab", "detail-arrow", "search-down", "similar-focus", "search-focus", "poster-grid-up", "info-focus", "info-selection", "copy-source-filename", "copy-info", "source-filter", "diagnostic-copy"):
+    if args[0] in ("init", "focus-content", "focus-filter", "help-toggle", "focus-zone", "window-tab", "detail-arrow", "search-down", "similar-focus", "search-focus", "collection-up", "collection-down", "info-focus", "info-selection", "copy-source-filename", "copy-info", "source-filter", "diagnostic-copy"):
         return {"type": "script", "src": "run", "args": ["ui", *args], "async": False}
     # Match Popped's short begin + asynchronous load pattern.
     return [
@@ -109,12 +109,15 @@ def ui():
                 "clickArm": target + "|{value:" + target + ".selected.uid}"
             }, "src": {}})
         return steps
+    boundary_collections = ("posters", "results", "catalogRows", "sourceRows")
+    def collection_down(target):
+        return action("collection-down", "{var:activeView}", target, "{var:navTop_" + target + "}",
+                      "{var:sourceLoadingActive}", "{var:helpOpen}")
     def keys(target, activate, grid=False):
-        # At the top of Similar, Up leaves the grid rather than clamping.
-        # Other directions and all non-poster controls retain native functions.
-        up = action("poster-grid-up", "{var:activeView}", "{var:browseMode}",
-                    "{value:posters.selected.uid}", "{var:similarTopUIDs}",
-                    "{var:sourceLoadingActive}", "{var:helpOpen}") if target == "posters" else move(target, "up")
+        # Boundary UIDs are published from the actual visible rows.
+        up = action("collection-up", "{var:activeView}", "{var:browseMode}", target,
+                    "{value:" + target + ".selected.uid}", "{var:navTop_" + target + "}",
+                    "{var:sourceLoadingActive}", "{var:helpOpen}") if target in boundary_collections else move(target, "up")
         return [shortcut("↑", up), shortcut("↓", move(target, "down")),
                 *([shortcut("←", move(target, "left")), shortcut("→", move(target, "right"))] if grid else []),
                 shortcut("↩", activate), shortcut("⌘L", search_focus() if target == "posters" else focus("search")),
@@ -558,13 +561,15 @@ def ui():
     ], id="catalogCard", padding=7, cornerradius=6)
     catalog_rows = dataview("catalogRows", catalog_card, 40, cols=2, spacing=4,
                            events=native_activation("catalogRows", catalog_open), behaviour=click_selection, accessibility={"label": "Catalogs"})
-    catalog_zone = view("stack", [catalog_rows], shortcuts=keys("catalogRows", catalog_open, grid=True))
+    catalog_zone = view("stack", [catalog_rows], id="catalogRowsZone", shortcuts=keys("catalogRows", catalog_open, grid=True))
     catalog_panel = view("border", [
         region(inline("vertical", [
             sized(view("border", [
                 region(inline("horizontal", [label("catalogSummary", size=11, secondary=True, textalign="right"),
                     button("catalogFavorite", "Pin / Unpin", catalog_favorite, enabled=False)], spacing=6), "right", {"width": 270}, left=8),
-                region(view("stack", [catalog_filter], shortcuts=[shortcut("↓", focus("catalogRows")), *tab_content(), *tab_focus("search", backwards=True)]), "centre")
+                region(view("stack", [catalog_filter], id="catalogFilterZone", shortcuts=[
+                    shortcut("↑", focus("search")), shortcut("↓", collection_down("catalogRows")),
+                    *tab_content(), *tab_focus("search", backwards=True)]), "centre")
             ]), 30),
             sized(catalog_filters, 28)
         ], spacing=4), "top", {"height": 66}, bottom=6),
@@ -641,16 +646,23 @@ def ui():
             region(source_media_header, "top", {"height": 60}, bottom=4),
             region(view("border", [
             region(view("border", [
-                region(view("stack", [source_filter], shortcuts=[*tab_content(), *tab_focus("sourceRefresh", backwards=True),
-                       shortcut("↓", action("focus-zone", "{var:activeView}|{var:contentFocus}|{var:sourceLoadingActive}|{var:helpOpen}|{var:infoCastFirst}|{var:infoCrewFirst}|{var:infoFieldFirst}|{var:infoFieldSelected}"))]), "centre"),
+                region(view("stack", [source_filter], id="sourceFilterZone", shortcuts=[
+                       shortcut("↑", focus("search")), shortcut("↓", collection_down("sourceRows")),
+                       *tab_content(), *tab_focus("sourceRefresh", backwards=True)]), "centre"),
                 region(button("sourceFilterClear", "", source_filter_clear,
                        image={"type": "symbol", "src": "xmark.circle", "size": {"width": 14}}),
                        "right", {"width": 28}, left=4)
             ]), "left", {"width": 247}, right=8),
             region(label("sourceSummary", size=11, secondary=True), "centre"),
             region(inline("horizontal", [
-                button("sourceNative", "Desktop selector", source_native, tooltip="⌘⇧D"),
-                button("sourceRefresh", "Refresh", source_retry, tooltip="⌘R")
+                view("stack", [button("sourceNative", "Desktop selector", source_native, tooltip="⌘⇧D")],
+                     id="sourceNativeArrowZone", constraints={"size": {"width": 139, "height": 28}},
+                     shortcuts=[shortcut("↑", focus("search")), shortcut("↓", collection_down("sourceRows")),
+                                shortcut("→", focus("sourceRefresh")), shortcut("↩", source_native)]),
+                view("stack", [button("sourceRefresh", "Refresh", source_retry, tooltip="⌘R")],
+                     id="sourceRefreshArrowZone", constraints={"size": {"width": 100, "height": 28}},
+                     shortcuts=[shortcut("↑", focus("search")), shortcut("↓", collection_down("sourceRows")),
+                                shortcut("←", focus("sourceNative")), shortcut("↩", source_retry)])
             ], spacing=6, shortcuts=[*tab_content(), *tab_focus("sourceFilter", backwards=True)]),
                    "right", {"width": 245}, left=8)
             ]), "centre")
@@ -907,6 +919,7 @@ def ui():
             **{key: {"default": ""} for key in ("infoCastFirst", "infoCrewFirst", "infoFieldFirst", "infoFieldLast", "infoFieldSelected", "infoReadLabel", "infoReadValue")},
             "sourceLoadingActive": {"default": "0"}, "helpOpen": {"default": "0"}, "infoCopyAll": {"default": ""},
             "focusZone": {"default": "search"}, "contentFocus": {"default": "results"},
+            **{"navTop_" + target: {"default": ""} for target in boundary_collections},
             "helpOriginFocus": {"default": ""},
             "heroSourceTitle": {"default": ""}, "heroName": {"default": ""}, "similarHasRows": {"default": "0"}, "similarTopUIDs": {"default": ""}, "canPrevious": {"default": "0"}, "canNext": {"default": "0"},
             "settingsOriginView": {"default": ""}, "settingsOriginUID": {"default": ""},
@@ -1166,9 +1179,21 @@ def validate_navigation_layout(document):
     assert components["similarFind"]["events"][0]["action"][1]["args"] == ["search-action-similar", "submit", "{value:similarSearch.text}"]
     assert global_keys["⌘L"]["args"][1] == "search-focus"
     poster_keys = {entry["shortcut"]: entry["action"] for entry in components["postersZone"]["shortcuts"]}
-    assert poster_keys["↑"]["type"] == "script" and poster_keys["↑"]["async"] is False
-    assert poster_keys["↑"]["args"] == ["ui", "poster-grid-up", "{var:activeView}", "{var:browseMode}",
-        "{value:posters.selected.uid}", "{var:similarTopUIDs}", "{var:sourceLoadingActive}", "{var:helpOpen}"]
+    for target in ("posters", "results", "catalogRows", "sourceRows"):
+        scoped = {entry["shortcut"]: entry["action"] for entry in components[target + "Zone"]["shortcuts"]}
+        up = scoped["↑"]
+        assert up["type"] == "script" and up["async"] is False
+        assert up["args"] == ["ui", "collection-up", "{var:activeView}", "{var:browseMode}", target,
+            "{value:" + target + ".selected.uid}", "{var:navTop_" + target + "}", "{var:sourceLoadingActive}", "{var:helpOpen}"]
+        assert scoped["↓"][-1] == {"type": "function", "src": target, "args": "selectdown"}
+        assert "navTop_" + target in document["variablesconfig"]
+    for zone, target in (("catalogFilterZone", "catalogRows"), ("sourceFilterZone", "sourceRows"),
+                         ("sourceRefreshArrowZone", "sourceRows"), ("sourceNativeArrowZone", "sourceRows")):
+        scoped = {entry["shortcut"]: entry["action"] for entry in components[zone]["shortcuts"]}
+        assert scoped["↑"]["src"]["update"]["ids"] == {"search": {"focus": True}}
+        assert scoped["↓"]["args"] == ["ui", "collection-down", "{var:activeView}", target,
+            "{var:navTop_" + target + "}", "{var:sourceLoadingActive}", "{var:helpOpen}"]
+    assert next(entry["action"] for entry in components["sourceRefreshArrowZone"]["shortcuts"] if entry["shortcut"] == "↩") == global_keys["⌘R"]
     for arrow, direction in (("↓", "down"), ("←", "left"), ("→", "right")):
         assert poster_keys[arrow][-1] == {"type": "function", "src": "posters", "args": "select" + direction}
     refresh_arrows = {entry["shortcut"]: entry["action"] for entry in components["similarRefreshZone"]["shortcuts"]}

@@ -59,3 +59,5 @@ Alpha.4.12: More Like This poster grid Up on first row returns to Refresh; Up on
 Alpha.4.13: More Like This retains 4.12 shortcuts, now renders one explicitly selected poster page with no background UI artwork replacement. Missing artwork may retain a placeholder until the next page render/refresh. Other screens unchanged in artwork policy.
 
 Alpha.4.14: same navigation as 4.12/4.13. Restore progressive Similar artwork and preference-controlled next-page warming; explicit selected UID retained. No new hotkeys.
+
+Beta.2 — first-row Up exits Search/Continue Watching/Favorites/Catalog contents/Filmography to Search; Similar to Refresh; list results to Search; Catalog/Pinned picker to filter; Source list to Refresh. Lower rows keep selectup and selection retained. Search Down reaches Catalog filter or Source Refresh; filter Up returns Search, Down goes to available rows; Source Refresh/Desktop selector have scoped arrows and Return. Existing hotkeys unchanged. Detail/info and secondary toolbar/settings controls not redesigned.
