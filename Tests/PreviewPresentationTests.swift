@@ -79,6 +79,22 @@ import Foundation
         assert(PreviewPresentation.infoZones(view: "person-profile", cast: "", crew: "", field: "") == ["search", "profilePortrait"])
         assert(PreviewPresentation.infoTabCycle(["search", "profilePortrait", "infoRows", "infoReader"], from: "search") == "profilePortrait")
         assert(PreviewPresentation.contentFocusTarget(view: "person-profile") == "profilePortrait")
+        // The window fallback must leave Search even when optional credit
+        // and selection context is empty.
+        func windowTab(_ view: String, _ current: String, cast: String = "", crew: String = "", field: String = "info-0", loading: Bool = false, help: Bool = false) -> String {
+            PreviewPresentation.windowTabTarget(view: view, current: current, content: "search",
+                loading: loading, help: help, cast: cast, crew: crew, field: field)
+        }
+        assert(windowTab("person-profile", "search") == "profilePortrait")
+        assert(windowTab("person-profile", "profilePortrait") == "infoRows")
+        assert(windowTab("person-profile", "infoRows") == "infoReader")
+        assert(windowTab("person-profile", "infoReader") == "search")
+        assert(windowTab("person-profile", "search", field: "") == "profilePortrait")
+        assert(windowTab("info", "search", cast: "actor") == "castRows")
+        assert(windowTab("info", "search", crew: "writer") == "crewRows")
+        assert(windowTab("info", "search") == "infoRows")
+        assert(windowTab("info", "search", loading: true) == "sourceCancel")
+        assert(windowTab("info", "search", help: true) == "shortcutDone")
         assert(PreviewPresentation.seasonPageStart(total: 13, requested: 0) == 0)
         assert(PreviewPresentation.seasonPageStart(total: 13, requested: 6) == 6)
         assert(PreviewPresentation.seasonPageStart(total: 13, requested: 18) == 12)
