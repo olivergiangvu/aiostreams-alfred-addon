@@ -17,8 +17,10 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.0-alpha.3.3"
+VERSION = "2.0.0-alpha.3.4"
 HERO_RATING_SLOTS = 12
+CREDIT_CELL_HEIGHT = 88
+CREDIT_RAIL_HEIGHT = 110
 
 # Shared inventory for button hints, shortcut help and binding validation.
 SHORTCUT_GROUPS = (
@@ -43,7 +45,7 @@ SHORTCUT_GROUPS = (
     ("Catalogs", (
         ("⌘F", "Focus source / catalog filter", ()), ("⌘⇧F", "Clear source filter", ("sourceFilterClear",)), ("⌥1", "All (Search / Catalogs)", ("cat-all", "searchAll")),
         ("⌥2", "Shows / Series", ("cat-series", "searchShows")), ("⌥3", "Movies", ("cat-movies", "searchMovies")),
-        ("⌥4", "Collections / Person profile", ("cat-collections", "personProfile")), ("⌥5", "Other", ("cat-other",)),
+        ("⌥4", "Collections / Profile / Filmography", ("cat-collections", "personProfile")), ("⌥5", "Other", ("cat-other",)),
         ("⌥6", "Pinned Catalogs", ("cat-favorites",)), ("⌘⇧P", "Pin / unpin selected catalog", ("catalogFavorite",)),
     )),
     ("Settings", (
@@ -398,19 +400,21 @@ def ui():
         activate = action("person-open", "{var:activeView}", "{value:" + target + ".selected.personID}",
                           "{value:" + target + ".selected.personName}", "{var:heroID}", "{var:heroOriginID}",
                           "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}")
-        cell = inline("vertical", [
-            view("stack", [
+        cell = view("border", [
+            region(view("stack", [
+              view("stack", [
                 {"type": "imageview", "id": prefix + "Placeholder", "resize": "centre",
                  "image": {"type": "symbol", "src": "person.crop.circle", "size": {"width": 38}}},
                 {"type": "imageview", "id": prefix + "Photo", "resize": "fill", "hidden": True}
-            ], cornerradius=25, cliptobounds=True,
-               constraints={"position": "centre", "size": {"width": 50, "height": 50}}),
-            sized(label(prefix + "Name", size=11, weight="semibold", textalign="centre"), 15),
-            sized(label(prefix + "Role", size=10, secondary=True, textalign="centre"), 14)
-        ], id=prefix + "Cell", spacing=1, padding=2, cornerradius=5)
-        rows = dataview(target, cell, 84, cols=8, spacing=3, events=[event("actioned", activate)],
+              ], cornerradius=25, cliptobounds=True,
+                 constraints={"position": "centre", "size": {"width": 50, "height": 50}})
+            ]), "top", {"height": 52}),
+            region(label(prefix + "Role", size=10, secondary=True, textalign="centre"), "bottom", {"height": 15}),
+            region(label(prefix + "Name", size=11, weight="semibold", textalign="centre"), "centre")
+        ], id=prefix + "Cell", padding=2, cornerradius=5)
+        rows = dataview(target, cell, CREDIT_CELL_HEIGHT, cols=8, spacing=3, events=[event("actioned", activate)],
                         behaviour={"selection": {"allowempty": True, "hover": False}},
-                        accessibility={"label": title + " — open filmography"})
+                        accessibility={"label": title + " — open person profile"})
         rows["cell"]["init"].update({prefix + "Photo.hidden": True, prefix + "Placeholder.hidden": False})
         zone = view("stack", [rows], id=prefix + "Zone", shortcuts=[
             shortcut("←", move(target, "left")), shortcut("→", move(target, "right")),
@@ -418,9 +422,9 @@ def ui():
             shortcut("↓", info_focus(target, "down")),
             *tab_keys(info_focus(target, "cycle")), *tab_keys(info_focus(target, "previous"), backwards=True)])
         return view("border", [
-            region(label(prefix + "Heading", title, size=13, weight="semibold"), "top", {"height": 17}),
+            region(label(prefix + "Heading", title, size=13, weight="semibold"), "top", {"height": 18}, bottom=2),
             region(zone, "centre")
-        ], id=prefix + "Section", hidden=True, constraints={"size": {"height": 103}})
+        ], id=prefix + "Section", hidden=True)
     cast_section = credit_section("cast", "Cast")
     crew_section = credit_section("crew", "Crew")
     profile_header = view("border", [
@@ -433,7 +437,7 @@ def ui():
             sized(label("profileName", size=20, weight="semibold"), 26),
             label("profileFacts", size=12, secondary=True, linebreak="wordwrap")
         ], spacing=3), "centre")
-    ], id="profileHeader", hidden=True, padding=4, constraints={"size": {"height": 70}})
+    ], id="profileHeader", hidden=True, padding=4)
     info_row = view("border", [
         region(label("infoLabel", size=12, weight="medium"), "centre")
     ], id="infoRow", padding=5, cornerradius=5)
@@ -458,8 +462,11 @@ def ui():
         shortcut("←", info_focus("infoReader", "previous")), shortcut("⌘C", info_copy), shortcut("↩", info_copy),
         *tab_keys(info_focus("infoReader", "cycle")), *tab_keys(info_focus("infoReader", "previous"), backwards=True)])
     info_panel = view("border", [
-        region(inline("vertical", [cast_section, crew_section, profile_header],
-                      id="infoPeopleHeader", spacing=3), "top", {"height": 209}, bottom=5),
+        region(view("stack", [
+            view("border", [region(cast_section, "top", {"height": CREDIT_RAIL_HEIGHT}),
+                            region(crew_section, "centre")], id="infoCreditHeader", hidden=True),
+            profile_header
+        ], id="infoPeopleHeader"), "top", {"height": CREDIT_RAIL_HEIGHT * 2}, bottom=5),
         region(view("border", [
             region(label("extraHeading", "Additional details", size=13, weight="semibold"), "top", {"height": 19}),
             region(info_zone, "left", {"width": 132}, right=10),
@@ -720,7 +727,8 @@ def ui():
     ], spacing=2)
     def category_key(group):
         return action("category-key", "{var:activeView}", "{var:browseMode}", group,
-                      "{value:catalogFilter.text}", "{var:searchTerm}", "{var:browseKey}", "{value:posters.selected.uid}")
+                      "{value:catalogFilter.text}", "{var:searchTerm}", "{var:browseKey}", "{value:posters.selected.uid}",
+                      "{var:browseOffset}", "{var:personProfileReturn}", "{var:personProfileOffset}", "{var:personProfileSelection}")
     search_scopes = inline("horizontal", [
         button("searchAll", "All", category_key("all")),
         button("searchMovies", "Movies", category_key("movies")),
@@ -813,7 +821,7 @@ def ui():
             "sourceReturn": {"default": ""}, "sourceOriginID": {"default": ""},
             "sourceTitle": {"default": ""}, "sourceKind": {"default": ""}, "sourceResume": {"default": "0"},
             "sourceSnapshot": {"default": ""}, "sourceFilterTerm": {"default": ""},
-            "personProfileReturn": {"default": ""},
+            "personProfileReturn": {"default": ""}, "personProfileOffset": {"default": "0"}, "personProfileSelection": {"default": ""},
             **{key: {"default": ""} for key in ("infoCastFirst", "infoCrewFirst", "infoFieldFirst", "infoFieldLast", "infoFieldSelected", "infoReadLabel", "infoReadValue")},
             "sourceLoadingActive": {"default": "0"}, "helpOpen": {"default": "0"}, "infoCopyAll": {"default": ""},
             "focusZone": {"default": "search"}, "contentFocus": {"default": "results"},
@@ -985,6 +993,14 @@ def validate_navigation_layout(document):
     assert components["sourceCancel"]["events"][0]["action"][1]["args"][-2:] == ["{var:sourceLoadingActive}", "{var:personProfileReturn}"]
     assert components["castRows"]["events"][0]["action"][1]["args"][2] == "person-open"
     assert components["castRows"]["cols"] == components["crewRows"]["cols"] == 8
+    assert CREDIT_RAIL_HEIGHT >= CREDIT_CELL_HEIGHT + 20
+    assert components["infoPeopleHeader"]["layout"] == "stack"
+    assert components["infoCreditHeader"]["layout"] == "border"
+    assert components["castSection"]["constraints"]["size"]["height"] == CREDIT_RAIL_HEIGHT
+    for prefix in ("cast", "crew"):
+        assert components[prefix + "Rows"]["cell"]["height"] == CREDIT_CELL_HEIGHT
+        assert components[prefix + "Cell"]["layout"] == "border"
+        assert components[prefix + "Role"]["constraints"]["size"]["height"] == 15
     assert components["crewRows"]["events"][0]["action"][1]["args"][2] == "person-open"
     assert components["infoReader"]["type"] == "textarea" and components["infoReader"]["editable"] is False
     assert components["infoRows"]["cell"]["height"] == 28
