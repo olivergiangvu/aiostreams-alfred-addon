@@ -15,6 +15,17 @@ private final class FavoriteTestProtocol: URLProtocol, @unchecked Sendable {
         precondition(values["UserId"] == "test" && !url.absoluteString.contains("dummy"))
         let response: String
         switch (request.httpMethod ?? "", url.path) {
+        case ("GET", "/jellyfin/mount/Items/\(id)/Similar"):
+            precondition(values["Limit"] == "50" && values["StartIndex"] == nil)
+            let candidate = "abcdef0123456789abcdef0123456789"
+            response = """
+                {"Items":[{"Id":"\(id)","Name":"Self","Type":"Movie"},
+                          {"Id":"\(candidate)","Name":"Similar","Type":"Series"},
+                          {"Id":"\(candidate.uppercased())","Name":"Duplicate","Type":"Series"},
+                          {"Id":"bad","Name":"Invalid","Type":"Movie"},
+                          {"Id":"11111111111111111111111111111111","Name":"Person","Type":"Person"}],
+                 "TotalRecordCount":5}
+                """
         case ("GET", "/jellyfin/mount/Items/\(id)"):
             response = "{\"Id\":\"\(id)\",\"Name\":\"Example Person\",\"Type\":\"Person\",\"Overview\":\"Biography\",\"PremiereDate\":\"1980-01-02\"}"
         case ("GET", "/jellyfin/mount/Items") where values["PersonIds"] != nil:
@@ -104,6 +115,9 @@ private final class FavoriteTestProtocol: URLProtocol, @unchecked Sendable {
         let credits = try await favoriteClient.filmography(personID: id, types: "Series", start: 12)
         assert(credits.Items.count == 1 && credits.TotalRecordCount == 37)
         do { _ = try await favoriteClient.filmography(personID: "bad"); fatalError("Invalid person accepted") } catch AIOClientError.invalidID {}
+        let similar = try await favoriteClient.similarTitles(itemID: id, limit: 100)
+        assert(similar.Items.map(\.Id) == [source] && similar.TotalRecordCount == 1)
+        do { _ = try await favoriteClient.similarTitles(itemID: "bad"); fatalError("Invalid similar ID accepted") } catch AIOClientError.invalidID {}
         let favoritePage = try await favoriteClient.favorites(start: 12)
         assert(favoritePage.TotalRecordCount == 13 && favoritePage.Items.first?.UserData?.IsFavorite == true)
         let favoriteBefore = try await favoriteClient.favoriteState(itemID: id)
