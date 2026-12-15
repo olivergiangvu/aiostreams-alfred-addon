@@ -459,7 +459,7 @@ def ui():
     source_copy = source_copy_action("{value:sourceRows.selected.version}")
     row_copy = source_copy_action("{data:version}")
     source_cell = view("border", [
-        region(button("sourceCopyLink", "", row_copy,
+        region(button("sourceCopyLink", "", row_copy, bordered=False,
                       image={"type": "symbol", "src": "doc.on.doc", "size": {"width": 14}},
                       accessibility={"label": "Copy this source stream link"}), "right", {"width": 30}, left=6),
         region(view("border", [
