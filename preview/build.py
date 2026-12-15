@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.0-alpha.4.6"
+VERSION = "2.0.0-alpha.4.7"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -38,8 +38,7 @@ SHORTCUT_GROUPS = (
         ("⌘S", "Select source", ("sources", "heroSources", "heroEpisodeSources")),
         ("⌘P", "Play / Resume", ("heroPlay", "episodePlay")), ("⌘↑", "Seasons", ("heroSeasonBack",)),
         ("⌘⇧M", "More Like This", ("heroSimilar",)),
-        ("⌘⇧R", "Refresh recommendations", ()),
-        ("⌘R", "Refresh sources", ("sourceRefresh",)), ("⌘⇧D", "Desktop source selector", ("sourceNative",)),
+        ("⌘R", "Refresh sources / recommendations", ("sourceRefresh", "similarRefresh")), ("⌘⇧D", "Desktop source selector", ("sourceNative",)),
         ("⌘C", "Copy stream link (Sources) / field (Info)", ("sourceCopyLink",)),
         ("⌘⇧C", "Copy all metadata (Info)", ()),
         ("⌘⇧B", "Add / remove title from Favorites", ("watchToggle",)),
@@ -284,19 +283,19 @@ def ui():
                             "{var:heroOriginID}", "{value:seasonGrid.selected.itemID}", "{var:heroOffset}",
                             "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}",
                             "{var:sourceLoadingActive}", "{var:helpOpen}", "{var:heroName}")
-    # Restore the Alpha.4.3 activation path that passed native refresh QA.
-    similar_refresh = action("similar-refresh", "{var:activeView}", "{var:browseMode}", "{var:browseKey}",
+    # Resolve the shared shortcut before beginning either existing refresh route.
+    refresh_context = action("refresh-context", "{var:activeView}", "{var:browseMode}", "{var:browseKey}",
                              "{var:browseOffset}", "{value:posters.selected.uid}",
-                             "{var:sourceLoadingActive}", "{var:helpOpen}")
-    # Use the focusable native dataview pattern already used by Person Profile.
-    similar_refresh_row = dataview("similarRefresh",
-        view("stack", [label("similarRefreshLabel", "Refresh", size=12, textalign="centre",
-                              constraints={"position": "centre"})], id="similarRefreshCell", cornerradius=6),
-        24, cols=1, spacing=0, hidden=True,
-        events=[event("actioned", similar_refresh)],
-        behaviour={"selection": {"allowempty": True, "hover": False}},
-        accessibility={"label": "Refresh recommendations · Command Shift R"},
-        constraints={"size": {"width": 100, "height": 24}})
+                             "{var:sourceLoadingActive}", "{var:helpOpen}",
+                             "{var:sourceOriginID}", "{var:sourceKind}", "{var:sourceResume}",
+                             "{var:sourceReturn}", "{var:sourceTitle}", "{value:sourceRows.selected.uid}", "{var:sourceFilterTerm}")
+    similar_refresh = refresh_context
+    # Native bordered button, focusable view, no scrollable list.
+    similar_refresh_row = view("stack", [
+        button("similarRefresh", "Refresh", similar_refresh, hidden=True, bordered=True,
+               constraints={"size": {"width": 100, "height": 24}})
+    ], id="similarRefreshFocus", focusable=True, hidden=True, cornerradius=6,
+       constraints={"size": {"width": 100, "height": 24}})
     hero_buttons = inline("horizontal", arrow_action_row([
         icon_button("heroPlay", "Play", "play.fill", action("open", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", ""),
                     constraints={"size": {"width": 150, "height": 28}}),
@@ -598,8 +597,7 @@ def ui():
                            accessibility={"label": "Playable versions"})
     source_zone = view("stack", [source_rows], id="sourceRowsZone",
                        shortcuts=keys("sourceRows", source_activate) + [shortcut("⌘C", source_copy)])
-    source_retry = action("source-refresh", "{var:activeView}", "{var:sourceOriginID}", "{var:sourceKind}",
-                          "{var:sourceResume}", "{var:sourceReturn}", "{var:sourceTitle}", "{value:sourceRows.selected.uid}", "{var:sourceFilterTerm}")
+    source_retry = refresh_context
     source_native = action("source-native", "{var:activeView}", "{var:sourceOriginID}", "{var:sourceResume}")
     info_copy_all = action("copy-info", "{var:activeView}", "{var:sourceLoadingActive}", "{var:helpOpen}",
                            "metadata", "{var:infoCopyAll}")
@@ -849,7 +847,6 @@ def ui():
                    shortcut("⌘S", context_key("sources")),
                    shortcut("⌘P", context_key("play")),
                    shortcut("⌘⇧M", similar_action),
-                   shortcut("⌘⇧R", similar_refresh),
                    shortcut("⌘↑", context_key("seasons")),
                    shortcut("⌘R", source_retry),
                    shortcut("⌘⇧D", source_native),
@@ -1114,7 +1111,7 @@ def validate_navigation_layout(document):
     assert components["sourceHeaderTitle"]["type"] == components["sourceLoadingTitle"]["type"] == "label"
     assert global_keys["⌘K"]["args"][1] == "help-toggle"
     assert global_keys["⌘↓"]["args"][1] == "focus-zone"
-    assert len(global_keys["⌘R"][1]["args"]) == 11
+    assert len(global_keys["⌘R"][1]["args"]) == 17
     for identifier in ("resultsZone", "postersZone"):
         scoped = {key["shortcut"] for key in components[identifier]["shortcuts"]}
         assert "⇥" in scoped and "⇧⇥" in scoped, identifier
@@ -1133,17 +1130,19 @@ def validate_navigation_layout(document):
     assert next(entry["action"] for entry in components["heroSimilarArrowZone"]["shortcuts"] if entry["shortcut"] == "↩") == global_keys["⌘⇧M"]
     assert components["similarRefresh"]["hidden"] is True
     assert not components["similarRefreshZone"].get("hidden", False)
-    assert next(entry["action"] for entry in components["similarRefreshZone"]["shortcuts"] if entry["shortcut"] == "↩") == global_keys["⌘⇧R"]
+    assert next(entry["action"] for entry in components["similarRefreshZone"]["shortcuts"] if entry["shortcut"] == "↩") == global_keys["⌘R"]
     refresh_arrows = {entry["shortcut"]: entry["action"] for entry in components["similarRefreshZone"]["shortcuts"]}
     assert refresh_arrows["↓"]["args"] == ["ui", "similar-focus", "{var:activeView}", "{var:browseMode}", "down", "{var:similarHasRows}", "{var:sourceLoadingActive}", "{var:helpOpen}"]
     assert refresh_arrows["↑"]["args"][4] == "up"
     assert global_keys["⌘⇧M"][0]["args"][-1] == "{var:heroName}"
-    assert components["similarRefresh"]["events"][0]["action"] == global_keys["⌘⇧R"]
-    assert components["similarRefresh"]["type"] == "dataview"
-    assert components["similarRefresh"]["behaviour"]["selection"]["allowempty"] is True
-    begin_refresh, load_refresh = global_keys["⌘⇧R"]
-    assert begin_refresh["args"][:2] == ["begin", "similar-refresh"]
-    assert load_refresh["args"][:3] == ["load", "{var:requestID}", "similar-refresh"]
+    assert components["similarRefresh"]["events"][0]["action"] == global_keys["⌘R"]
+    assert components["sourceRefresh"]["events"][0]["action"] == global_keys["⌘R"]
+    assert components["similarRefresh"]["type"] == "button" and components["similarRefresh"]["bordered"]
+    assert components["similarRefreshFocus"]["focusable"] and components["similarRefreshFocus"]["hidden"]
+    assert "⌘⇧R" not in global_keys
+    begin_refresh, load_refresh = global_keys["⌘R"]
+    assert begin_refresh["args"][:2] == ["begin", "refresh-context"]
+    assert load_refresh["args"][:3] == ["load", "{var:requestID}", "refresh-context"]
     assert begin_refresh["args"][1:] == load_refresh["args"][2:]
     assert global_keys["⌘⇧M"][0]["args"][:2] == ["begin", "similar-open"]
     assert next(entry["action"] for entry in components["searchInputZone"]["shortcuts"] if entry["shortcut"] == "↓")["args"][1] == "search-down"

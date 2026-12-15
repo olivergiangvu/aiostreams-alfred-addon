@@ -591,7 +591,17 @@ enum PreviewPrefetch {
         } catch { /* Diagnostics must not affect navigation. */ }
     }
     static func main() async {
-        let args = Array(CommandLine.arguments.dropFirst())
+        var args = Array(CommandLine.arguments.dropFirst())
+        // Normalize the shared Refresh shortcut before the existing begin/load lifecycle.
+        if let stage = args.first, ["begin", "load"].contains(stage) {
+            let index = stage == "begin" ? 1 : 2
+            if args.indices.contains(index), args[index] == "refresh-context" {
+                guard let route = PreviewPresentation.contextualRefreshCommand(Array(args.dropFirst(index + 1))) else {
+                    similarTrace("context refresh rejected"); emit([:]); return
+                }
+                args = Array(args.prefix(index)) + route
+            }
+        }
         // Distinguish an actual Refresh dispatch from a competing poster/search action.
         let routes: Set<String> = ["similar-refresh", "similar-open", "similar-focus", "search-down", "browse-open", "search", "navigate-back", "open", "context-key"]
         if let stage = args.first, ["begin", "load", "ui", "focused-prepare", "focused-load"].contains(stage) {
@@ -927,10 +937,8 @@ enum PreviewPrefetch {
             let searchVisible = view == "grid" && variables["browseMode"] as? String == "search"
             let filmographyVisible = view == "grid" && variables["browseMode"] as? String == "filmography"
             let similarVisible = view == "grid" && variables["browseMode"] as? String == "similar"
-            ids["similarRefresh"] = similarVisible
-                ? ["hidden": false, "data": ["type": "basic", "src": [["uid": "refresh"]]], "select": ""]
-                : ["hidden": true, "select": ""]
-            // Keep the native responder scope; its actions are gated by view/mode.
+            ids["similarRefresh"] = ["hidden": !similarVisible]
+            ids["similarRefreshFocus"] = ["hidden": !similarVisible, "border": ["width": 0]]
             let profileVisible = view == "person-profile"
             ids["searchScopes"] = ["hidden": !(searchVisible || filmographyVisible)]
             ids["personProfile"] = ["hidden": !filmographyVisible, "text": "Profile"]
@@ -955,7 +963,7 @@ enum PreviewPrefetch {
             let legend: String
             switch view {
             case "grid", "list":
-                legend = similarVisible ? "↵ Details · ⌘P Play · ⌘⇧R Refresh · ⌘←/→ Page · ⌘[ Back" : filmographyVisible ? "↵ Details · ⌥1 All · ⌥2 Shows · ⌥3 Movies · ⌥4 Profile · ⌘←/→ Page · ⌘[ Back" : (searchVisible ? "⌥1 All · ⌥2 Shows · ⌥3 Movies · ↵ Open · ⌘S Sources · ⌘←/→ Page" : "⌘1 Search results · ⌘2 Continue Watching · ⌘3 Catalogs · ⌘4 Favorites · ⌘5 Pinned · ↵ Open")
+                legend = similarVisible ? "↵ Details · ⌘P Play · ⌘R Refresh · ⌘←/→ Page · ⌘[ Back" : filmographyVisible ? "↵ Details · ⌥1 All · ⌥2 Shows · ⌥3 Movies · ⌥4 Profile · ⌘←/→ Page · ⌘[ Back" : (searchVisible ? "⌥1 All · ⌥2 Shows · ⌥3 Movies · ↵ Open · ⌘S Sources · ⌘←/→ Page" : "⌘1 Search results · ⌘2 Continue Watching · ⌘3 Catalogs · ⌘4 Favorites · ⌘5 Pinned · ↵ Open")
             case "catalogPicker":
                 legend = "↵ Open · ⌘⇧P Pin / Unpin · ⌥1–6 Category · ⌘F Filter · ⌘[ Back"
             case "season":
@@ -1006,10 +1014,7 @@ enum PreviewPrefetch {
                 var searchControl = ids["search"] as? UI ?? [:]
                 searchControl.removeValue(forKey: "focus")
                 ids["search"] = searchControl
-                var refreshControl = ids["similarRefresh"] as? UI ?? [:]
-                refreshControl["focus"] = true
-                refreshControl["select"] = "refresh"
-                ids["similarRefresh"] = refreshControl
+                ids["similarRefreshFocus"] = ["hidden": false, "focus": true, "border": ["width": 2, "colour": "#F0F0F0"]]
             }
             if ["info", "person-profile"].contains(view) {
                 let zones = PreviewPresentation.infoZones(view: view, cast: vars["infoCastFirst"] as? String ?? "",
@@ -2421,9 +2426,10 @@ enum PreviewPrefetch {
                 similarTrace("refresh arrow rejected"); return [:]
             }
             similarTrace(target == "search" ? "refresh arrow to search" : (target == "posters" ? "refresh arrow to posters" : "refresh arrow stays"))
-            var ids: UI = ["similarRefresh": ["select": target == "similarRefresh" ? "refresh" : ""]]
-            if target == "similarRefresh" { ids[target] = ["focus": true, "select": "refresh"] }
-            else { ids[target] = ["focus": true] }
+            var ids: UI = ["similarRefreshFocus": ["border": ["width": 0]]]
+            if target == "similarRefresh" {
+                ids["similarRefreshFocus"] = ["focus": true, "border": ["width": 2, "colour": "#F0F0F0"]]
+            } else { ids[target] = ["focus": true] }
             return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": ids]]
         }
         if command == "search-down" {
@@ -2432,7 +2438,9 @@ enum PreviewPrefetch {
             if parts.count == 8, a.count == 3,
                let target = PreviewPresentation.similarSearchDown(view: parts[0], mode: a[2], loading: parts[2] == "1", help: parts[3] == "1") {
                 similarTrace("search arrow to refresh")
-                return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["hidden": false, "focus": true, "select": "refresh"]]] ]
+                return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [
+                    "similarRefreshFocus": ["hidden": false, "focus": true, "border": ["width": 2, "colour": "#F0F0F0"]]
+                ]]]
             }
             if parts.count == 8, parts[2] != "1", parts[3] != "1",
                let target = PreviewPresentation.detailActionNeighbor(view: parts[0], current: "search",

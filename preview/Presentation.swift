@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.0-alpha.4.6"
+    static let version = "2.0.0-alpha.4.7"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -526,6 +526,15 @@ enum PreviewPresentation {
         guard arguments.count == 7, arguments[0] == "grid", arguments[1] == "similar",
               SimilarContext.decode(arguments[2]) != nil, arguments[5] != "1", arguments[6] != "1" else { return nil }
         return ["similar-refresh"] + arguments
+    }
+    // Normalize both begin and load to the same existing route.
+    static func contextualRefreshCommand(_ a: [String]) -> [String]? {
+        guard a.count == 14, a[5] != "1", a[6] != "1" else { return nil }
+        if a[0] == "source" {
+            guard !a[7].isEmpty, ["Movie", "Episode"].contains(a[8]) else { return nil }
+            return ["source-refresh", a[0]] + Array(a[7...13])
+        }
+        return similarRefreshCommand(Array(a.prefix(7)))
     }
     static func discoveryDepth(mode: String, key: String) -> Int {
         if mode == "similar" { return SimilarContext.decode(key)?.depth ?? 6 }

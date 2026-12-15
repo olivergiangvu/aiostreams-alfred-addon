@@ -730,6 +730,17 @@ import Foundation
         assert(PreviewPresentation.similarFocus(view: "grid", mode: "search", direction: "down", hasRows: true, loading: false, help: false) == nil)
         let refreshArgs = ["grid", "similar", similarContext.encoded() ?? "", "12", episodeID, "0", "0"]
         assert(PreviewPresentation.similarRefreshCommand(refreshArgs) == ["similar-refresh"] + refreshArgs)
+        let sourceFields = [episodeID, "Episode", "0", "hero", "Example", "v1", "1080p"]
+        assert(PreviewPresentation.contextualRefreshCommand(refreshArgs + sourceFields) == ["similar-refresh"] + refreshArgs)
+        let sourceArgs = ["source", "", "", "0", "", "0", "0"] + sourceFields
+        assert(PreviewPresentation.contextualRefreshCommand(sourceArgs) == ["source-refresh", "source"] + sourceFields)
+        assert(PreviewPresentation.contextualRefreshCommand(Array(sourceArgs.dropLast())) == nil)
+        var unrelatedRefresh = sourceArgs
+        unrelatedRefresh[0] = "movie"
+        assert(PreviewPresentation.contextualRefreshCommand(unrelatedRefresh) == nil)
+        var overlayRefresh = sourceArgs
+        overlayRefresh[6] = "1"
+        assert(PreviewPresentation.contextualRefreshCommand(overlayRefresh) == nil)
         assert(PreviewPresentation.similarRefreshCommand(Array(refreshArgs.dropLast())) == nil)
         var blockedRefresh = refreshArgs
         blockedRefresh[5] = "1"
