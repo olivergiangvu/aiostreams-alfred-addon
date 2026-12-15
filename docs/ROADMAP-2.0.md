@@ -1,0 +1,23 @@
+# 2.0 roadmap — Native Media Discovery & Playback Companion
+
+Production baseline: v0.1.2; development branch created from main at ec6039ce71985751835a3e06452ee9a3cb038c15. No automatic promotion from this branch.
+
+| Workstream | Milestone | Scope | Acceptance |
+| --- | --- | --- | --- |
+| WS20-02 | alpha.1 | Source loading and selection poster/logo, cache-first and text fallback | No extra blocking API calls; cancel and source selection unchanged |
+| WS20-03 | alpha.1 | Copy selected Info field and full metadata; preserve original synopsis across display chunks | Keyboard shortcuts, exact text, clipboard feedback, no window close |
+| WS20-01 | alpha.2 | Intelligent Continue Watching routing | Remembered valid version resumes; missing/invalid version opens picker; preserve offset; investigate Desktop history before cross-client claims |
+| WS20-04 | alpha.3 | Clickable cast, person details, movie/series filmography | Person ID, keyboard/mouse, offset-based pagination, exact Back restoration |
+| WS20-05 | alpha.4 | More Like This in title details | Lazy-load Similar API, 12 per page, empty/error state, no regressions |
+| Integration | beta/RC | Navigation stack, full performance and compatibility QA | Owner sign-off and verified release artifact before promotion |
+
+## API research
+- [Upstream source memory](https://github.com/Viren070/AIOStreams/blob/70fe060fa8fd84dda3947879b26f5303fef05244/packages/web/src/lib/playback/sources.ts): client-side lastVersions; Desktop interoperability not established.
+- [Filmography](https://github.com/Viren070/AIOStreams/blob/70fe060fa8fd84dda3947879b26f5303fef05244/packages/server/src/routes/jellyfin/library.ts#L644-L675): Items with PersonIds, StartIndex and Limit. Unresolved credits can make returned pages shorter than the requested limit.
+- [Similar](https://github.com/Viren070/AIOStreams/blob/70fe060fa8fd84dda3947879b26f5303fef05244/packages/server/src/routes/jellyfin/library.ts#L1457-L1510): movie/series, max 50 per request, catalog/TMDB/genre fallback.
+
+## Non-regression contract
+Preserve bundle ID, Keychain, hotkeys, source selection single click, resume time, snapshot TTL, 12-item pages and two-page Continue Watching artwork lookahead. No prefetch of PlaybackInfo for the entire library. Source/API errors must be distinguishable from empty results. No private endpoints, session tokens or viewing-history screenshots in repository commits. All development installers are CI artifacts, not public stable releases.
+
+## Workflow
+Incremental commits on development-2.0; macOS CI validates each push. Owner tests alpha installer, then the next milestone can proceed. Stable main and tags remain unchanged until explicit release approval.
