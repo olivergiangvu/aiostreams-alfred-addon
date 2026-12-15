@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.0-alpha.3.2"
+    static let version = "2.0.0-alpha.3.3"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -529,6 +529,10 @@ enum PreviewPresentation {
         }
         if !field.isEmpty { zones += ["infoRows", "infoReader"] }
         return zones
+    }
+
+    static func infoTabCycle(_ zones: [String], from: String) -> String {
+        infoNextZone(zones, from: from, backwards: false, wrap: true)
     }
 
     static func infoNextZone(_ zones: [String], from: String, backwards: Bool, wrap: Bool = false) -> String {
