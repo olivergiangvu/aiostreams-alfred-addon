@@ -15,6 +15,13 @@ private final class FavoriteTestProtocol: URLProtocol, @unchecked Sendable {
         precondition(values["UserId"] == "test" && !url.absoluteString.contains("dummy"))
         let response: String
         switch (request.httpMethod ?? "", url.path) {
+        case ("GET", "/jellyfin/mount/Items/\(id)"):
+            response = "{\"Id\":\"\(id)\",\"Name\":\"Example Person\",\"Type\":\"Person\",\"Overview\":\"Biography\",\"PremiereDate\":\"1980-01-02\"}"
+        case ("GET", "/jellyfin/mount/Items") where values["PersonIds"] != nil:
+            precondition(values["PersonIds"] == id && values["IncludeItemTypes"] == "Series")
+            precondition(values["StartIndex"] == "12" && values["Limit"] == "12" && values["SortOrder"] == "Descending")
+            precondition(values["SortBy"] == "PremiereDate,ProductionYear,SortName")
+            response = "{\"Items\":[{\"Id\":\"abcdef0123456789abcdef0123456789\",\"Name\":\"Credit\",\"Type\":\"Series\"}],\"TotalRecordCount\":37}"
         case ("GET", "/jellyfin/mount/Items"):
             precondition(values["IsFavorite"] == "true" && values["IncludeItemTypes"] == "Movie,Series")
             precondition(values["StartIndex"] == "12" && values["Limit"] == "12")
@@ -92,6 +99,11 @@ private final class FavoriteTestProtocol: URLProtocol, @unchecked Sendable {
         do { _ = try favoriteClient.copyStreamLink(itemID: id, source: alias); fatalError("Alias accepted") } catch AIOClientError.invalidID {}
         let notice = try JSONDecoder().decode(JellyfinMediaSource.self, from: Data("{\"Id\":\"\(source)\",\"Type\":\"Placeholder\"}".utf8))
         do { _ = try favoriteClient.copyStreamLink(itemID: id, source: notice); fatalError("Notice accepted") } catch AIOClientError.invalidID {}
+        let person = try await favoriteClient.person(itemID: id)
+        assert(person.Type == "Person" && person.Overview == "Biography")
+        let credits = try await favoriteClient.filmography(personID: id, types: "Series", start: 12)
+        assert(credits.Items.count == 1 && credits.TotalRecordCount == 37)
+        do { _ = try await favoriteClient.filmography(personID: "bad"); fatalError("Invalid person accepted") } catch AIOClientError.invalidID {}
         let favoritePage = try await favoriteClient.favorites(start: 12)
         assert(favoritePage.TotalRecordCount == 13 && favoritePage.Items.first?.UserData?.IsFavorite == true)
         let favoriteBefore = try await favoriteClient.favoriteState(itemID: id)
