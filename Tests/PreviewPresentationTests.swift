@@ -27,6 +27,31 @@ import Foundation
         assert(PreviewPresentation.sourceLoadingTitle(cwCommand) == "A · S01E02")
         assert(PreviewPresentation.sourceLoadingItemID(cwCommand) == rememberedItem)
         assert(PreviewPresentation.sourceLoadingTitle(["browse-open", rememberedItem, "Movie", "0", "", "search", "A"]) == nil)
+        let discovery = PreviewPresentation.FilmographyContext(personID: rememberedVersion, name: "演员 · Example",
+            originTitle: rememberedItem, originItem: rememberedItem, parentMode: "search", parentKey: "all|A+B", parentOffset: 12, filter: "all", depth: 1)
+        let discoveryKey = discovery.encoded()!
+        assert(PreviewPresentation.FilmographyContext.decode(discoveryKey)?.parentKey == "all|A+B")
+        var filtered = discovery
+        filtered.filter = "movies"
+        assert(filtered.types == "Movie")
+        filtered.filter = "series"
+        assert(filtered.types == "Series")
+        filtered.filter = "invalid"
+        assert(PreviewPresentation.FilmographyContext.decode(filtered.encoded()!) == nil)
+        assert(PreviewPresentation.FilmographyContext.decode("not base64") == nil)
+        assert(PreviewPresentation.filmographyHasNext(offset: 0, total: 37, returned: 1))
+        assert(PreviewPresentation.filmographyHasNext(offset: 12, total: 37, returned: 0))
+        assert(!PreviewPresentation.filmographyHasNext(offset: 36, total: 37, returned: 1))
+        assert(!PreviewPresentation.filmographyHasNext(offset: 0, total: nil, returned: 1))
+        assert(PreviewPresentation.pageCommand(direction: "next", view: "grid", allowed: "1", mode: "filmography",
+            key: discoveryKey, offset: "12", size: "12", series: "", season: "", episodeOffset: "0") == ["page", "next", "filmography|" + discoveryKey, "12", "12"])
+        assert(PreviewPresentation.contentFocusTarget(view: "info", preferred: "castRows") == "castRows")
+        let expandedBack = ["navigate-back"] + Array(repeating: "", count: 18) + ["1", rememberedItem]
+        assert(PreviewPresentation.isSourceLoadingBack(expandedBack))
+        let profile = try JSONDecoder().decode(JellyfinItem.self, from: Data("""
+            {"Id":"\(rememberedVersion)","Name":"Actor","Type":"Person","Overview":"Original biography","PremiereDate":"1980-01-02T00:00:00Z","ProductionLocations":["City"],"ExternalUrls":[{"Name":"IMDb","Url":"https://www.imdb.com/name/nm123"},{"Name":"TMDB","Url":"https://example.invalid/private?token=x"}]}
+            """.utf8))
+        assert(PreviewPresentation.personFields(profile).map { $0.0 } == ["Biography", "Born", "Birthplace", "IMDb"])
         let prefsDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: prefsDir) }
         let prefsURL = prefsDir.appendingPathComponent("preferences.json")
