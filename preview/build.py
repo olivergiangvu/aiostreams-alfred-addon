@@ -71,7 +71,10 @@ def button(identifier, title, command, **props):
 
 def action(*args):
     if args[0] == "copy-source-link":
-        return {"type": "script", "src": "run", "args": ["ui", *args], "async": True}
+        return [
+            {"type": "json", "src": {"update": {"relayout": False, "ids": {"status": {"text": "Resolving stream link…"}}}}},
+            {"type": "script", "src": "run", "args": ["ui", *args], "async": True},
+        ]
     if args[0] in ("init", "focus-content", "focus-filter", "help-toggle", "focus-zone", "copy-source-filename", "copy-info", "source-filter", "diagnostic-copy"):
         return {"type": "script", "src": "run", "args": ["ui", *args], "async": False}
     # Match Popped's short begin + asynchronous load pattern.
@@ -919,13 +922,15 @@ def validate_navigation_layout(document):
     assert "⌘C" not in global_keys  # preserve native search/filter text copying
     assert global_keys["⌘⇧C"]["args"][1] == "copy-info"
     source_keys = {entry["shortcut"]: entry["action"] for entry in components["sourceRowsZone"]["shortcuts"]}
-    assert source_keys["⌘C"]["args"][1] == "copy-source-link"
-    assert source_keys["⌘C"]["args"][-1] == "{value:sourceRows.selected.version}"
-    assert source_keys["⌘C"]["async"] is True
-    row_action = components["sourceCopyLink"]["events"][0]["action"]
-    assert row_action["args"][1] == "copy-source-link" and row_action["args"][-1] == "{data:version}"
-    assert len(row_action["args"]) == len(source_keys["⌘C"]["args"]) == 9
-    assert row_action["async"] is True
+    keyboard_copy = source_keys["⌘C"]
+    row_copy = components["sourceCopyLink"]["events"][0]["action"]
+    for steps in (keyboard_copy, row_copy):
+        assert len(steps) == 2 and steps[0]["type"] == "json"
+        assert steps[0]["src"]["update"]["ids"]["status"]["text"] == "Resolving stream link…"
+        assert steps[1]["args"][1] == "copy-source-link" and steps[1]["async"] is True
+        assert len(steps[1]["args"]) == 9
+    assert keyboard_copy[1]["args"][-1] == "{value:sourceRows.selected.version}"
+    assert row_copy[1]["args"][-1] == "{data:version}"
     assert components["sourceCopyLink"]["text"] == ""
     assert components["sourceCopyLink"]["image"]["src"] == "doc.on.doc"
     assert any(node.get("id") == "sourceCopyLink" for node in walk(components["sourceCell"]))
