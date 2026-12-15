@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "0.1.2"
+VERSION = "2.0.0-alpha.1"
 
 # Shared inventory for button hints, shortcut help and binding validation.
 SHORTCUT_GROUPS = (
@@ -35,7 +35,7 @@ SHORTCUT_GROUPS = (
         ("⌘S", "Select source", ("sources", "heroSources", "heroEpisodeSources")),
         ("⌘P", "Play / Resume", ("heroPlay", "episodePlay")), ("⌘↑", "Seasons", ("heroSeasonBack",)),
         ("⌘R", "Refresh sources", ("sourceRefresh",)), ("⌘⇧D", "Desktop source selector", ("sourceNative",)),
-        ("⌘⇧C", "Copy original filename (Sources)", ()),
+        ("⌘⇧C", "Copy filename (Sources) / all metadata (Info)", ()),
         ("⌘⇧B", "Add / remove title from Favorites", ("watchToggle",)),
     )),
     ("Catalogs", (
@@ -68,7 +68,7 @@ def button(identifier, title, command, **props):
     return native_button(identifier, title, command, **props)
 
 def action(*args):
-    if args[0] in ("init", "focus-content", "focus-filter", "help-toggle", "focus-zone", "copy-source-filename", "source-filter", "diagnostic-copy"):
+    if args[0] in ("init", "focus-content", "focus-filter", "help-toggle", "focus-zone", "copy-source-filename", "copy-info", "source-filter", "diagnostic-copy"):
         return {"type": "script", "src": "run", "args": ["ui", *args], "async": False}
     # Match Popped's short begin + asynchronous load pattern.
     return [
@@ -396,8 +396,11 @@ def ui():
         region(label("infoValue", size=12, linebreak="wordwrap"), "centre")
     ], id="infoRow", padding=5, cornerradius=5)
     info_rows = dataview("infoRows", info_row, 49, accessibility={"label": "Additional title information"})
+    info_copy = action("copy-info", "{var:activeView}", "{var:sourceLoadingActive}", "{var:helpOpen}",
+                       "{value:infoRows.selected.copyLabel}", "{value:infoRows.selected.copyValue}")
     info_zone = view("stack", [info_rows], shortcuts=[
         shortcut("↑", move("infoRows", "up")), shortcut("↓", move("infoRows", "down")),
+        shortcut("⌘C", info_copy), shortcut("↩", info_copy),
         *tab_focus("search"), *tab_focus("search", backwards=True)])
     info_panel = view("border", [
         region(cast_section, "top", {"height": 166}, bottom=8),
@@ -683,7 +686,7 @@ def ui():
                    shortcut("⌘↑", context_key("seasons")),
                    shortcut("⌘R", source_retry),
                    shortcut("⌘⇧D", source_native),
-                   shortcut("⌘⇧C", action("copy-source-filename", "{var:activeView}", "{var:sourceLoadingActive}", "{var:helpOpen}", "{value:sourceRows.selected.filename}")),
+                   shortcut("⌘⇧C", action("copy-source-filename", "{var:activeView}", "{var:sourceLoadingActive}", "{var:helpOpen}", "{value:sourceRows.selected.filename}", "{var:infoCopyAll}")),
                    shortcut("⌘,", settings_action),
                    shortcut("⌘⌥1", setting_action("browse")),
                    shortcut("⌘⌥2", setting_action("detail")),
@@ -710,7 +713,7 @@ def ui():
             "sourceReturn": {"default": ""}, "sourceOriginID": {"default": ""},
             "sourceTitle": {"default": ""}, "sourceKind": {"default": ""}, "sourceResume": {"default": "0"},
             "sourceSnapshot": {"default": ""}, "sourceFilterTerm": {"default": ""},
-            "sourceLoadingActive": {"default": "0"}, "helpOpen": {"default": "0"},
+            "sourceLoadingActive": {"default": "0"}, "helpOpen": {"default": "0"}, "infoCopyAll": {"default": ""},
             "focusZone": {"default": "search"}, "contentFocus": {"default": "results"},
             "helpOriginFocus": {"default": ""},
             "heroSourceTitle": {"default": ""}, "canPrevious": {"default": "0"}, "canNext": {"default": "0"},
