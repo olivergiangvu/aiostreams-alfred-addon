@@ -808,6 +808,27 @@ enum PreviewPresentation {
         }
     }
 
+    // Match the same guarded command shapes used by sourceLoadingTitle.
+    static func sourceLoadingItemID(_ command: [String]) -> String? {
+        guard sourceLoadingTitle(command) != nil else { return nil }
+        let raw: String
+        switch command.first {
+        case "sources": raw = command[1]
+        case "source-refresh": raw = command[2]
+        case "dispatch": raw = command[2] == "grid" ? command[7] : command[3]
+        case "context-key":
+            switch command[2] {
+            case "grid": raw = command[8]
+            case "list": raw = command[3]
+            case "hero": raw = command[13]
+            case "season", "movie": raw = command[18]
+            default: return nil
+            }
+        default: return nil
+        }
+        return try? AIOStreamsLink.normalizedID(raw)
+    }
+
     static func isSourceLoadingBack(_ command: [String]) -> Bool {
         [19, 20].contains(command.count) && command[0] == "navigate-back" && command.last == "1"
     }
