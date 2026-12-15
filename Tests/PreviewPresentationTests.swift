@@ -46,6 +46,16 @@ import Foundation
         assert(PreviewPresentation.pageCommand(direction: "next", view: "grid", allowed: "1", mode: "filmography",
             key: discoveryKey, offset: "12", size: "12", series: "", season: "", episodeOffset: "0") == ["page", "next", "filmography|" + discoveryKey, "12", "12"])
         assert(PreviewPresentation.contentFocusTarget(view: "info", preferred: "castRows") == "castRows")
+        let zones = PreviewPresentation.infoZones(view: "info", cast: "actor", crew: "writer", field: "info-0")
+        assert(zones == ["search", "castRows", "crewRows", "infoRows", "infoReader"])
+        for index in 0..<(zones.count - 1) {
+            assert(PreviewPresentation.infoNextZone(zones, from: zones[index], backwards: false) == zones[index + 1])
+            assert(PreviewPresentation.infoNextZone(zones, from: zones[index + 1], backwards: true) == zones[index])
+        }
+        assert(PreviewPresentation.infoNextZone(zones, from: "infoReader", backwards: false, wrap: true) == "search")
+        assert(PreviewPresentation.infoZones(view: "info", cast: "", crew: "", field: "info-0") == ["search", "infoRows", "infoReader"])
+        assert(PreviewPresentation.infoZones(view: "person-profile", cast: "actor", crew: "writer", field: "info-0") == ["search", "infoRows", "infoReader"])
+        assert(PreviewPresentation.infoZones(view: "info", cast: "", crew: "", field: "") == ["search"])
         let expandedBack = ["navigate-back"] + Array(repeating: "", count: 18) + ["1", rememberedItem]
         assert(PreviewPresentation.isSourceLoadingBack(expandedBack))
         let profile = try JSONDecoder().decode(JellyfinItem.self, from: Data("""
@@ -342,9 +352,9 @@ import Foundation
         let copyFields = [("Synopsis", longSynopsis), ("Country", "South Korea")]
         let copyRows = PreviewPresentation.infoCopyRows(copyFields)
         let synopsisRows = copyRows.filter { $0["copyLabel"] == "Synopsis" }
-        assert(synopsisRows.count > 1 && synopsisRows.allSatisfy { $0["copyValue"] == longSynopsis })
+        assert(synopsisRows.count == 1 && synopsisRows.first?["copyValue"] == longSynopsis)
         assert(synopsisRows.first?["infoLabel.text"] == "Synopsis")
-        assert(synopsisRows.dropFirst().allSatisfy { $0["infoLabel.text"] == "" })
+        assert(copyRows.count == 2 && copyRows[0]["uid"] == "info-0" && copyRows[1]["uid"] == "info-1")
         assert(copyRows.last?["copyValue"] == "South Korea")
         assert(PreviewPresentation.infoCopyRows([("Empty", "")]).isEmpty)
         assert(PreviewPresentation.infoCopyText(title: "Example", fields: copyFields) ==
@@ -469,7 +479,8 @@ import Foundation
         let many = try item("""
         {"Id":"cast","Name":"Cast","People":[{"Name":"Director","Type":"Director"},{"Name":"A","Type":"Actor"},{"Name":"B","Type":"Actor"},{"Name":"C","Type":"Actor"},{"Name":"D","Type":"Actor"},{"Name":"E","Type":"Actor"},{"Name":"F","Type":"Actor"}]}
         """)
-        assert(PreviewPresentation.cast(many).compactMap(\.Name) == ["A","B","C","D","E"])
+        assert(PreviewPresentation.cast(many).compactMap(\.Name) == ["A","B","C","D","E","F"])
+        assert(PreviewPresentation.crew(many).compactMap(\.Name) == ["Director"])
         let undatedA = try item("""
         {"Id":"A-1","Name":"First","Type":"Movie"}
         """)
