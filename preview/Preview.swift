@@ -1901,7 +1901,7 @@ enum PreviewPrefetch {
         }
         if command == "context-key" {
             // Same commands as visible buttons, with explicit screen guards.
-            guard a.count == 28 else { return [:] }
+            guard [28, 29].contains(a.count) else { return [:] }
             let key = a[0], view = a[1]
             let grid = view == "grid", browse = grid || view == "list"
             let selected = grid ? Array(a[7...10]) : Array(a[2...5])
@@ -1922,7 +1922,11 @@ enum PreviewPrefetch {
                 else if view == "hero" { route = ["sources"] + episode + ["", "episode", a[16]] }
                 else if ["season", "movie"].contains(view) { route = ["sources"] + target + ["", view, a[20]] }
             case "play":
-                if browse, ["Movie", "Episode"].contains(selected[1]) { route = ["open"] + selected }
+                if browse, ["Movie", "Episode"].contains(selected[1]) {
+                    let mode = a.count == 29 ? a[28] : ""
+                    route = ["resume", "next"].contains(mode)
+                        ? ["smart-resume"] + selected + [view, selectedTitle] : ["open"] + selected
+                }
                 else if view == "hero" { route = ["hero-row", a[21]] + episode }
                 else if ["season", "movie"].contains(view), ["Movie", "Episode"].contains(target[1]) { route = ["open"] + target + [""] }
                 else if view == "source" { route = ["open"] + Array(a[23...25]) + [a[15]] }
