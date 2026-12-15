@@ -35,7 +35,7 @@ SHORTCUT_GROUPS = (
         ("⌘S", "Select source", ("sources", "heroSources", "heroEpisodeSources")),
         ("⌘P", "Play / Resume", ("heroPlay", "episodePlay")), ("⌘↑", "Seasons", ("heroSeasonBack",)),
         ("⌘R", "Refresh sources", ("sourceRefresh",)), ("⌘⇧D", "Desktop source selector", ("sourceNative",)),
-        ("⌘⇧C", "Copy filename (Sources) / all metadata (Info)", ()),
+        ("⌘⇧C", "Copy stream link (Sources) / all metadata (Info)", ("sourceCopyLink",)),
         ("⌘⇧B", "Add / remove title from Favorites", ("watchToggle",)),
     )),
     ("Catalogs", (
@@ -68,6 +68,8 @@ def button(identifier, title, command, **props):
     return native_button(identifier, title, command, **props)
 
 def action(*args):
+    if args[0] == "copy-context":
+        return {"type": "script", "src": "run", "args": ["ui", *args], "async": True}
     if args[0] in ("init", "focus-content", "focus-filter", "help-toggle", "focus-zone", "copy-source-filename", "copy-info", "source-filter", "diagnostic-copy"):
         return {"type": "script", "src": "run", "args": ["ui", *args], "async": False}
     # Match Popped's short begin + asynchronous load pattern.
@@ -475,6 +477,9 @@ def ui():
     source_retry = action("source-refresh", "{var:activeView}", "{var:sourceOriginID}", "{var:sourceKind}",
                           "{var:sourceResume}", "{var:sourceReturn}", "{var:sourceTitle}", "{value:sourceRows.selected.uid}", "{var:sourceFilterTerm}")
     source_native = action("source-native", "{var:activeView}", "{var:sourceOriginID}", "{var:sourceResume}")
+    source_copy = action("copy-context", "{var:activeView}", "{var:sourceLoadingActive}", "{var:helpOpen}",
+                         "{var:requestID}", "{var:sourceSnapshot}", "{var:sourceOriginID}",
+                         "{value:sourceRows.selected.version}", "{var:infoCopyAll}")
     def source_filter_action(query):
         return action("source-filter", "{var:activeView}", "{var:sourceLoadingActive}", "{var:helpOpen}",
                       "{var:requestID}", "{var:sourceSnapshot}", "{var:sourceOriginID}", query,
@@ -507,10 +512,11 @@ def ui():
             ]), "left", {"width": 247}, right=8),
             region(label("sourceSummary", size=11, secondary=True), "centre"),
             region(inline("horizontal", [
+                button("sourceCopyLink", "Copy Link", source_copy, enabled=False),
                 button("sourceNative", "Desktop selector", source_native, tooltip="⌘⇧D"),
                 button("sourceRefresh", "Refresh", source_retry, tooltip="⌘R")
             ], spacing=6, shortcuts=[*tab_content(), *tab_focus("sourceFilter", backwards=True)]),
-                   "right", {"width": 245}, left=8)
+                   "right", {"width": 330}, left=8)
             ]), "centre")
         ]), "top", {"height": 104}, bottom=4),
         region(source_zone, "centre")
@@ -703,7 +709,7 @@ def ui():
                    shortcut("⌘↑", context_key("seasons")),
                    shortcut("⌘R", source_retry),
                    shortcut("⌘⇧D", source_native),
-                   shortcut("⌘⇧C", action("copy-source-filename", "{var:activeView}", "{var:sourceLoadingActive}", "{var:helpOpen}", "{value:sourceRows.selected.filename}", "{var:infoCopyAll}")),
+                   shortcut("⌘⇧C", source_copy),
                    shortcut("⌘,", settings_action),
                    shortcut("⌘⌥1", setting_action("browse")),
                    shortcut("⌘⌥2", setting_action("detail")),
@@ -890,7 +896,10 @@ def validate_navigation_layout(document):
         assert components[identifier]["events"][0]["action"] == global_keys["⌘←" if direction == "previous" else "⌘→"]
     assert components["sourceRows"]["cell"]["height"] == 64
     assert components["sourceFilename"]["linebreak"] == "truncatemiddle"
-    assert global_keys["⌘⇧C"]["args"][1] == "copy-source-filename"
+    assert global_keys["⌘⇧C"]["args"][1] == "copy-context"
+    assert global_keys["⌘⇧C"]["async"] is True
+    assert components["sourceCopyLink"]["events"][0]["action"] == global_keys["⌘⇧C"]
+    assert components["sourceCopyLink"]["enabled"] is False
     assert "sourceHeading" not in components
     for identifier in ("sourceHeaderPoster", "sourceHeaderLogo", "sourceLoadingPoster", "sourceLoadingLogo"):
         assert components[identifier]["type"] == "imageview" and components[identifier]["hidden"] is True
