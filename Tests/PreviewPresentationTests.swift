@@ -75,7 +75,17 @@ import Foundation
             }
         }
         assert(PreviewPresentation.infoZones(view: "info", cast: "", crew: "", field: "info-0") == ["search", "infoRows", "infoReader"])
-        assert(PreviewPresentation.infoZones(view: "person-profile", cast: "actor", crew: "writer", field: "info-0") == ["search", "infoRows", "infoReader"])
+        assert(PreviewPresentation.infoZones(view: "person-profile", cast: "actor", crew: "writer", field: "info-0") == ["search", "profilePortrait", "infoRows", "infoReader"])
+        assert(PreviewPresentation.infoZones(view: "person-profile", cast: "", crew: "", field: "") == ["search", "profilePortrait"])
+        assert(PreviewPresentation.infoTabCycle(["search", "profilePortrait", "infoRows", "infoReader"], from: "search") == "profilePortrait")
+        assert(PreviewPresentation.contentFocusTarget(view: "person-profile") == "profilePortrait")
+        assert(PreviewPresentation.seasonPageStart(total: 13, requested: 0) == 0)
+        assert(PreviewPresentation.seasonPageStart(total: 13, requested: 6) == 6)
+        assert(PreviewPresentation.seasonPageStart(total: 13, requested: 18) == 12)
+        assert(PreviewPresentation.seasonPageStart(total: 13, requested: 0, preferredIndex: 8) == 6)
+        assert(PreviewPresentation.seasonPageStart(total: 0, requested: 12) == 0)
+        assert(PreviewPresentation.pageCommand(direction: "next", view: "season", allowed: "1", mode: "", key: "", offset: "0", size: "0", series: "s", season: "", episodeOffset: "6", origin: "e") == ["hero-season-page", "e", "6", "next"])
+        assert(PreviewPresentation.pageCommand(direction: "previous", view: "season", allowed: "0", mode: "", key: "", offset: "0", size: "0", series: "s", season: "", episodeOffset: "0") == nil)
         assert(PreviewPresentation.infoZones(view: "info", cast: "", crew: "", field: "") == ["search"])
         let expandedBack = ["navigate-back"] + Array(repeating: "", count: 18) + ["1", rememberedItem]
         assert(PreviewPresentation.isSourceLoadingBack(expandedBack))
