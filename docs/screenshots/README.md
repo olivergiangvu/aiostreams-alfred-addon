@@ -54,3 +54,7 @@ Real captures from the installed workflow. Stable v2.0.0 is published. All captu
 | 0.1.0-preview.3.23.1 | Search Results | [View screenshot](history/preview3.23.1-search.webp) |
 
 No generated mockups or Desktop reference screenshots are included. Review personal viewing history and provider details before public distribution.
+
+## Importing reviewed 2.0 QA illustrations
+
+The [import script](../../scripts/import-2.0-qa-screenshots.py) maps eight original CleanShot files to versioned names and updates this gallery and the main README. Run it with the folder of original images first (dry run), then with `--apply` after reviewing privacy and artwork rights. It does not commit or push. No placeholder links are added before the files exist.
