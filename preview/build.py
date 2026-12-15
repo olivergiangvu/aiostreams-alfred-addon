@@ -570,7 +570,7 @@ def ui():
                       *hero_selected, "{value:sourceRows.selected.version}", "{value:heroRows.selected.sourceContext}",
                       "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", "{var:heroSourceTitle}",
                       "{var:heroID}", "{var:heroKind}",
-                      *source_selected[:3], "{var:heroOriginID}", "{var:heroSeasonID}")
+                      *source_selected[:3], "{var:heroOriginID}", "{var:heroSeasonID}", "{var:browseMode}")
     def setting_action(key):
         return action("setting-toggle", "{var:activeView}", key)
     def clear_action(key):
