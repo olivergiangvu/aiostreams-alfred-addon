@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.0-alpha.3.5"
+VERSION = "2.0.0-alpha.3.6"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -78,7 +78,7 @@ def action(*args):
             {"type": "json", "src": {"update": {"relayout": False, "ids": {"status": {"text": "Resolving stream link…"}}}}},
             {"type": "script", "src": "run", "args": ["ui", *args], "async": True},
         ]
-    if args[0] in ("init", "focus-content", "focus-filter", "help-toggle", "focus-zone", "info-focus", "info-selection", "copy-source-filename", "copy-info", "source-filter", "diagnostic-copy"):
+    if args[0] in ("init", "focus-content", "focus-filter", "help-toggle", "focus-zone", "window-tab", "info-focus", "info-selection", "copy-source-filename", "copy-info", "source-filter", "diagnostic-copy"):
         return {"type": "script", "src": "run", "args": ["ui", *args], "async": False}
     # Match Popped's short begin + asynchronous load pattern.
     return [
@@ -428,27 +428,28 @@ def ui():
     cast_section = credit_section("cast", "Cast")
     crew_section = credit_section("crew", "Crew")
     profile_activate = action("profile-filmography", "{var:activeView}", "{var:personProfileReturn}", "{var:personProfileOffset}", "{var:personProfileSelection}")
-    profile_cell = view("stack", [
-        view("stack", [
+    profile_cell = view("border", [
+        region(view("stack", [
+          view("stack", [
             {"type": "imageview", "id": "profilePlaceholder", "resize": "centre",
              "image": {"type": "symbol", "src": "person.crop.circle", "size": {"width": 42}}},
             {"type": "imageview", "id": "profilePhoto", "resize": "fill", "hidden": True}
-        ], cornerradius=28, cliptobounds=True, constraints={"position": "centre", "size": {"width": 56, "height": 56}})
-    ], id="profilePortraitCell", cornerradius=8)
+          ], cornerradius=28, cliptobounds=True, constraints={"position": "centre", "size": {"width": 56, "height": 56}})
+        ]), "left", {"width": 68}, right=10),
+        region(inline("vertical", [
+            sized(label("profileName", size=20, weight="semibold"), 26),
+            label("profileFacts", size=12, secondary=True, linebreak="wordwrap")
+        ], spacing=3), "centre"),
+        region(label("profileRowHint", "Filmography ›", size=12, secondary=True, textalign="right"), "right", {"width": 100}, left=8)
+    ], id="profilePortraitCell", cornerradius=8, padding=4)
     profile_portrait = dataview("profilePortrait", profile_cell, 64, cols=1, spacing=0,
         events=[event("actioned", profile_activate)], behaviour={"selection": {"allowempty": True, "hover": False}},
-        accessibility={"label": "Person portrait — open filmography"})
+        accessibility={"label": "Person profile — open filmography"})
     profile_zone = view("stack", [profile_portrait], id="profilePortraitZone", shortcuts=[
         shortcut("↩", profile_activate), shortcut("↑", info_focus("profilePortrait", "up")),
         shortcut("↓", info_focus("profilePortrait", "down")), shortcut("→", info_focus("profilePortrait", "down")),
         *tab_keys(info_focus("profilePortrait", "cycle")), *tab_keys(info_focus("profilePortrait", "previous"), backwards=True)])
-    profile_header = view("border", [
-        region(profile_zone, "left", {"width": 68}, right=10),
-        region(inline("vertical", [
-            sized(label("profileName", size=20, weight="semibold"), 26),
-            label("profileFacts", size=12, secondary=True, linebreak="wordwrap")
-        ], spacing=3), "centre")
-    ], id="profileHeader", hidden=True, padding=4)
+    profile_header = view("stack", [profile_zone], id="profileHeader", hidden=True, padding=4)
     info_row = view("border", [
         region(label("infoLabel", size=12, weight="medium"), "centre")
     ], id="infoRow", padding=5, cornerradius=5)
@@ -781,7 +782,8 @@ def ui():
     ], id="root", cliptobounds=True,
         events=[event("preload", action("init", "{var:query}")),
                 event("launched", action("launch", "{var:query}"))],
-        shortcuts=[shortcut("⌘L", focus("search")),
+        shortcuts=[*tab_keys(action("window-tab", "{var:activeView}|{var:focusZone}|{var:contentFocus}|{var:sourceLoadingActive}|{var:helpOpen}|{var:infoCastFirst}|{var:infoCrewFirst}|{var:infoFieldFirst}|{var:infoFieldSelected}")),
+                   shortcut("⌘L", focus("search")),
                    shortcut("⌘F", action("focus-filter", "{var:activeView}", "{var:sourceLoadingActive}", "{var:helpOpen}")),
                    shortcut("⌘⇧F", source_filter_clear),
                    shortcut("⌘K", help_action(True)),
@@ -987,7 +989,9 @@ def validate_navigation_layout(document):
         assert global_keys[key][1]["args"][2:] == ["setting-toggle", "{var:activeView}", value]
     for key, value in (("⌘⌥4", "metadata"), ("⌘⌥5", "artwork")):
         assert global_keys[key][1]["args"][2:] == ["setting-clear", "{var:activeView}", value]
-    assert set(global_keys) == ROOT_SHORTCUTS, (set(global_keys) ^ ROOT_SHORTCUTS)
+    assert set(global_keys) == ROOT_SHORTCUTS | {"⇥", "\t"}, (set(global_keys) ^ (ROOT_SHORTCUTS | {"⇥", "\t"}))
+    for key in ("⇥", "\t"):
+        assert global_keys[key]["args"][1] == "window-tab"
     rendered_buttons = {identifier for identifier, node in components.items() if node["type"] == "button"}
     assert rendered_buttons == set(BUTTON_SHORTCUTS), (rendered_buttons ^ set(BUTTON_SHORTCUTS))
     for identifier in rendered_buttons:
@@ -1025,6 +1029,8 @@ def validate_navigation_layout(document):
     assert search_tab["⇥"]["args"][1] == "focus-zone"
     assert search_tab["⇥"]["args"][-1].split("|")[-4:] == ["{var:infoCastFirst}", "{var:infoCrewFirst}", "{var:infoFieldFirst}", "{var:infoFieldSelected}"]
     assert components["profilePortrait"]["events"][0]["action"][1]["args"][2] == "profile-filmography"
+    assert {"profilePhoto", "profileName", "profileFacts", "profileRowHint"}.issubset({n.get("id") for n in walk(components["profilePortraitCell"])})
+    assert components["profileHeader"]["layout"] == "stack"
     assert global_keys["⌘→"]["args"][-1] == "{var:heroOriginID}"
     assert len(components["heroScores"]["components"]) == HERO_RATING_SLOTS + 1
     assert components["heroScores"]["spacing"] == 6
