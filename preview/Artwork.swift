@@ -33,6 +33,58 @@ struct PreviewArtwork {
         return root.appendingPathComponent("local.alfred.aiostreams-addon.preview/artwork/" + key, isDirectory: true)
     }
 
+    // Source headers reuse hashed artwork filenames, never URLs or raw metadata.
+    // The index is account-scoped, bounded and lives alongside the artwork cache.
+    private static func sourceDirectory(_ account: PreviewAccount) -> URL {
+        cacheDirectory(account: account).appendingPathComponent("source-context-v1", isDirectory: true)
+    }
+
+    private static func sourceFile(_ account: PreviewAccount, itemID: String) -> URL? {
+        guard let id = try? AIOStreamsLink.normalizedID(itemID) else { return nil }
+        return sourceDirectory(account).appendingPathComponent(digest(id) + ".json")
+    }
+
+    static func rememberSourceContext(_ item: JellyfinItem, for itemID: String? = nil, account: PreviewAccount) {
+        guard let file = sourceFile(account, itemID: itemID ?? item.Id) else { return }
+        let series = item.Type == "Episode" && item.SeriesId != nil && item.SeriesPrimaryImageTag != nil
+        let posterID = series ? (item.SeriesId ?? item.Id) : item.Id
+        let posterTag = series ? item.SeriesPrimaryImageTag : item.ImageTags?["Primary"]
+        var names = ["poster": digest(posterID + "|" + (posterTag ?? "")) + ".jpg"]
+        if let tag = item.ImageTags?["Logo"], !tag.isEmpty {
+            names["logo"] = digest(item.Id + "|" + tag + "|Logo|v1") + ".png"
+        } else if let id = item.ParentLogoItemId, let tag = item.ParentLogoImageTag, !tag.isEmpty {
+            names["logo"] = digest(id + "|" + tag + "|Logo|v1") + ".png"
+        }
+        do {
+            let dir = sourceDirectory(account)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+            try JSONEncoder().encode(names).write(to: file, options: .atomic)
+            let entries = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+            if entries.count > 320 {
+                let ordered = entries.sorted {
+                    let l = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+                    let r = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+                    return l > r
+                }
+                for old in ordered.dropFirst(256) { try? FileManager.default.removeItem(at: old) }
+            }
+        } catch { /* Optional artwork context. */ }
+    }
+
+    static func sourceContext(account: PreviewAccount, itemID: String) -> (paths: [String: String], needsArtwork: Bool) {
+        guard let file = sourceFile(account, itemID: itemID),
+              let bytes = try? Data(contentsOf: file), bytes.count <= 512,
+              let names = try? JSONDecoder().decode([String: String].self, from: bytes) else { return ([:], true) }
+        var paths: [String: String] = [:]
+        for (role, name) in names where ["poster", "logo"].contains(role) {
+            guard name.range(of: "^[0-9a-f]{64}\\.(jpg|png)$", options: .regularExpression) != nil else { continue }
+            let url = cacheDirectory(account: account).appendingPathComponent(name)
+            if FileManager.default.fileExists(atPath: url.path) { paths[role] = url.path }
+        }
+        return (paths, paths["poster"] == nil || (names["logo"] != nil && paths["logo"] == nil))
+    }
+
     init(client: JellyfinClient, account: PreviewAccount) {
         self.client = client
         directory = Self.cacheDirectory(account: account)
