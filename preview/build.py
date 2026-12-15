@@ -121,8 +121,14 @@ def ui():
         dispatch = {"type": "script", "src": "run", "async": True,
                     "args": ["focused-click", "{var:requestID}", "{var:clickBefore}",
                              target, uid, *activate[1]["args"][2:]]}
-        return ([event("changed", changed)] if changed else []) + [
-            event("actioned", [snapshot, remember, dispatch])]
+        steps = [snapshot, remember, dispatch]
+        if target == "posters":
+            # A confirmed mouse activation uses the same immediate loading UI as Return.
+            prepare = {**dispatch, "async": False, "args": ["focused-prepare", *dispatch["args"][1:]]}
+            load = {"type": "script", "src": "run", "async": True,
+                    "args": ["focused-load", "{var:requestID}", "{var:focusedReady}", *activate[1]["args"][2:]]}
+            steps = [snapshot, remember, prepare, load]
+        return ([event("changed", changed)] if changed else []) + [event("actioned", steps)]
     def sized(component, height, width=None):
         size = {"height": height}
         if width is not None:
@@ -750,7 +756,7 @@ def ui():
                    *[shortcut("⌥" + str(i + 1), category_key(group))
                      for i, group in enumerate(("all", "series", "movies", "collections", "other", "favorites"))]])
     return {"bundleid": BUNDLE, "variablesconfig": {"query": {"src": "args[0]", "default": ""},
-            "requestID": {"default": ""}, "clickArm": {"default": ""}, "clickBefore": {"default": ""}, "activeView": {"default": "list"}, "browseMode": {"default": "resume"},
+            "requestID": {"default": ""}, "clickArm": {"default": ""}, "clickBefore": {"default": ""}, "focusedReady": {"default": ""}, "activeView": {"default": "list"}, "browseMode": {"default": "resume"},
             "prefetchID": {"default": ""}, "prefetchKind": {"default": ""},
             "prefetchSampleID": {"default": ""}, "prefetchSampleKind": {"default": ""},
             "browseBackdropPath": {"default": ""},
@@ -858,9 +864,11 @@ def validate_navigation_layout(document):
         activation = components[identifier]["events"][-1]["action"]
         assert activation[0]["variables"]["clickBefore"] == "{var:clickArm}"
         assert activation[1]["variables"]["clickArm"] == identifier + "|{value:" + identifier + ".selected.uid}"
-        assert activation[-1]["async"] is True and activation[-1]["args"][0] == "focused-click", identifier
-    poster_args = components["posters"]["events"][-1]["action"][-1]["args"]
-    assert poster_args[5] == "browse-open" and poster_args[-2:] == ["{var:browseMode}", "{value:posters.selected.sourceContext}"]
+        assert activation[-1]["async"] is True and activation[-1]["args"][0] == ("focused-load" if identifier == "posters" else "focused-click"), identifier
+    poster_actions = components["posters"]["events"][-1]["action"]
+    assert poster_actions[-2]["args"][0] == "focused-prepare" and poster_actions[-2]["async"] is False
+    poster_args = poster_actions[-1]["args"]
+    assert poster_args[3] == "browse-open" and poster_args[-2:] == ["{var:browseMode}", "{value:posters.selected.sourceContext}"]
     prefetch_event = components["posters"]["events"][0]["action"]
     assert prefetch_event["type"] == "json"
     assert prefetch_event["src"]["update"]["relayout"] is False
