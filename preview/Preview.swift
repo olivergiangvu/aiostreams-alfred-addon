@@ -938,7 +938,6 @@ enum PreviewPrefetch {
             let filmographyVisible = view == "grid" && variables["browseMode"] as? String == "filmography"
             let similarVisible = view == "grid" && variables["browseMode"] as? String == "similar"
             ids["similarRefresh"] = ["hidden": !similarVisible]
-            ids["similarRefreshFocus"] = ["hidden": !similarVisible, "border": ["width": 0]]
             let profileVisible = view == "person-profile"
             ids["searchScopes"] = ["hidden": !(searchVisible || filmographyVisible)]
             ids["personProfile"] = ["hidden": !filmographyVisible, "text": "Profile"]
@@ -1014,7 +1013,7 @@ enum PreviewPrefetch {
                 var searchControl = ids["search"] as? UI ?? [:]
                 searchControl.removeValue(forKey: "focus")
                 ids["search"] = searchControl
-                ids["similarRefreshFocus"] = ["hidden": false, "focus": true, "border": ["width": 2, "colour": "#F0F0F0"]]
+                ids["similarRefresh"] = ["hidden": false, "focus": true]
             }
             if ["info", "person-profile"].contains(view) {
                 let zones = PreviewPresentation.infoZones(view: view, cast: vars["infoCastFirst"] as? String ?? "",
@@ -2426,28 +2425,23 @@ enum PreviewPrefetch {
                 similarTrace("refresh arrow rejected"); return [:]
             }
             similarTrace(target == "search" ? "refresh arrow to search" : (target == "posters" ? "refresh arrow to posters" : "refresh arrow stays"))
-            var ids: UI = ["similarRefreshFocus": ["border": ["width": 0]]]
-            if target == "similarRefresh" {
-                ids["similarRefreshFocus"] = ["focus": true, "border": ["width": 2, "colour": "#F0F0F0"]]
-            } else { ids[target] = ["focus": true] }
-            return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": ids]]
+            return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
         }
         if command == "search-down" {
-            guard [2, 3].contains(a.count) else { return [:] }
-            let parts = a[1].components(separatedBy: "|")
-            if parts.count == 8, a.count == 3,
-               let target = PreviewPresentation.similarSearchDown(view: parts[0], mode: a[2], loading: parts[2] == "1", help: parts[3] == "1") {
+            guard a.count == 10 else { similarTrace("search arrow rejected: argument count"); return [:] }
+            if let target = PreviewPresentation.searchDownTarget(a) {
                 similarTrace("search arrow to refresh")
-                return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [
-                    "similarRefreshFocus": ["hidden": false, "focus": true, "border": ["width": 2, "colour": "#F0F0F0"]]
-                ]]]
-            }
-            if parts.count == 8, parts[2] != "1", parts[3] != "1",
-               let target = PreviewPresentation.detailActionNeighbor(view: parts[0], current: "search",
-                   direction: "down", playable: ["Movie", "Episode"].contains(a[0])) {
                 return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
             }
-            return try await handle(["focus-zone", a[1]], requestID: requestID)
+            if a[0] == "grid", a[1] == "similar" {
+                similarTrace("search arrow blocked: overlay")
+            }
+            if a[4] != "1", a[5] != "1",
+               let target = PreviewPresentation.detailActionNeighbor(view: a[0], current: "search",
+                   direction: "down", playable: ["Movie", "Episode"].contains(a[2])) {
+                return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
+            }
+            return try await handle(["focus-zone", a[0]] + Array(a[3...9]), requestID: requestID)
         }
         if command == "focus-zone" {
             if a.count == 1 { a = a[0].components(separatedBy: "|") }

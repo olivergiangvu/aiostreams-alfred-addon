@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.0-alpha.4.7"
+VERSION = "2.0.0-alpha.4.8"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -290,12 +290,12 @@ def ui():
                              "{var:sourceOriginID}", "{var:sourceKind}", "{var:sourceResume}",
                              "{var:sourceReturn}", "{var:sourceTitle}", "{value:sourceRows.selected.uid}", "{var:sourceFilterTerm}")
     similar_refresh = refresh_context
-    # Native bordered button, focusable view, no scrollable list.
-    similar_refresh_row = view("stack", [
-        button("similarRefresh", "Refresh", similar_refresh, hidden=True, bordered=True,
-               constraints={"size": {"width": 100, "height": 24}})
-    ], id="similarRefreshFocus", focusable=True, hidden=True, cornerradius=6,
-       constraints={"size": {"width": 100, "height": 24}})
+    # Same native button + single shortcut scope pattern as the accepted hero actions.
+    similar_refresh_row = button("similarRefresh", "Refresh", similar_refresh, hidden=True, bordered=True,
+                                 constraints={"size": {"width": 100, "height": 24}})
+    search_down = action("search-down", "{var:activeView}", "{var:browseMode}", "{var:heroTargetKind}",
+                         "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}",
+                         "{var:infoCastFirst}", "{var:infoCrewFirst}", "{var:infoFieldFirst}", "{var:infoFieldSelected}")
     hero_buttons = inline("horizontal", arrow_action_row([
         icon_button("heroPlay", "Play", "play.fill", action("open", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", ""),
                     constraints={"size": {"width": 150, "height": 28}}),
@@ -799,9 +799,9 @@ def ui():
             region(view("border", [
                 region(icon_button("find", "Submit search", "magnifyingglass", submit_search), "right", {"width": 36}, left=4),
                 region(view("stack", [search],
-                            id="searchInputZone", shortcuts=[shortcut("↓", action("search-down", "{var:heroTargetKind}", "{var:activeView}|{var:contentFocus}|{var:sourceLoadingActive}|{var:helpOpen}|{var:infoCastFirst}|{var:infoCrewFirst}|{var:infoFieldFirst}|{var:infoFieldSelected}", "{var:browseMode}")),
+                            id="searchInputZone", shortcuts=[shortcut("↓", search_down),
                                        *tab_content(), *tab_content(backwards=True)]), "centre")
-            ], id="searchGroup"), "centre")
+            ], id="searchGroup", shortcuts=[shortcut("↓", search_down)]), "centre")
         ], constraints={"size": {"height": 36}}),
         sized(view("border", [region(heading_zone, "centre"),
                              region(view("stack", [search_scopes,
@@ -1138,7 +1138,13 @@ def validate_navigation_layout(document):
     assert components["similarRefresh"]["events"][0]["action"] == global_keys["⌘R"]
     assert components["sourceRefresh"]["events"][0]["action"] == global_keys["⌘R"]
     assert components["similarRefresh"]["type"] == "button" and components["similarRefresh"]["bordered"]
-    assert components["similarRefreshFocus"]["focusable"] and components["similarRefreshFocus"]["hidden"]
+    assert [child["id"] for child in components["similarRefreshZone"]["components"]] == ["similarRefresh"]
+    assert "similarRefreshFocus" not in components
+    search_down_action = next(entry["action"] for entry in components["searchInputZone"]["shortcuts"] if entry["shortcut"] == "↓")
+    assert search_down_action["args"] == ["ui", "search-down", "{var:activeView}", "{var:browseMode}", "{var:heroTargetKind}",
+        "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}", "{var:infoCastFirst}", "{var:infoCrewFirst}",
+        "{var:infoFieldFirst}", "{var:infoFieldSelected}"]
+    assert next(entry["action"] for entry in components["searchGroup"]["shortcuts"] if entry["shortcut"] == "↓") == search_down_action
     assert "⌘⇧R" not in global_keys
     begin_refresh, load_refresh = global_keys["⌘R"]
     assert begin_refresh["args"][:2] == ["begin", "refresh-context"]

@@ -45,3 +45,5 @@ Alpha.4.5: Refresh uses a single asynchronous request. Existing posters remain v
 Alpha.4.6: Refresh uses a native action row with the Alpha.4.3 dispatch. Return and Cmd+Shift+R share its action; Search Down selects the row, Up goes to Search, Down returns to populated posters. Runtime verification pending.
 
 Alpha.4.7 supersedes prior Refresh bindings: Cmd+R refreshes Sources or More Like This depending on the active screen. Cmd+Shift+R removed. Refresh is a native bordered button; local focusable wrapper handles Up/Down/Return without a dataview. Other screen shortcuts unchanged.
+
+Alpha.4.8: Refresh button itself is the single focus target; Search Down and Refresh Up/Down use local scopes. Cmd+R remains contextual, unchanged from Alpha.4.7.
