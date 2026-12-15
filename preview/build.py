@@ -484,8 +484,20 @@ def ui():
                      "accessibility": {"label": "Filter loaded sources by release or metadata"},
                      "events": [event("actioned", source_filter_action("{value:sourceFilter.text}"))]}
     source_filter_clear = source_filter_action("")
+    def source_art(identifier, width, height):
+        return {"type": "imageview", "id": identifier, "resize": "fit", "hidden": True,
+                "constraints": {"size": {"width": width, "height": height}}}
+    source_media_header = view("border", [
+        region(source_art("sourceHeaderPoster", 42, 62), "left", {"width": 48}, right=8),
+        region(inline("vertical", [
+            source_art("sourceHeaderLogo", 200, 33),
+            label("sourceHeaderContext", size=12, weight="medium")
+        ], spacing=3), "centre")
+    ], id="sourceMediaHeader", hidden=True, padding=3)
     source_panel = view("border", [
         region(view("border", [
+            region(source_media_header, "top", {"height": 68}, bottom=4),
+            region(view("border", [
             region(view("border", [
                 region(view("stack", [source_filter], shortcuts=[*tab_content(), *tab_focus("sourceRefresh", backwards=True),
                        shortcut("↓", action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}"))]), "centre"),
@@ -499,19 +511,24 @@ def ui():
                 button("sourceRefresh", "Refresh", source_retry, tooltip="⌘R")
             ], spacing=6, shortcuts=[*tab_content(), *tab_focus("sourceFilter", backwards=True)]),
                    "right", {"width": 245}, left=8)
-        ]), "top", {"height": 32}, bottom=4),
+            ]), "centre")
+        ]), "top", {"height": 104}, bottom=4),
         region(source_zone, "centre")
     ], id="sourcePanel", hidden=True)
     loading_panel = view("stack", [
         view("stack", [], background="#16161EF5"),
-        inline("vertical", [
+        inline("horizontal", [
+            source_art("sourceLoadingPoster", 126, 189),
+            inline("vertical", [
+            source_art("sourceLoadingLogo", 280, 48),
             {"type": "webkitview", "id": "sourceSpinner", "constraints": {"size": {"height": 36}},
              "text": """<style>html{color-scheme:dark}body{margin:0;display:grid;height:100vh;place-items:center;overflow:hidden}span{width:22px;height:22px;border:3px solid #ffffff40;border-right-color:#b49aff;border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){span{animation:none}}</style><span role="status" aria-label="Loading sources"></span>"""},
             label("sourceLoadingTitle", "Selected title", size=20, weight="semibold", textalign="centre", colour="#FFFFFF"),
             label("sourceLoadingCaption", "Finding available sources…", size=15, textalign="centre", colour="#FFFFFF"),
             label("sourceLoadingNote", "Waiting for AIOStreams · ⌘[ Cancel", size=12, secondary=True, textalign="centre", colour="#B8B8C2"),
             sized(button("sourceCancel", "Cancel", back_action()), 30, 100)
-        ], spacing=12, constraints={"position": "centre", "size": {"width": 720, "height": 205}})
+            ], spacing=9)
+        ], spacing=20, constraints={"position": "centre", "size": {"width": 720, "height": 265}})
     ], id="sourceLoading", hidden=True, cornerradius=9,
         shortcuts=[*tab_focus("sourceCancel"), *tab_focus("sourceCancel", backwards=True)])
     def context_key(key):
@@ -875,6 +892,8 @@ def validate_navigation_layout(document):
     assert components["sourceFilename"]["linebreak"] == "truncatemiddle"
     assert global_keys["⌘⇧C"]["args"][1] == "copy-source-filename"
     assert "sourceHeading" not in components
+    for identifier in ("sourceHeaderPoster", "sourceHeaderLogo", "sourceLoadingPoster", "sourceLoadingLogo"):
+        assert components[identifier]["type"] == "imageview" and components[identifier]["hidden"] is True
     assert global_keys["⌘K"]["args"][1] == "help-toggle"
     assert global_keys["⌘↓"]["args"][1] == "focus-zone"
     assert len(global_keys["⌘R"][1]["args"]) == 11
