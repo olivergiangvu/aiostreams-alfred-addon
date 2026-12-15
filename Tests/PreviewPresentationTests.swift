@@ -53,6 +53,21 @@ import Foundation
             assert(PreviewPresentation.infoNextZone(zones, from: zones[index + 1], backwards: true) == zones[index])
         }
         assert(PreviewPresentation.infoNextZone(zones, from: "infoReader", backwards: false, wrap: true) == "search")
+        // One forward Tab repeatedly reaches every visible zone and returns
+        // to its origin; reverse Tab is optional, never necessary.
+        for available in [zones, ["search", "castRows", "infoRows", "infoReader"],
+                          ["search", "crewRows", "infoRows", "infoReader"],
+                          ["search", "infoRows", "infoReader"], ["search"]] {
+            for start in available {
+                var current = start
+                var visited = Set<String>()
+                for _ in available {
+                    visited.insert(current)
+                    current = PreviewPresentation.infoTabCycle(available, from: current)
+                }
+                assert(current == start && visited == Set(available))
+            }
+        }
         assert(PreviewPresentation.infoZones(view: "info", cast: "", crew: "", field: "info-0") == ["search", "infoRows", "infoReader"])
         assert(PreviewPresentation.infoZones(view: "person-profile", cast: "actor", crew: "writer", field: "info-0") == ["search", "infoRows", "infoReader"])
         assert(PreviewPresentation.infoZones(view: "info", cast: "", crew: "", field: "") == ["search"])
