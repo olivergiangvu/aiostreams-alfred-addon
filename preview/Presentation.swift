@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.0-beta.3"
+    static let version = "2.0.0-beta.4"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -530,7 +530,7 @@ enum PreviewPresentation {
         return view == "grid" && mode == "similar" ? "similarSearch" : "search"
     }
     // Columns mirror the static native DataView layouts in build.py.
-    static let collectionColumns = ["posters": 6, "results": 1, "catalogRows": 2, "sourceRows": 1]
+    static let collectionColumns = ["posters": 6, "results": 1, "catalogRows": 2, "sourceRows": 1, "seasonGrid": 6, "heroRows": 1]
     static func collectionTopUIDs(_ collection: String, available: [String]) -> String {
         guard let columns = collectionColumns[collection] else { return "" }
         return available.prefix(columns).joined(separator: "|")
@@ -541,17 +541,24 @@ enum PreviewPresentation {
         return available.suffix(count).joined(separator: "|")
     }
     static func collectionBottomTarget(view: String, collection: String, selected: String,
-                                       bottomUIDs: String, loading: Bool, help: Bool) -> String? {
+                                       bottomUIDs: String, loading: Bool, help: Bool,
+                                       seasonsEnabled: Bool = true, previous: Bool = false, next: Bool = false) -> String? {
         guard !loading, !help else { return nil }
-        let expected = ["grid": "posters", "list": "results", "catalogPicker": "catalogRows", "source": "sourceRows"]
+        let expected = ["grid": "posters", "list": "results", "catalogPicker": "catalogRows", "source": "sourceRows",
+                        "season": "seasonGrid", "hero": "heroRows"]
         guard expected[view] == collection else { return nil }
-        return !selected.isEmpty && bottomUIDs.split(separator: "|").contains(where: { String($0) == selected }) ? "back" : collection
+        let atBottom = bottomUIDs.isEmpty || (!selected.isEmpty && bottomUIDs.split(separator: "|").contains(where: { String($0) == selected }))
+        guard atBottom else { return collection }
+        if collection == "heroRows" {
+            return seasonsEnabled ? "heroSeasonBack" : (previous ? "heroPrevious" : (next ? "heroNext" : "back"))
+        }
+        return "back"
     }
     // Fixed order shared with the generated shortcut arguments. Flags retain
     // native hidden/enabled state across partial updates (e.g. diagnostics).
     static let secondaryDynamicControls = ["details", "desktop", "sources", "watchToggle", "personProfile",
         "searchAll", "searchMovies", "searchShows", "catalogFavorite", "sourceFilter", "sourceFilterClear",
-        "previousPage", "nextPage", "diagnosticCopy"]
+        "previousPage", "nextPage", "diagnosticCopy", "heroSeasonBack"]
     static func secondaryBlocked(_ packed: String) -> Set<String>? {
         let flags = packed.components(separatedBy: "|")
         guard flags.count == secondaryDynamicControls.count * 2,
@@ -562,7 +569,7 @@ enum PreviewPresentation {
     }
     static func secondaryTarget(view: String, mode: String, origin: String, direction: String,
                                 content: String, blocked: Set<String>, previous: Bool, next: Bool,
-                                loading: Bool = false, help: Bool = false) -> String? {
+                                loading: Bool = false, help: Bool = false, footerReturn: String = "") -> String? {
         if loading { return "sourceCancel" }
         if help { return "shortcutDone" }
         let search = view == "grid" && mode == "similar" ? "similarSearch" : "search"
@@ -598,15 +605,21 @@ enum PreviewPresentation {
         if origin == "header" {
             if view == "source" { return "sourceRefresh" }
             if view == "settings" { return "settingBrowse" }
-            if view == "hero" { return "heroSeasonBack" }
+            if view == "hero" { return !blocked.contains("heroSeasonBack") ? "heroSeasonBack" : (previous ? "heroPrevious" : (next ? "heroNext" : body)) }
             if view == "grid" && mode == "similar" { return "similarRefresh" }
             return categories.first ?? toolbar.first
         }
         if origin == "footer" { return "back" }
-        if origin == search && direction == "up" { return toolbar.first }
+        // Search and toolbar occupy the same physical top row.
+        if origin == search && direction == "right" { return toolbar.first }
         if toolbar.contains(origin) {
-            if direction == "up" { return search }
-            if direction == "down" { return categories.first ?? search }
+            if direction == "up" { return origin }
+            if direction == "down" {
+                if view == "grid" && mode == "similar" { return "similarRefresh" }
+                if view == "catalogPicker" { return "catalogFilter" }
+                if view == "source" { return "sourceRefresh" }
+                return categories.first ?? body
+            }
             if direction == "left" && origin == toolbar.first { return search }
             return horizontal(toolbar, from: origin)
         }
@@ -616,7 +629,12 @@ enum PreviewPresentation {
             return horizontal(categories, from: origin)
         }
         if footer.contains(origin) {
-            if direction == "up" { return body }
+            if direction == "up" {
+                let extra = view == "hero" ? ["heroSeasonBack", "heroPrevious", "heroNext", "episodeDesktop", "heroEpisodeSources"] : []
+                let allowed = contentFocusTarget(view: view, preferred: footerReturn) == footerReturn || extra.contains(footerReturn)
+                let unavailable = blocked.contains(footerReturn) || (footerReturn == "heroPrevious" && !previous) || (footerReturn == "heroNext" && !next)
+                return allowed && !unavailable ? footerReturn : body
+            }
             if direction == "down" { return origin }
             return horizontal(footer, from: origin)
         }
@@ -630,7 +648,7 @@ enum PreviewPresentation {
             if origin == "sourceFilterClear" { return direction == "left" && !blocked.contains("sourceFilter") ? "sourceFilter" : "sourceNative" }
         }
         if view == "hero" {
-            let episodeFooter = ["heroSeasonBack"] + (previous ? ["heroPrevious"] : []) + (next ? ["heroNext"] : [])
+            let episodeFooter = (blocked.contains("heroSeasonBack") ? [] : ["heroSeasonBack"]) + (previous ? ["heroPrevious"] : []) + (next ? ["heroNext"] : [])
             if episodeFooter.contains(origin) {
                 if direction == "up" { return "heroRows" }
                 if direction == "down" { return "back" }
@@ -814,7 +832,7 @@ enum PreviewPresentation {
         }
         if direction == "down", controls.contains(current) {
             if view == "season" { return "seasonGrid" }
-            if view == "hero" { return "heroRows" }
+            if view == "hero" || view == "movie" { return "back" }
             return nil
         }
         guard let index = controls.firstIndex(of: current), ["left", "right"].contains(direction) else { return nil }

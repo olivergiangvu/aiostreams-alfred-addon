@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.0-beta.3"
+VERSION = "2.0.0-beta.4"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -98,7 +98,7 @@ def ui():
     # controls whose enabled/hidden state varies need state variables.
     dynamic_controls = ("details", "desktop", "sources", "watchToggle", "personProfile",
                         "searchAll", "searchMovies", "searchShows", "catalogFavorite",
-                        "sourceFilter", "sourceFilterClear", "previousPage", "nextPage", "diagnosticCopy")
+                        "sourceFilter", "sourceFilterClear", "previousPage", "nextPage", "diagnosticCopy", "heroSeasonBack")
     secondary_widths = {
         "resume": 117, "catalogs": 65, "watchlist": 36, "pinnedCatalogs": 36,
         "details": 36, "desktop": 36, "sources": 36, "watchToggle": 36, "settingsButton": 36,
@@ -116,7 +116,7 @@ def ui():
                          for prop in ("Hidden", "Disabled"))
         return action("secondary-nav", "{var:activeView}", "{var:browseMode}", origin, direction,
                       "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}",
-                      state, "{var:canPrevious}", "{var:canNext}")
+                      state, "{var:canPrevious}", "{var:canNext}", "{var:navFooterReturn}")
     def secondary_scope(control):
         identifier = control["id"]
         size = control.get("constraints", {}).get("size", {})
@@ -155,6 +155,11 @@ def ui():
             }, "src": {}})
         return steps
     boundary_collections = ("posters", "results", "catalogRows", "sourceRows")
+    def bottom_action(target):
+        return action("collection-bottom", "{var:activeView}", target,
+                      "{value:" + target + ".selected.uid}", "{var:navBottom_" + target + "}",
+                      "{var:sourceLoadingActive}", "{var:helpOpen}",
+                      "{var:navDisabled_heroSeasonBack}", "{var:canPrevious}", "{var:canNext}")
     def collection_down(target):
         return action("collection-down", "{var:activeView}", target, "{var:navTop_" + target + "}",
                       "{var:sourceLoadingActive}", "{var:helpOpen}")
@@ -163,9 +168,7 @@ def ui():
         up = action("collection-up", "{var:activeView}", "{var:browseMode}", target,
                     "{value:" + target + ".selected.uid}", "{var:navTop_" + target + "}",
                     "{var:sourceLoadingActive}", "{var:helpOpen}") if target in boundary_collections else move(target, "up")
-        down = action("collection-bottom", "{var:activeView}", target,
-                      "{value:" + target + ".selected.uid}", "{var:navBottom_" + target + "}",
-                      "{var:sourceLoadingActive}", "{var:helpOpen}") if target in boundary_collections else move(target, "down")
+        down = bottom_action(target) if target in (*boundary_collections, "heroRows", "seasonGrid") else move(target, "down")
         return [shortcut("↑", up), shortcut("↓", down),
                 *([shortcut("←", move(target, "left")), shortcut("→", move(target, "right"))] if grid else []),
                 shortcut("↩", activate), shortcut("⌘L", search_focus() if target == "posters" else focus("search")),
@@ -481,7 +484,7 @@ def ui():
     compact_focus(season_grid, "seasonCell", "seasonFrame")
     season_grid["cell"]["init"].update({"seasonCount.hidden": True, "seasonCountText.text": ""})
     season_zone = view("stack", [season_grid], id="seasonZone", hidden=True,
-                       shortcuts=[k for k in keys("seasonGrid", season_activate, grid=True) if k["shortcut"] not in ("↑", "↓", "⇥", "\t", "⇧⇥", "⇧\t")] + [shortcut("↑", action("detail-arrow", "{var:activeView}", "seasonGrid", "up", "{var:heroTargetKind}"))])
+                       shortcuts=[k for k in keys("seasonGrid", season_activate, grid=True) if k["shortcut"] not in ("↑", "⇥", "\t", "⇧⇥", "⇧\t")] + [shortcut("↑", action("detail-arrow", "{var:activeView}", "seasonGrid", "up", "{var:heroTargetKind}"))])
     movie_summary = inline("vertical", [
         sized(label("movieTagline", size=15, weight="semibold", linebreak="wordwrap"), 30),
         label("movieCreditsHeading", "Cast", size=12, secondary=True),
@@ -877,13 +880,13 @@ def ui():
                 view("border", [
                     region(icon_button("find", "Submit search", "magnifyingglass", submit_search), "right", {"width": 36}, left=4),
                     region(view("stack", [search],
-                                id="searchInputZone", shortcuts=[shortcut("↑", secondary_nav("search", "up")), shortcut("↓", search_down),
+                                id="searchInputZone", shortcuts=[shortcut("→", secondary_nav("search", "right")), shortcut("↓", search_down),
                                            *tab_content(), *tab_content(backwards=True)]), "centre")
                 ], id="searchGroup"),
                 view("border", [
                     region(similar_find, "right", {"width": 36}, left=4),
                     region(view("stack", [similar_search], id="similarSearchInputZone",
-                                shortcuts=[shortcut("↑", secondary_nav("similarSearch", "up")), shortcut("↓", focus("similarRefresh")),
+                                shortcuts=[shortcut("→", secondary_nav("similarSearch", "right")), shortcut("↓", focus("similarRefresh")),
                                            *tab_focus("similarRefresh"), *tab_focus("similarRefresh", backwards=True)]), "centre")
                 ], id="similarSearchGroup", hidden=True)
             ], id="searchGroupHost"), "centre")
@@ -977,7 +980,8 @@ def ui():
             "sourceLoadingActive": {"default": "0"}, "helpOpen": {"default": "0"}, "infoCopyAll": {"default": ""},
             "focusZone": {"default": "search"}, "contentFocus": {"default": "results"},
             **{"navTop_" + target: {"default": ""} for target in boundary_collections},
-            **{"navBottom_" + target: {"default": ""} for target in boundary_collections},
+            **{"navBottom_" + target: {"default": ""} for target in (*boundary_collections, "seasonGrid", "heroRows")},
+            "navFooterReturn": {"default": ""},
             **{"nav" + prop + "_" + identifier: {"default": "1" if
                 (initial[identifier].get("hidden", False) if prop == "Hidden" else
                  not initial[identifier].get("enabled", True)) else "0"}
@@ -1224,6 +1228,15 @@ def validate_navigation_layout(document):
         assert {"↑", "↓"}.issubset(scoped), identifier
     season_arrows = {entry["shortcut"]: entry["action"] for entry in components["seasonZone"]["shortcuts"]}
     assert season_arrows["↑"]["args"] == ["ui", "detail-arrow", "{var:activeView}", "seasonGrid", "up", "{var:heroTargetKind}"]
+    for zone, target in (("seasonZone", "seasonGrid"), ("heroRowsZone", "heroRows")):
+        down = next(e["action"] for e in components[zone]["shortcuts"] if e["shortcut"] == "↓")
+        assert down["args"][1:4] == ["collection-bottom", "{var:activeView}", target]
+        assert "navBottom_" + target in document["variablesconfig"]
+    for zone in ("searchInputZone", "similarSearchInputZone"):
+        scoped = {e["shortcut"]: e["action"] for e in components[zone]["shortcuts"]}
+        assert "↑" not in scoped
+        assert scoped["→"]["args"][1] == "secondary-nav"
+        assert scoped["→"]["args"][5] == "right"
     for identifier in ("heroPlay", "heroSources", "heroDesktop", "heroMore", "heroSimilar", "episodePlay", "heroEpisodeSources", "episodeDesktop"):
         down = next(entry["action"] for entry in components[identifier + "ArrowZone"]["shortcuts"] if entry["shortcut"] == "↓")
         assert down["args"] == ["ui", "detail-arrow", "{var:activeView}", identifier, "down", "{var:heroTargetKind}"]
@@ -1250,7 +1263,8 @@ def validate_navigation_layout(document):
         down = scoped["↓"]
         assert down["type"] == "script" and down["async"] is False
         assert down["args"] == ["ui", "collection-bottom", "{var:activeView}", target,
-            "{value:" + target + ".selected.uid}", "{var:navBottom_" + target + "}", "{var:sourceLoadingActive}", "{var:helpOpen}"]
+            "{value:" + target + ".selected.uid}", "{var:navBottom_" + target + "}", "{var:sourceLoadingActive}", "{var:helpOpen}",
+            "{var:navDisabled_heroSeasonBack}", "{var:canPrevious}", "{var:canNext}"]
         assert "navTop_" + target in document["variablesconfig"]
         assert "navBottom_" + target in document["variablesconfig"]
     for zone, target in (("catalogFilterZone", "catalogRows"), ("sourceFilterZone", "sourceRows"),

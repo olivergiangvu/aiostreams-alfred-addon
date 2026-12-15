@@ -81,3 +81,6 @@ User requested cross-screen arrow consistency before RC. Test normal poster mode
 
 ## Beta.2 acceptance and Beta.3 scope
 Owner Beta.2 navigation 19/19 PASS; exact CI 49563909761 success. Beta.3 tests secondary control accessibility, skip disabled/hidden, toolbar/category/footer layout, bottom boundary including partial pages and filtering, settings column transitions and Return, modal focus restoration, source filter and episode paging. Retest Beta.2 upper boundaries, Similar speed and selection. Empty Similar Refresh Down retains accepted native binding; empty state/runtime validation still required. No stable changes.
+
+## Beta.4 physical navigation correction
+Owner reports Beta.3 inconsistent Search-to-toolbar direction and missing footer routes. Verify all screens: Search Right -> toolbar, first toolbar Left -> correct Search, Search Up does not jump sideways; toolbar Down enters visible content/header; row movement remains native; Season/episode bottom, movie/episode buttons, last Info field, footer return origin and disabled pager; preserve text editing alternatives, Similar top boundary, performance, playback and copy. Do not claim Beta.3 acceptance. Stable untouched.

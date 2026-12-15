@@ -1049,6 +1049,7 @@ enum PreviewPrefetch {
             }
             vars["contentFocus"] = target
             vars["focusZone"] = target
+            vars["navFooterReturn"] = ""
             let browse = view == "grid" || view == "list"
             var watchControl = ids["watchToggle"] as? UI ?? [:]
             watchControl["hidden"] = !(browse || ["movie", "season", "hero", "info"].contains(view))
@@ -2452,7 +2453,10 @@ enum PreviewPrefetch {
                 if direction == "down" && index < last || direction == "up" && index > 0 {
                     return ["update": ["relayout": false, "ids": ["infoRows": ["select": "info-\(index + (direction == "up" ? -1 : 1))"]]]]
                 }
-                if direction == "down" { return [:] }
+                if direction == "down" {
+                    return ["variables": ["focusZone": "back", "navFooterReturn": "infoRows"],
+                            "update": ["relayout": false, "ids": ["back": ["focus": true]]]]
+                }
             }
             let target: String
             if direction == "cycle" {
@@ -2463,12 +2467,18 @@ enum PreviewPrefetch {
                 target = PreviewPresentation.infoNextZone(zones, from: origin,
                     backwards: ["up", "previous"].contains(direction), wrap: direction == "previous")
             }
+            if direction == "down", target == origin {
+                return ["variables": ["focusZone": "back", "navFooterReturn": origin],
+                        "update": ["relayout": false, "ids": ["back": ["focus": true]]]]
+            }
             return infoFocusUpdate(target: target, cast: a[3], crew: a[4], field: field)
         }
         if command == "detail-arrow" {
             guard a.count == 4, let target = PreviewPresentation.detailActionNeighbor(view: a[0], current: a[1],
                 direction: a[2], playable: ["Movie", "Episode"].contains(a[3])) else { return [:] }
-            return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
+            var variables: UI = ["focusZone": target]
+            if target == "back" { variables["navFooterReturn"] = a[1] }
+            return ["variables": variables, "update": ["relayout": false, "ids": [target: ["focus": true]]]]
         }
         if command == "window-tab" {
             guard a.count == 1 else { return [:] }
@@ -2501,19 +2511,24 @@ enum PreviewPrefetch {
             return ["variables": variables, "functions": ["ids": [target: "selectup"]]]
         }
         if command == "collection-bottom" {
-            guard a.count == 6, let target = PreviewPresentation.collectionBottomTarget(view: a[0],
-                collection: a[1], selected: a[2], bottomUIDs: a[3], loading: a[4] == "1", help: a[5] == "1") else { return [:] }
-            let variables: UI = ["focusZone": target, "clickArm": "", "clickBefore": ""]
+            guard a.count == 9, let target = PreviewPresentation.collectionBottomTarget(view: a[0],
+                collection: a[1], selected: a[2], bottomUIDs: a[3], loading: a[4] == "1", help: a[5] == "1",
+                seasonsEnabled: a[6] != "1", previous: a[7] == "1", next: a[8] == "1") else { return [:] }
+            var variables: UI = ["focusZone": target, "clickArm": "", "clickBefore": ""]
             if target == a[1] { return ["variables": variables, "functions": ["ids": [target: "selectdown"]]] }
+            if target == "back" { variables["navFooterReturn"] = a[1] }
             return ["variables": variables, "update": ["relayout": false, "ids": [target: ["focus": true]]]]
         }
         if command == "secondary-nav" {
-            guard a.count == 10, let blocked = PreviewPresentation.secondaryBlocked(a[7]),
+            guard a.count == 11, let blocked = PreviewPresentation.secondaryBlocked(a[7]),
                   let target = PreviewPresentation.secondaryTarget(view: a[0], mode: a[1], origin: a[2],
                     direction: a[3], content: a[4], blocked: blocked, previous: a[8] == "1", next: a[9] == "1",
-                    loading: a[5] == "1", help: a[6] == "1") else { return [:] }
-            return ["variables": ["focusZone": target, "clickArm": "", "clickBefore": ""],
-                    "update": ["relayout": false, "ids": [target: ["focus": true]]]]
+                    loading: a[5] == "1", help: a[6] == "1", footerReturn: a[10]) else { return [:] }
+            var variables: UI = ["focusZone": target, "clickArm": "", "clickBefore": ""]
+            if target == "back", a[3] == "down", !["back", "previousPage", "nextPage", "shortcutHelp"].contains(a[2]) {
+                variables["navFooterReturn"] = a[2]
+            } else if a[2] == "footer" { variables["navFooterReturn"] = "" }
+            return ["variables": variables, "update": ["relayout": false, "ids": [target: ["focus": true]]]]
         }
         if command == "collection-down" {
             guard a.count == 5, let target = PreviewPresentation.collectionDownTarget(view: a[0],
