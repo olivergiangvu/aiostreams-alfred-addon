@@ -4,9 +4,9 @@
 
 Find your next movie or episode, browse catalogs and choose a stream from a keyboard-first macOS window. Playback opens in AIOStreams Desktop.
 
-**v2.0.0 — owner-approved release candidate; publication pending.**
+[![Stable](https://img.shields.io/badge/Stable-v2.0.0-7253c6)](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.0.0)
 
-**[Previous stable download](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v0.1.2/AIOStreams-Addon-0.1.2.alfredworkflow)** · [User guide](docs/USER-GUIDE.md) · [Keyboard shortcuts](docs/HOTKEYS.md)
+**[Download Alfred workflow](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v2.0.0/AIOStreams-Addon-2.0.0.alfredworkflow)** · [User guide](docs/USER-GUIDE.md) · [Keyboard shortcuts](docs/HOTKEYS.md)
 
 ![Continue Watching](docs/screenshots/rc2-continue-watching.webp)
 
@@ -23,7 +23,9 @@ Find your next movie or episode, browse catalogs and choose a stream from a keyb
 
 ## New in 2.0
 
-- More Like This recommendations and filmography browsing.
+- Intelligent Continue Watching: resume a previously handed-off source when still offered; otherwise choose a source.
+- Cinematic source loading, exact-source Copy Link, copyable metadata and long-text reader.
+- More Like This recommendations, cast/crew profiles and filmography browsing.
 - Keyboard-first physical navigation across search, toolbar, content, filters, settings and footer; focus restoration skips unavailable controls.
 - Contextual refresh for Sources and More Like This, and improved empty-state navigation.
 

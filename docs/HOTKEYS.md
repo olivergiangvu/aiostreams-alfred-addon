@@ -34,6 +34,10 @@ Return in Search or magnifier submits; Cmd+1 restores last search, Cmd+L focuses
 
 In Series Details and Episodes, Cmd+P uses the existing contextual Play / Resume action (resolved next/resumable episode or selected episode respectively). Up from the season grid reaches the first available title action; Down follows the current physical navigation route.
 
+## 2.0 contextual shortcuts
+
+Focused Cmd+C or the row copy icon copies the exact source link in Sources; in Info, Cmd+C copies the field and Cmd+Shift+C copies all metadata. Option+4 opens Filmography from a person profile. Copy does not start playback.
+
 ## 2.0 physical navigation
 
 - Cmd+Shift+M: More Like This from Movie/Series Details. Cmd+R refreshes Sources or More Like This. Cmd+Left/Right pages locally; Cmd+[ returns.

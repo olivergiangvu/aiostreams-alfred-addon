@@ -87,3 +87,6 @@ Owner reports Beta.3 inconsistent Search-to-toolbar direction and missing footer
 
 ## Beta.4 acceptance / Beta.5 focus completeness
 Owner Beta.4 24/24 PASS (twelve screens × two physical paths); CI exact result pending at verification. Beta.5: retest normal Similar Refresh Down and selection; Catalog Filter/Pin and category positions; Source Filter/Clear/Desktop/Refresh; empty Search, Catalog/Pinned, filtered Sources and Similar where available; Help open/close from toolbar, category, pager, footer and settings (skip hidden/disabled); caret editing and existing 24/24 paths. No cache/server changes or stable promotion.
+
+## Beta.5 acceptance and stable approval — 2026-12-15
+Owner confirmed all submitted checks passed and explicitly approved stable 2.0.0 publication. Exact Beta.5 commit 5a80f0f8bbea2d98d7a2caec7a3c5fc5fc1b44a3, macOS CI 49569722077 success. No new functional scope during promotion. This is owner-reported acceptance, not independent certification of untested platforms or all exceptional cases.

@@ -3,11 +3,11 @@
 set -euo pipefail
 usage() {
   echo "Usage: bash scripts/capture-screenshot.sh VIEW [--import IMAGE | --window]"
-  echo "Views: search searching sources details favorites pinned shortcuts settings continue-watching"
+  echo "Views: search searching sources details movie-details series-details episode-list similar filmography profile info catalogs favorites pinned shortcuts settings continue-watching"
 }
 [[ "$(uname -s)" == Darwin ]] || { echo "Run on macOS." >&2; exit 1; }
 case "${1:-}" in
-  search|searching|sources|details|favorites|pinned|shortcuts|settings|continue-watching) view="$1" ;;
+  search|searching|sources|details|movie-details|series-details|episode-list|similar|filmography|profile|info|catalogs|favorites|pinned|shortcuts|settings|continue-watching) view="$1" ;;
   *) usage; exit 2 ;;
 esac
 root="$(cd "$(dirname "$0")/.." && pwd)"

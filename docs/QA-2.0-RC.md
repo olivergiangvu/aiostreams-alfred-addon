@@ -1,4 +1,4 @@
-# 2.0 release candidate preparation — Beta.1 hold
+# 2.0 release candidate preparation — historical Beta.1 hold
 
 2026-12-15. No RC version or release yet. Beta.1 runtime smoke 6/6 and exact CI green; Alpha.4.14 integration 16/16. Stable 0.1.2 unchanged.
 
@@ -30,3 +30,6 @@ Current scripts/build-release.py intentionally rejects versions other than 0.1.2
 - Ad-hoc signing, no notarization claim.
 - Explicit owner promotion approval; stable main/tag/release untouched until then.
 - Deferred: Desktop source-history interoperability and Resume/From Start. No new feature scope.
+
+## Final promotion decision — 2026-12-15
+Supersedes the earlier hold: owner approved Beta.5 for 2.0.0 stable; exact candidate CI 49569722077 passed. Promote directly, version-only runtime changes, use the versioned macOS release builder and checksum gate. No separate RC runtime certification is claimed.

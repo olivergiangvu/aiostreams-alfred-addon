@@ -1,6 +1,6 @@
 # 2.0 roadmap — Native Media Discovery & Playback Companion
 
-Production baseline: v0.1.2; development branch created from main at ec6039ce71985751835a3e06452ee9a3cb038c15. No automatic promotion from this branch.
+Original production baseline: v0.1.2; development branch created from main at ec6039ce71985751835a3e06452ee9a3cb038c15. No automatic promotion from this branch.
 
 | Workstream | Milestone | Scope | Acceptance |
 | --- | --- | --- | --- |
@@ -164,3 +164,6 @@ Owner reported inconsistent Search-to-toolbar arrows and missing footer access. 
 
 ### Beta.4 acceptance and Beta.5 — secondary physical transitions and empty states
 Owner Beta.4 physical navigation 24/24 PASS across twelve screens (Search/Toolbar and Content/Footer). Exact CI was not confirmed at acceptance. Beta.5 preserves the tested main paths, adds same-row Catalog Filter/Pin and Source Filter/Clear navigation, separates Catalog Pin from lower category row, skips empty collections to footer, restores valid secondary focus after Help and footer using current view/mode and availability. Similar nonempty Refresh Down now uses guarded collection routing rather than literal focus; retest it. Global/local search/filter Right is a navigation shortcut and can intercept native caret movement; verify editing alternatives. No claim exhaustive spatial navigation or native acceptance. Stable unchanged.
+
+## Stable decision — 2026-12-15
+Owner accepted Beta.5 and approved stable 2.0.0. Development scope frozen; release build/publication gates handled on release/2.0.0. Deferred Desktop source-history interoperability and Resume/From Start remain outside 2.0.

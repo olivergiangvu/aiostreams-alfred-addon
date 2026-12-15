@@ -1,6 +1,6 @@
 # User guide — AIOStreams Add-on
 
-[Home](../README.md) · [Previous stable download](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v0.1.2) · [Full shortcuts](HOTKEYS.md)
+[Home](../README.md) · [Download](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.0.0) · [Full shortcuts](HOTKEYS.md)
 
 ## 1. Install and connect
 
@@ -23,10 +23,12 @@ Run aiop for the home screen or aiop followed by a title. Enter at least two cha
 | Catalogs | ⌘3 |
 | Favorites | ⌘4, ⌘⇧B toggle movie/show favorite |
 | Pinned Catalogs | ⌘5, ⌘⇧P pin/unpin selected catalog |
-| Sources | ⌘F filter, ⌘⇧F clear, ⌘⇧C copy filename, ⌘R refresh |
+| Sources | ⌘F filter, ⌘⇧F clear, focused ⌘C or row copy icon: copy exact source link, ⌘R refresh |
 | Keyboard directory | ⌘K |
 
 ![Episode list from RC2](screenshots/rc2-episode-list.webp)
+
+Continue Watching reuses the last source handed off by Alfred only if that version is still offered, preserving the resume position. Otherwise choose a source. This is not Desktop source-history synchronization. Info supports copying the selected field (Cmd+C) or all metadata (Cmd+Shift+C); Cast/Crew opens a person profile, with Filmography available via Option+4. Source links may be private or expire; do not share them.
 
 Favorites are stored on the server; Pinned Catalogs are local. Favorite the parent movie/show rather than an episode or catalog.
 

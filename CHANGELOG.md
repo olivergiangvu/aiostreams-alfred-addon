@@ -1,11 +1,14 @@
 # Changelog
 
-## 2.0.0 — owner-approved stable candidate (2026-12-15)
+## 2.0.0 — Stable (2026-12-15)
 
+- Intelligent Continue Watching: reuse the previously handed-off version only if currently offered, preserving resume offset; otherwise open the source picker.
+- Cinematic source loading, per-row exact-source Copy Link, metadata clipboard and long-text reader.
+- Cast/crew discovery and person profiles.
 - Add More Like This recommendations and refine filmography, artwork warming and selection retention.
 - Complete physical keyboard navigation across toolbar, content, catalog/source filters, settings and footer; restore valid focus after Help and empty states.
 - Preserve workflow identity, playback handoff and existing account preferences.
-- Owner reports all acceptance checks passed on Beta.5; candidate CI run 49569722077 passed on 5a80f0f. Final versioned build and publication remain pending.
+- Owner reports all acceptance checks passed on Beta.5; candidate CI run 49569722077 passed on 5a80f0f. Stable build and publication are gated by the versioned macOS CI workflow. Clean-machine/Intel runtime and notarization are not certified.
 
 ## 0.1.2 — Continue Watching expansion and performance
 
