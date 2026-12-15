@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.0-alpha.4.8"
+    static let version = "2.0.0-alpha.4.9"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -513,12 +513,6 @@ enum PreviewPresentation {
     }
     static func similarSearchDown(view: String, mode: String, loading: Bool, help: Bool) -> String? {
         view == "grid" && mode == "similar" && !loading && !help ? "similarRefresh" : nil
-    }
-    // Search context arrives as individual arguments; unrelated metadata cannot
-    // invalidate Similar navigation through a packed delimiter/count mismatch.
-    static func searchDownTarget(_ a: [String]) -> String? {
-        guard a.count == 10 else { return nil }
-        return similarSearchDown(view: a[0], mode: a[1], loading: a[4] == "1", help: a[5] == "1")
     }
     static func similarFocus(view: String, mode: String, direction: String, hasRows: Bool, loading: Bool, help: Bool) -> String? {
         guard similarSearchDown(view: view, mode: mode, loading: loading, help: help) != nil else { return nil }

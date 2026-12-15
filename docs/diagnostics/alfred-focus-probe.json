@@ -1,0 +1,247 @@
+{
+  "window": {
+    "title": "AIO Native Focus Probe",
+    "size": {
+      "width": 520,
+      "height": 260
+    },
+    "padding": 16,
+    "root": {
+      "type": "view",
+      "layout": "inline",
+      "direction": "vertical",
+      "spacing": 12,
+      "components": [
+        {
+          "type": "label",
+          "text": "Native-only test · no Swift, server or account"
+        },
+        {
+          "type": "view",
+          "layout": "stack",
+          "shortcuts": [
+            {
+              "shortcut": "↓",
+              "action": {
+                "type": "json",
+                "src": {
+                  "update": {
+                    "relayout": false,
+                    "ids": {
+                      "probeRefresh": {
+                        "focus": true
+                      },
+                      "probeStatus": {
+                        "text": "Search Down received → Refresh"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "components": [
+            {
+              "type": "textfield",
+              "id": "probeSearch",
+              "placeholder": "Click here or press Cmd+L",
+              "focus": true
+            }
+          ]
+        },
+        {
+          "type": "view",
+          "layout": "stack",
+          "shortcuts": [
+            {
+              "shortcut": "↑",
+              "action": {
+                "type": "json",
+                "src": {
+                  "update": {
+                    "relayout": false,
+                    "ids": {
+                      "probeSearch": {
+                        "focus": true
+                      },
+                      "probeStatus": {
+                        "text": "Refresh Up received → Search"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "shortcut": "↓",
+              "action": {
+                "type": "json",
+                "src": {
+                  "update": {
+                    "relayout": false,
+                    "ids": {
+                      "probeGrid": {
+                        "focus": true
+                      },
+                      "probeStatus": {
+                        "text": "Refresh Down received → Grid"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "shortcut": "↩",
+              "action": {
+                "type": "json",
+                "src": {
+                  "update": {
+                    "ids": {
+                      "probeStatus": {
+                        "text": "Refresh Return received"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "components": [
+            {
+              "type": "button",
+              "id": "probeRefresh",
+              "text": "Refresh",
+              "bordered": true,
+              "events": [
+                {
+                  "triggers": "actioned",
+                  "action": {
+                    "type": "json",
+                    "src": {
+                      "update": {
+                        "ids": {
+                          "probeStatus": {
+                            "text": "Native button actioned"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "view",
+          "layout": "stack",
+          "shortcuts": [
+            {
+              "shortcut": "↑",
+              "action": {
+                "type": "json",
+                "src": {
+                  "update": {
+                    "relayout": false,
+                    "ids": {
+                      "probeRefresh": {
+                        "focus": true
+                      },
+                      "probeStatus": {
+                        "text": "Grid Up received → Refresh"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "components": [
+            {
+              "type": "dataview",
+              "id": "probeGrid",
+              "data": {
+                "type": "basic",
+                "src": [
+                  {
+                    "uid": "one",
+                    "title": "Poster 1"
+                  },
+                  {
+                    "uid": "two",
+                    "title": "Poster 2"
+                  }
+                ]
+              },
+              "cell": {
+                "height": 32,
+                "root": {
+                  "type": "view",
+                  "id": "probeCell",
+                  "layout": "stack",
+                  "components": [
+                    {
+                      "type": "label",
+                      "id": "title"
+                    }
+                  ]
+                }
+              },
+              "behaviour": {
+                "selection": {
+                  "allowempty": false
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "label",
+          "id": "probeStatus",
+          "text": "Start: focus Search and press Down"
+        }
+      ],
+      "shortcuts": [
+        {
+          "shortcut": "⌘L",
+          "action": {
+            "type": "json",
+            "src": {
+              "update": {
+                "relayout": false,
+                "ids": {
+                  "probeSearch": {
+                    "focus": true
+                  },
+                  "probeStatus": {
+                    "text": "Cmd+L → Search"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "shortcut": "⌘R",
+          "action": {
+            "type": "json",
+            "src": {
+              "update": {
+                "relayout": false,
+                "ids": {
+                  "probeRefresh": {
+                    "focus": true
+                  },
+                  "probeStatus": {
+                    "text": "Cmd+R → Refresh (direct focus test)"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

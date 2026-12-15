@@ -720,15 +720,6 @@ import Foundation
         namedContext.originName = "https://invalid.example"
         assert(namedContext.heading == "More Like This")
         assert(PreviewPresentation.similarSearchDown(view: "grid", mode: "similar", loading: false, help: false) == "similarRefresh")
-        let searchDownArgs = ["grid", "similar", "", "posters", "0", "0", "", "", "", "info-value|with|delimiters"]
-        assert(PreviewPresentation.searchDownTarget(searchDownArgs) == "similarRefresh")
-        assert(PreviewPresentation.searchDownTarget(Array(searchDownArgs.dropLast())) == nil)
-        var blockedSearchDown = searchDownArgs
-        blockedSearchDown[4] = "1"
-        assert(PreviewPresentation.searchDownTarget(blockedSearchDown) == nil)
-        blockedSearchDown = searchDownArgs
-        blockedSearchDown[1] = "search"
-        assert(PreviewPresentation.searchDownTarget(blockedSearchDown) == nil)
         assert(PreviewPresentation.similarSearchDown(view: "grid", mode: "search", loading: false, help: false) == nil)
         assert(PreviewPresentation.similarSearchDown(view: "grid", mode: "similar", loading: true, help: false) == nil)
         assert(PreviewPresentation.similarSearchDown(view: "grid", mode: "similar", loading: false, help: true) == nil)

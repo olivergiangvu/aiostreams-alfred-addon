@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.0-alpha.4.8"
+VERSION = "2.0.0-alpha.4.9"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -293,9 +293,18 @@ def ui():
     # Same native button + single shortcut scope pattern as the accepted hero actions.
     similar_refresh_row = button("similarRefresh", "Refresh", similar_refresh, hidden=True, bordered=True,
                                  constraints={"size": {"width": 100, "height": 24}})
-    search_down = action("search-down", "{var:activeView}", "{var:browseMode}", "{var:heroTargetKind}",
-                         "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}",
-                         "{var:infoCastFirst}", "{var:infoCrewFirst}", "{var:infoFieldFirst}", "{var:infoFieldSelected}")
+    # Restore the argument contract from the accepted Series Details navigation in 4.7.
+    search_down = action("search-down", "{var:heroTargetKind}",
+                         "{var:activeView}|{var:contentFocus}|{var:sourceLoadingActive}|{var:helpOpen}|{var:infoCastFirst}|{var:infoCrewFirst}|{var:infoFieldFirst}|{var:infoFieldSelected}", "{var:browseMode}")
+    def nav_trace(message):
+        return {"type": "log", "src": "", "args": "AIO-NAV " + message}
+    # Native action is independent of the Swift worker. The map is populated only
+    # for the Similar screen and empty for all other views.
+    native_search_down = {"type": "json", "src": {"update": {
+        "relayout": False, "ids": "{var:similarSearchNativeIDs}"}}}
+    native_refresh_down = {"type": "json", "variables": {"focusZone": "{var:similarRefreshDownTarget}"},
+        "src": {"update": {"relayout": False, "ids": "{var:similarRefreshDownIDs}"}}}
+    refresh_return = [nav_trace("refresh Return"), *similar_refresh]
     hero_buttons = inline("horizontal", arrow_action_row([
         icon_button("heroPlay", "Play", "play.fill", action("open", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", ""),
                     constraints={"size": {"width": 150, "height": 28}}),
@@ -799,18 +808,18 @@ def ui():
             region(view("border", [
                 region(icon_button("find", "Submit search", "magnifyingglass", submit_search), "right", {"width": 36}, left=4),
                 region(view("stack", [search],
-                            id="searchInputZone", shortcuts=[shortcut("↓", search_down),
+                            id="searchInputZone", shortcuts=[shortcut("↓", [nav_trace("search Down"), search_down, native_search_down]),
                                        *tab_content(), *tab_content(backwards=True)]), "centre")
-            ], id="searchGroup", shortcuts=[shortcut("↓", search_down)]), "centre")
+            ], id="searchGroup"), "centre")
         ], constraints={"size": {"height": 36}}),
         sized(view("border", [region(heading_zone, "centre"),
                              region(view("stack", [search_scopes,
                                  view("stack", [similar_refresh_row],
                                      id="similarRefreshZone",
                                      constraints={"position": "right", "size": {"width": 100, "height": 24}},
-                                     shortcuts=[shortcut("↩", similar_refresh),
-                                                shortcut("↓", action("similar-focus", "{var:activeView}", "{var:browseMode}", "down", "{var:similarHasRows}", "{var:sourceLoadingActive}", "{var:helpOpen}")),
-                                                shortcut("↑", action("similar-focus", "{var:activeView}", "{var:browseMode}", "up", "{var:similarHasRows}", "{var:sourceLoadingActive}", "{var:helpOpen}"))])
+                                     shortcuts=[shortcut("↩", refresh_return),
+                                                shortcut("↓", [nav_trace("refresh Down"), native_refresh_down]),
+                                                shortcut("↑", [nav_trace("refresh Up"), focus("search")])])
                              ]), "right", {"width": 308}, left=8)]), 24),
         content, pager
     ], spacing=8, padding=16, id="foreground")
@@ -864,7 +873,11 @@ def ui():
                    shortcut("⌘⌥D", diagnostic_run), shortcut("⌘⌥C", diagnostic_copy),
                    *[shortcut("⌥" + str(i + 1), category_key(group))
                      for i, group in enumerate(("all", "series", "movies", "collections", "other", "favorites"))]])
-    return {"bundleid": BUNDLE, "variablesconfig": {"query": {"src": "args[0]", "default": ""},
+    return {"bundleid": BUNDLE,
+            "log": {"level": "info", "internal": True, "timestamp": True},
+            "variables": {"similarSearchNativeIDs": {}, "similarRefreshDownIDs": {"similarRefresh": {"focus": True}},
+                          "similarRefreshDownTarget": "similarRefresh"},
+            "variablesconfig": {"query": {"src": "args[0]", "default": ""},
             "requestID": {"default": ""}, "clickArm": {"default": ""}, "clickBefore": {"default": ""}, "focusedReady": {"default": ""}, "activeView": {"default": "list"}, "browseMode": {"default": "resume"},
             "prefetchID": {"default": ""}, "prefetchKind": {"default": ""},
             "prefetchSampleID": {"default": ""}, "prefetchSampleKind": {"default": ""},
@@ -1130,10 +1143,12 @@ def validate_navigation_layout(document):
     assert next(entry["action"] for entry in components["heroSimilarArrowZone"]["shortcuts"] if entry["shortcut"] == "↩") == global_keys["⌘⇧M"]
     assert components["similarRefresh"]["hidden"] is True
     assert not components["similarRefreshZone"].get("hidden", False)
-    assert next(entry["action"] for entry in components["similarRefreshZone"]["shortcuts"] if entry["shortcut"] == "↩") == global_keys["⌘R"]
     refresh_arrows = {entry["shortcut"]: entry["action"] for entry in components["similarRefreshZone"]["shortcuts"]}
-    assert refresh_arrows["↓"]["args"] == ["ui", "similar-focus", "{var:activeView}", "{var:browseMode}", "down", "{var:similarHasRows}", "{var:sourceLoadingActive}", "{var:helpOpen}"]
-    assert refresh_arrows["↑"]["args"][4] == "up"
+    assert refresh_arrows["↩"][1:] == global_keys["⌘R"]
+    for key in ("↩", "↓", "↑"):
+        assert refresh_arrows[key][0]["type"] == "log"
+    assert refresh_arrows["↓"][1]["src"]["update"]["ids"] == "{var:similarRefreshDownIDs}"
+    assert refresh_arrows["↑"][1]["src"]["update"]["ids"] == {"search": {"focus": True}}
     assert global_keys["⌘⇧M"][0]["args"][-1] == "{var:heroName}"
     assert components["similarRefresh"]["events"][0]["action"] == global_keys["⌘R"]
     assert components["sourceRefresh"]["events"][0]["action"] == global_keys["⌘R"]
@@ -1141,17 +1156,18 @@ def validate_navigation_layout(document):
     assert [child["id"] for child in components["similarRefreshZone"]["components"]] == ["similarRefresh"]
     assert "similarRefreshFocus" not in components
     search_down_action = next(entry["action"] for entry in components["searchInputZone"]["shortcuts"] if entry["shortcut"] == "↓")
-    assert search_down_action["args"] == ["ui", "search-down", "{var:activeView}", "{var:browseMode}", "{var:heroTargetKind}",
-        "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}", "{var:infoCastFirst}", "{var:infoCrewFirst}",
-        "{var:infoFieldFirst}", "{var:infoFieldSelected}"]
-    assert next(entry["action"] for entry in components["searchGroup"]["shortcuts"] if entry["shortcut"] == "↓") == search_down_action
+    assert search_down_action[0]["type"] == "log"
+    assert search_down_action[1]["args"] == ["ui", "search-down", "{var:heroTargetKind}",
+        "{var:activeView}|{var:contentFocus}|{var:sourceLoadingActive}|{var:helpOpen}|{var:infoCastFirst}|{var:infoCrewFirst}|{var:infoFieldFirst}|{var:infoFieldSelected}", "{var:browseMode}"]
+    assert search_down_action[2]["src"]["update"]["ids"] == "{var:similarSearchNativeIDs}"
+    assert not components["searchGroup"].get("shortcuts")
     assert "⌘⇧R" not in global_keys
     begin_refresh, load_refresh = global_keys["⌘R"]
     assert begin_refresh["args"][:2] == ["begin", "refresh-context"]
     assert load_refresh["args"][:3] == ["load", "{var:requestID}", "refresh-context"]
     assert begin_refresh["args"][1:] == load_refresh["args"][2:]
     assert global_keys["⌘⇧M"][0]["args"][:2] == ["begin", "similar-open"]
-    assert next(entry["action"] for entry in components["searchInputZone"]["shortcuts"] if entry["shortcut"] == "↓")["args"][1] == "search-down"
+    assert search_down_action[1]["args"][1] == "search-down"
     assert components["searchScopes"]["hidden"] is True
     search_group_ids = {node.get("id") for node in walk(components["searchGroup"])}
     toolbar_ids = {node.get("id") for node in walk(components["navigationToolbar"])}

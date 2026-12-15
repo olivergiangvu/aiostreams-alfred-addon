@@ -984,6 +984,10 @@ enum PreviewPrefetch {
             }
             ids["keyboardLegend"] = ["text": legend + " · ⌘K Shortcuts"]
             var vars = variables
+            let refreshDown = similarVisible && (variables["similarHasRows"] as? String == "1") ? "posters" : "similarRefresh"
+            vars["similarSearchNativeIDs"] = similarVisible ? ["similarRefresh": ["focus": true]] as UI : [:] as UI
+            vars["similarRefreshDownTarget"] = refreshDown
+            vars["similarRefreshDownIDs"] = [refreshDown: ["focus": true]] as UI
             if searchVisible {
                 let key = variables["browseKey"] as? String ?? ""
                 let parsed = key.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
@@ -2428,20 +2432,20 @@ enum PreviewPrefetch {
             return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
         }
         if command == "search-down" {
-            guard a.count == 10 else { similarTrace("search arrow rejected: argument count"); return [:] }
-            if let target = PreviewPresentation.searchDownTarget(a) {
+            guard [2, 3].contains(a.count) else { similarTrace("search arrow rejected: argument count"); return [:] }
+            let parts = a[1].components(separatedBy: "|")
+            if parts.count == 8, a.count == 3,
+               let target = PreviewPresentation.similarSearchDown(view: parts[0], mode: a[2], loading: parts[2] == "1", help: parts[3] == "1") {
                 similarTrace("search arrow to refresh")
                 return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
             }
-            if a[0] == "grid", a[1] == "similar" {
-                similarTrace("search arrow blocked: overlay")
-            }
-            if a[4] != "1", a[5] != "1",
-               let target = PreviewPresentation.detailActionNeighbor(view: a[0], current: "search",
-                   direction: "down", playable: ["Movie", "Episode"].contains(a[2])) {
+            if parts.count == 8, parts[2] != "1", parts[3] != "1",
+               let target = PreviewPresentation.detailActionNeighbor(view: parts[0], current: "search",
+                   direction: "down", playable: ["Movie", "Episode"].contains(a[0])) {
+                similarTrace("search arrow to title action")
                 return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
             }
-            return try await handle(["focus-zone", a[0]] + Array(a[3...9]), requestID: requestID)
+            return try await handle(["focus-zone", a[1]], requestID: requestID)
         }
         if command == "focus-zone" {
             if a.count == 1 { a = a[0].components(separatedBy: "|") }
