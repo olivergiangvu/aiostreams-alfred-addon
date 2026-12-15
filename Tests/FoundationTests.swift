@@ -72,6 +72,13 @@ private final class FavoriteTestProtocol: URLProtocol, @unchecked Sendable {
         let direct = try JSONDecoder().decode(JellyfinMediaSource.self, from: Data("""
         {"Id":"\(id)","aiostreams":{"id":"\(source)"},"Path":"https://media.example.invalid/live/master.m3u8?sig=a%2Bb&x=1"}
         """.utf8))
+        let copyBase = URL(string: "https://example.invalid/jellyfin/mount/Videos/abc/stream")!
+        assert(JellyfinClient.safeCopyRedirect("https://media.example.invalid/master.m3u8?sig=a%2Bb", relativeTo: copyBase)?.absoluteString ==
+               "https://media.example.invalid/master.m3u8?sig=a%2Bb")
+        assert(JellyfinClient.safeCopyRedirect("/media/file.mkv", relativeTo: copyBase)?.absoluteString == "https://example.invalid/media/file.mkv")
+        assert(JellyfinClient.safeCopyRedirect("file:///private/movie.mkv", relativeTo: copyBase) == nil)
+        assert(JellyfinClient.safeCopyRedirect("https://user:password@example.invalid/file", relativeTo: copyBase) == nil)
+        assert(JellyfinClient.safeCopyRedirect("https://example.invalid/\nfile", relativeTo: copyBase) == nil)
         let copiedDirect = try favoriteClient.copyStreamLink(itemID: id, source: direct)
         assert(copiedDirect.absoluteString == "https://media.example.invalid/live/master.m3u8?sig=a%2Bb&x=1")
         let fallback = try JSONDecoder().decode(JellyfinMediaSource.self, from: Data("""
