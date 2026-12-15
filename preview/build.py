@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.0-alpha.1.2"
+VERSION = "2.0.0-alpha.1.3"
 
 # Shared inventory for button hints, shortcut help and binding validation.
 SHORTCUT_GROUPS = (
@@ -504,16 +504,16 @@ def ui():
     def source_art(identifier, width, height):
         return {"type": "imageview", "id": identifier, "resize": "fit", "hidden": True,
                 "constraints": {"size": {"width": width, "height": height}}}
-    source_media_header = view("border", [
-        region(source_art("sourceHeaderPoster", 42, 62), "left", {"width": 48}, right=8),
-        region(inline("vertical", [
-            source_art("sourceHeaderLogo", 200, 33),
-            label("sourceHeaderContext", size=12, weight="medium")
-        ], spacing=3), "centre")
-    ], id="sourceMediaHeader", hidden=True, padding=3)
+    source_media_header = inline("vertical", [
+        view("stack", [
+            source_art("sourceHeaderLogo", 230, 36),
+            label("sourceHeaderTitle", size=17, weight="semibold", textalign="centre")
+        ], constraints={"size": {"height": 38}}),
+        sized(label("sourceHeaderContext", size=12, secondary=True, textalign="centre", hidden=True), 17)
+    ], id="sourceMediaHeader", hidden=True, spacing=2, padding=2)
     source_panel = view("border", [
         region(view("border", [
-            region(source_media_header, "top", {"height": 68}, bottom=4),
+            region(source_media_header, "top", {"height": 60}, bottom=4),
             region(view("border", [
             region(view("border", [
                 region(view("stack", [source_filter], shortcuts=[*tab_content(), *tab_focus("sourceRefresh", backwards=True),
@@ -529,24 +529,32 @@ def ui():
             ], spacing=6, shortcuts=[*tab_content(), *tab_focus("sourceFilter", backwards=True)]),
                    "right", {"width": 245}, left=8)
             ]), "centre")
-        ]), "top", {"height": 104}, bottom=4),
+         ]), "top", {"height": 96}, bottom=4),
         region(source_zone, "centre")
     ], id="sourcePanel", hidden=True)
     loading_panel = view("stack", [
-        view("stack", [], background="#16161EF5"),
-        inline("horizontal", [
-            source_art("sourceLoadingPoster", 126, 189),
-            inline("vertical", [
-            source_art("sourceLoadingLogo", 280, 48),
-            {"type": "webkitview", "id": "sourceSpinner", "constraints": {"size": {"height": 36}},
-             "text": """<style>html{color-scheme:dark}body{margin:0;display:grid;height:100vh;place-items:center;overflow:hidden}span{width:22px;height:22px;border:3px solid #ffffff40;border-right-color:#b49aff;border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){span{animation:none}}</style><span role="status" aria-label="Loading sources"></span>"""},
-            label("sourceLoadingTitle", "Selected title", size=20, weight="semibold", textalign="centre", colour="#FFFFFF"),
+        view("stack", [], background="#16161E"),
+        {"type": "imageview", "id": "sourceLoadingBackdrop", "resize": "fill", "hidden": True},
+        view("stack", [], id="sourceLoadingWash", background="#101018B8", hidden=True),
+        inline("vertical", [
+            view("stack", [
+                source_art("sourceLoadingLogo", 400, 90),
+                label("sourceLoadingTitle", "Selected title", size=24, weight="semibold",
+                      textalign="centre", colour="#FFFFFF")
+            ], constraints={"size": {"height": 94}}),
+            sized(label("sourceLoadingContext", size=14, textalign="centre", colour="#E4E4EA", hidden=True), 22),
+            view("stack", [
+                {"type": "webkitview", "id": "sourceSpinner",
+                 "constraints": {"position": "centre", "size": {"width": 48, "height": 36}},
+                 "text": """<style>html,body{background:transparent}body{margin:0;display:grid;height:100vh;place-items:center;overflow:hidden}span{width:22px;height:22px;border:3px solid #ffffff40;border-right-color:#b49aff;border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){span{animation:none}}</style><span role="status" aria-label="Loading sources"></span>"""}
+            ], constraints={"size": {"height": 36}}),
             label("sourceLoadingCaption", "Finding available sources…", size=15, textalign="centre", colour="#FFFFFF"),
             label("sourceLoadingNote", "Waiting for AIOStreams · ⌘[ Cancel", size=12, secondary=True, textalign="centre", colour="#B8B8C2"),
-            sized(button("sourceCancel", "Cancel", back_action()), 30, 100)
-            ], spacing=9)
-        ], spacing=20, constraints={"position": "centre", "size": {"width": 720, "height": 265}})
-    ], id="sourceLoading", hidden=True, cornerradius=9,
+            view("stack", [dict(button("sourceCancel", "Cancel", back_action()),
+                                constraints={"position": "centre", "size": {"width": 130, "height": 30}})],
+                 constraints={"size": {"height": 32}})
+        ], spacing=8, constraints={"position": "centre", "size": {"width": 680, "height": 260}})
+    ], id="sourceLoading", hidden=True, cornerradius=9, cliptobounds=True,
         shortcuts=[*tab_focus("sourceCancel"), *tab_focus("sourceCancel", backwards=True)])
     def context_key(key):
         return action("context-key", key, "{var:activeView}",
@@ -921,8 +929,12 @@ def validate_navigation_layout(document):
     assert any(node.get("id") == "sourceCopyLink" for node in walk(components["sourceCell"]))
     assert sum(node.get("id") == "sourceCopyLink" for node in walk(document)) == 1
     assert "sourceHeading" not in components
-    for identifier in ("sourceHeaderPoster", "sourceHeaderLogo", "sourceLoadingPoster", "sourceLoadingLogo"):
+    for identifier in ("sourceHeaderLogo", "sourceLoadingLogo", "sourceLoadingBackdrop"):
         assert components[identifier]["type"] == "imageview" and components[identifier]["hidden"] is True
+    assert components["sourceLoadingBackdrop"]["resize"] == "fill"
+    assert components["sourceLoadingWash"]["hidden"] is True
+    assert "sourceHeaderPoster" not in components and "sourceLoadingPoster" not in components
+    assert components["sourceHeaderTitle"]["type"] == components["sourceLoadingTitle"]["type"] == "label"
     assert global_keys["⌘K"]["args"][1] == "help-toggle"
     assert global_keys["⌘↓"]["args"][1] == "focus-zone"
     assert len(global_keys["⌘R"][1]["args"]) == 11
