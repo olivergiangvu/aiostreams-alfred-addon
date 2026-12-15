@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.0-alpha.2"
+    static let version = "2.0.0-alpha.3"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -443,6 +443,59 @@ enum PreviewPresentation {
         case "favorites": return ["catalogs", "", "favorites"]
         default: return ["resume"]
         }
+    }
+
+    // Self-contained navigation context carried in the existing browse key.
+    // Nested discoveries are bounded; no URLs, credentials or API payloads.
+    struct FilmographyContext: Codable {
+        let personID: String
+        let name: String
+        let originTitle: String
+        let originItem: String
+        let parentMode: String
+        let parentKey: String
+        let parentOffset: Int
+        var filter: String
+        let depth: Int
+
+        var types: String { filter == "movies" ? "Movie" : filter == "series" ? "Series" : "Movie,Series" }
+        func encoded() -> String? {
+            guard let data = try? JSONEncoder().encode(self), data.count <= 24_000 else { return nil }
+            return data.base64EncodedString()
+        }
+        static func decode(_ raw: String) -> Self? {
+            guard raw.count <= 32_000, let bytes = Data(base64Encoded: raw),
+                  let value = try? JSONDecoder().decode(Self.self, from: bytes),
+                  ["all", "movies", "series"].contains(value.filter),
+                  ["search", "catalog", "resume", "next", "watchlist", "filmography", ""].contains(value.parentMode),
+                  (0...100_000).contains(value.parentOffset), (1...6).contains(value.depth),
+                  (try? AIOStreamsLink.normalizedID(value.personID)) == value.personID,
+                  (try? AIOStreamsLink.normalizedID(value.originTitle)) == value.originTitle,
+                  (try? AIOStreamsLink.normalizedID(value.originItem)) == value.originItem else { return nil }
+            return value
+        }
+    }
+
+    // Credit pages can contain fewer resolved titles than the requested limit.
+    static func filmographyHasNext(offset: Int, total: Int?, returned: Int, limit: Int = 12) -> Bool {
+        guard offset >= 0, limit > 0, offset <= 100_000 - limit else { return false }
+        return total.map { offset + limit < $0 } ?? (returned >= limit)
+    }
+
+    static func personFields(_ item: JellyfinItem) -> [(String, String)] {
+        var fields: [(String, String)] = []
+        if let value = item.Overview, !value.isEmpty { fields.append(("Biography", value)) }
+        if let value = item.PremiereDate, !value.isEmpty { fields.append(("Born", String(value.prefix(10)))) }
+        if let value = item.EndDate, !value.isEmpty { fields.append(("Died", String(value.prefix(10)))) }
+        if let value = item.ProductionLocations, !value.isEmpty { fields.append(("Birthplace", value.joined(separator: ", "))) }
+        for external in item.ExternalUrls ?? [] {
+            guard let label = external.Name, ["IMDb", "TMDB"].contains(label), let url = external.Url,
+                  let parts = URLComponents(string: url), parts.scheme == "https",
+                  ["www.imdb.com", "www.themoviedb.org", "themoviedb.org"].contains(parts.host ?? ""),
+                  parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil else { continue }
+            fields.append((label, url))
+        }
+        return fields
     }
 
     static func cast(_ item: JellyfinItem) -> [JellyfinPerson] {
@@ -734,7 +787,7 @@ enum PreviewPresentation {
             "catalogPicker": ["catalogRows", "catalogFilter", "catalogFavorite"],
             "source": ["sourceRows", "sourceFilter", "sourceNative", "sourceRefresh", "sourceFilterClear"],
             "settings": ["settingBrowse", "settingDetail", "settingPrefetch", "clearMetadata", "clearArtwork", "settingSearch", "settingHome", "settingTimings", "settingPinOrder", "diagnosticRun", "diagnosticCopy", "settingsDone"],
-            "info": ["infoRows", "search"]
+            "info": ["infoRows", "castRows", "search"], "person-profile": ["infoRows", "search"]
         ]
         let choices = targets[view] ?? ["search"]
         return choices.contains(preferred) ? preferred : choices[0]
@@ -874,7 +927,7 @@ enum PreviewPresentation {
                             offset: String, size: String, series: String, season: String, episodeOffset: String) -> [String]? {
         guard allowed == "1", ["previous", "next"].contains(direction) else { return nil }
         if view == "grid" || view == "list" {
-            guard ["search", "catalog", "resume", "watchlist"].contains(mode), let start = Int(offset), start >= 0,
+            guard ["search", "catalog", "resume", "watchlist", "filmography"].contains(mode), let start = Int(offset), start >= 0,
                   let count = Int(size), count > 0, direction != "previous" || start > 0 else { return nil }
             return ["page", direction, mode + "|" + key, offset, size]
         }
