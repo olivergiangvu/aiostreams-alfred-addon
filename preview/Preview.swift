@@ -618,6 +618,13 @@ enum PreviewPrefetch {
                         list: Array(command[4...5]), detail: Array(command[6...7])) == nil) {
                     emit(["update": ["ids": ["status": ["text": "Choose a movie or series to add or remove."]]]]); return
                 }
+                if command.first == "similar-open",
+                   (command.count != 12 || !["season", "movie"].contains(command[1]) ||
+                    !["Movie", "Series"].contains(command[3]) || command[10] == "1" || command[11] == "1") { emit([:]); return }
+                if command.first == "similar-refresh",
+                   (command.count != 8 || command[1] != "grid" || command[2] != "similar" ||
+                    PreviewPresentation.SimilarContext.decode(command[3]) == nil ||
+                    command[6] == "1" || command[7] == "1") { emit([:]); return }
                 let id = try PreviewRequest.begin()
                 let title = PreviewPresentation.sourceLoadingTitle(command)
                 let loading = title != nil
@@ -631,7 +638,8 @@ enum PreviewPrefetch {
                     "heading": ["hidden": false],
                     "shortcutOverlay": ["hidden": true],
                     "sourceLoadingTitle": ["text": title ?? "Selected title"],
-                    "status": ["text": loading ? "Finding available sources…" : (cancel ? "Source search cancelled." : "Loading…")]
+                    "status": ["text": loading ? "Finding available sources…" : (cancel ? "Source search cancelled." :
+                        (["similar-open", "similar-refresh"].contains(command.first ?? "") ? "Finding recommendations…" : "Loading…"))]
                 ]
                 var pulse: UI = ["interval": 0]
                 if loading {
@@ -884,6 +892,7 @@ enum PreviewPrefetch {
             let searchVisible = view == "grid" && variables["browseMode"] as? String == "search"
             let filmographyVisible = view == "grid" && variables["browseMode"] as? String == "filmography"
             let similarVisible = view == "grid" && variables["browseMode"] as? String == "similar"
+            ids["similarRefresh"] = ["hidden": !similarVisible]
             let profileVisible = view == "person-profile"
             ids["searchScopes"] = ["hidden": !(searchVisible || filmographyVisible)]
             ids["personProfile"] = ["hidden": !filmographyVisible, "text": "Profile"]
@@ -908,7 +917,7 @@ enum PreviewPrefetch {
             let legend: String
             switch view {
             case "grid", "list":
-                legend = similarVisible ? "↵ Details · ⌘P Play · ⌘←/→ Page · ⌘[ Back" : filmographyVisible ? "↵ Details · ⌥1 All · ⌥2 Shows · ⌥3 Movies · ⌥4 Profile · ⌘←/→ Page · ⌘[ Back" : (searchVisible ? "⌥1 All · ⌥2 Shows · ⌥3 Movies · ↵ Open · ⌘S Sources · ⌘←/→ Page" : "⌘1 Search results · ⌘2 Continue Watching · ⌘3 Catalogs · ⌘4 Favorites · ⌘5 Pinned · ↵ Open")
+                legend = similarVisible ? "↵ Details · ⌘P Play · ⌘⇧R Refresh · ⌘←/→ Page · ⌘[ Back" : filmographyVisible ? "↵ Details · ⌥1 All · ⌥2 Shows · ⌥3 Movies · ⌥4 Profile · ⌘←/→ Page · ⌘[ Back" : (searchVisible ? "⌥1 All · ⌥2 Shows · ⌥3 Movies · ↵ Open · ⌘S Sources · ⌘←/→ Page" : "⌘1 Search results · ⌘2 Continue Watching · ⌘3 Catalogs · ⌘4 Favorites · ⌘5 Pinned · ↵ Open")
             case "catalogPicker":
                 legend = "↵ Open · ⌘⇧P Pin / Unpin · ⌥1–6 Category · ⌘F Filter · ⌘[ Back"
             case "season":
@@ -1189,7 +1198,7 @@ enum PreviewPrefetch {
         }
         // Visible rows are queued first. Lookahead jobs warm only disk artwork;
         // without a row payload they can never replace a visible UI row.
-        if progressive, ["resume", "filmography"].contains(mode) {
+        if progressive, ["resume", "filmography", "similar"].contains(mode) {
             jobs += preloadItems.prefix(24).map { ["item": posterArtworkDescriptor($0)] as UI }
         }
         let prefetch = PreviewPreferences.load().prefetch && progressive && ["search", "catalog"].contains(mode) && !rows.isEmpty
@@ -1201,7 +1210,7 @@ enum PreviewPrefetch {
             ? PreviewPresentation.filmographyHasNext(offset: offset, total: page.TotalRecordCount, returned: page.Items.count, limit: pageSize)
             : (pageSize > 0 && page.Items.count >= pageSize &&
                (page.TotalRecordCount.map { offset + page.Items.count < $0 } ?? true))
-        let data: UI = ["data": ["type": "basic", "src": rows], "placeholder": "No items"]
+        let data: UI = ["data": ["type": "basic", "src": rows], "placeholder": mode == "similar" ? "No similar titles returned." : "No items"]
         var result: UI = ["variables": ["activeView": grid ? "grid" : "list", "browseMode": mode, "browseKey": key,
                               "browseOffset": String(offset), "browsePageSize": String(pageSize),
                               "prefetchID": rows.first?["itemID"] as? String ?? "",
@@ -1236,6 +1245,42 @@ enum PreviewPrefetch {
         return result
     }
 
+
+    // Render a local recommendation page with optional next-page artwork warming.
+    // No metadata or playback requests are made for adjacent pages.
+    static func renderSimilar(_ items: [JellyfinItem], key: String, offset: Int,
+                              account: PreviewAccount, client: JellyfinClient, requestID: String?,
+                              preferred: String = "", message: String? = nil) async -> UI {
+        let page = PreviewPresentation.similarPage(items, offset: offset)
+        let lookahead = PreviewPreferences.load().prefetch
+            ? PreviewPresentation.similarPage(items, offset: offset + 12).Items : []
+        var result = await render(page, title: "More Like This", account: account, client: client,
+            grid: true, mode: "similar", key: key, offset: offset, pageSize: 12,
+            requestID: requestID, preloadItems: lookahead)
+        result = restoreBrowseSelection(result, preferred: preferred)
+        if var changes = result["update"] as? UI, var ids = changes["ids"] as? UI {
+            if let message {
+                ids["status"] = ["text": message]
+                if page.Items.isEmpty {
+                    var posters = ids["posters"] as? UI ?? [:]
+                    posters["placeholder"] = message
+                    ids["posters"] = posters
+                }
+            } else if page.Items.isEmpty {
+                ids["status"] = ["text": "No similar titles returned · Refresh or Back"]
+            }
+            if page.Items.isEmpty {
+                for control in ["details", "desktop", "sources", "watchToggle"] {
+                    var props = ids[control] as? UI ?? [:]
+                    props["enabled"] = false
+                    ids[control] = props
+                }
+            }
+            changes["ids"] = ids
+            result["update"] = changes
+        }
+        return result
+    }
 
     // Persist only the fields required to retrieve/decorate an image.
     // No server address, credentials, URLs or full metadata are stored.
@@ -2023,6 +2068,7 @@ enum PreviewPrefetch {
                         PreviewDetailCache.clear()
                         PreviewPrefetch.clear()
                         PreviewSourceSnapshot.clear()
+                        PreviewSimilarSnapshot.clear()
                         message = "Metadata cache clear requested. Account and artwork kept."
                     } else if a[1] == "artwork" {
                         if let account = try? PreviewKeychain.active() {
@@ -2561,26 +2607,42 @@ enum PreviewPrefetch {
                 let page = try await client.similarTitles(itemID: title)
                 guard requestID.map(PreviewRequest.current) ?? false else { return [:] }
                 try PreviewSimilarSnapshot.save(page.Items, account: account, snapshot: context.snapshot, requestID: requestID)
-                return await render(PreviewPresentation.similarPage(page.Items, offset: 0), title: "More Like This",
-                    account: account, client: client, grid: true, mode: "similar", key: key, pageSize: 12, requestID: requestID)
+                return await renderSimilar(page.Items, key: key, offset: 0, account: account, client: client, requestID: requestID)
             } catch {
-                return update(["status": ["text": "Recommendations unavailable. Try More Like This again."]])
+                guard requestID.map(PreviewRequest.current) ?? false else { return [:] }
+                return await renderSimilar([], key: key, offset: 0, account: account, client: client, requestID: requestID,
+                    message: "Recommendations unavailable · Refresh to retry")
+            }
+
+        case "similar-refresh":
+            guard a.count == 7, a[0] == "grid", a[1] == "similar", a[5] != "1", a[6] != "1",
+                  let context = PreviewPresentation.SimilarContext.decode(a[2]) else { return [:] }
+            let key = a[2], previous = max(0, min(48, Int(a[3]) ?? 0)), selected = a[4]
+            let existing = PreviewSimilarSnapshot.load(account, context.snapshot)
+            do {
+                let page = try await client.similarTitles(itemID: context.originTitle)
+                guard requestID.map(PreviewRequest.current) ?? false else { return [:] }
+                try PreviewSimilarSnapshot.save(page.Items, account: account, snapshot: context.snapshot, requestID: requestID)
+                let start = PreviewPresentation.similarRefreshOffset(page.Items, previousOffset: previous, selected: selected)
+                return await renderSimilar(page.Items, key: key, offset: start, account: account, client: client,
+                    requestID: requestID, preferred: selected)
+            } catch {
+                guard requestID.map(PreviewRequest.current) ?? false else { return [:] }
+                let retained = existing ?? []
+                let start = PreviewPresentation.similarRefreshOffset(retained, previousOffset: previous, selected: selected)
+                return await renderSimilar(retained, key: key, offset: start, account: account, client: client,
+                    requestID: requestID, preferred: selected, message: existing == nil
+                        ? "Recommendations unavailable · Refresh to retry"
+                        : "Refresh failed · Previous recommendations retained")
             }
 
         case "similar":
             guard let key = a.first, let context = PreviewPresentation.SimilarContext.decode(key) else { return [:] }
             guard let items = PreviewSimilarSnapshot.load(account, context.snapshot) else {
-                // Stay on a navigable grid rather than jump to unrelated results.
-                var result = await render(JellyfinPage(Items: [], TotalRecordCount: 0), title: "More Like This",
-                    account: account, client: client, grid: true, mode: "similar", key: key, pageSize: 12, requestID: requestID)
-                if var changes = result["update"] as? UI, var ids = changes["ids"] as? UI {
-                    ids["status"] = ["text": "Recommendations expired. Back, then reopen More Like This."]
-                    changes["ids"] = ids; result["update"] = changes
-                }
-                return result
+                return await renderSimilar([], key: key, offset: 0, account: account, client: client, requestID: requestID,
+                    message: "Recommendations expired · Refresh to reload")
             }
-            return await render(PreviewPresentation.similarPage(items, offset: offset), title: "More Like This",
-                account: account, client: client, grid: true, mode: "similar", key: key, offset: offset, pageSize: 12, requestID: requestID)
+            return await renderSimilar(items, key: key, offset: offset, account: account, client: client, requestID: requestID)
 
         case "filmography":
             guard let key = a.first, let context = PreviewPresentation.FilmographyContext.decode(key) else { return [:] }

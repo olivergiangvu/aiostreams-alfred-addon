@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.0-alpha.4.2"
+    static let version = "2.0.0-alpha.4.3"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -513,6 +513,17 @@ enum PreviewPresentation {
     static func similarPage(_ items: [JellyfinItem], offset: Int) -> JellyfinPage {
         let bounded = Array(items.prefix(50))
         return JellyfinPage(Items: Array(bounded.dropFirst(max(0, offset)).prefix(12)), TotalRecordCount: bounded.count)
+    }
+
+    // On refresh, keep the selected identity even if its rank moved to another page.
+    // If removed, stay on the nearest valid page; never select an unrelated UID explicitly.
+    static func similarRefreshOffset(_ items: [JellyfinItem], previousOffset: Int, selected: String) -> Int {
+        let bounded = Array(items.prefix(50))
+        if !selected.isEmpty, let index = bounded.firstIndex(where: {
+            (try? AIOStreamsLink.normalizedID($0.Id)) == selected
+        }) { return index / 12 * 12 }
+        let last = max(0, bounded.count - 1) / 12 * 12
+        return min(last, max(0, previousOffset) / 12 * 12)
     }
 
     // Credit pages can contain fewer resolved titles than the requested limit.

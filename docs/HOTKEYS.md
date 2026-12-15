@@ -35,3 +35,5 @@ Return in Search or magnifier submits; Cmd+1 restores last search, Cmd+L focuses
 In Series Details and Episodes, Cmd+P uses the existing contextual Play / Resume action (resolved next/resumable episode or selected episode respectively). Up from the season grid reaches the first available title action; Down from title or episode actions returns to the grid/list without changing selection.
 
 Alpha.4.2: Cmd+Shift+M opens More Like This from Movie/Series Details. Use arrows and Return to open a recommendation, Cmd+Left/Right for local pages, Cmd+[ to return. Search Down in title details focuses the first available action before the season grid.
+
+Alpha.4.3: Return on focused More Like This opens the recommendation browser; Cmd+Shift+R or Refresh reloads recommendations and retains selection when possible. Cmd+R continues to refresh Sources only.

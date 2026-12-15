@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.0-alpha.4.2"
+VERSION = "2.0.0-alpha.4.3"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -38,6 +38,7 @@ SHORTCUT_GROUPS = (
         ("⌘S", "Select source", ("sources", "heroSources", "heroEpisodeSources")),
         ("⌘P", "Play / Resume", ("heroPlay", "episodePlay")), ("⌘↑", "Seasons", ("heroSeasonBack",)),
         ("⌘⇧M", "More Like This", ("heroSimilar",)),
+        ("⌘⇧R", "Refresh recommendations", ("similarRefresh",)),
         ("⌘R", "Refresh sources", ("sourceRefresh",)), ("⌘⇧D", "Desktop source selector", ("sourceNative",)),
         ("⌘C", "Copy stream link (Sources) / field (Info)", ("sourceCopyLink",)),
         ("⌘⇧C", "Copy all metadata (Info)", ()),
@@ -272,6 +273,9 @@ def ui():
                 arrows.append(shortcut("←", focus("heroRows")))
             if index + 1 < len(names):
                 arrows.append(shortcut("→", action("detail-arrow", "{var:activeView}", identifier, "right", "{var:heroTargetKind}")))
+            if identifier == "heroSimilar":
+                # Native focus alone does not reliably deliver Return to this button.
+                arrows.append(shortcut("↩", control["events"][0]["action"]))
             # Keep the original buttons and action events; only add a shortcut scope.
             rows.append(view("stack", [control], id=identifier + "ArrowZone", shortcuts=arrows,
                              constraints={"size": {"width": widths[index], "height": 30 if episode else 28}}))
@@ -280,6 +284,9 @@ def ui():
                             "{var:heroOriginID}", "{value:seasonGrid.selected.itemID}", "{var:heroOffset}",
                             "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}",
                             "{var:sourceLoadingActive}", "{var:helpOpen}")
+    similar_refresh = action("similar-refresh", "{var:activeView}", "{var:browseMode}", "{var:browseKey}",
+                             "{var:browseOffset}", "{value:posters.selected.uid}",
+                             "{var:sourceLoadingActive}", "{var:helpOpen}")
     hero_buttons = inline("horizontal", arrow_action_row([
         icon_button("heroPlay", "Play", "play.fill", action("open", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", ""),
                     constraints={"size": {"width": 150, "height": 28}}),
@@ -789,7 +796,12 @@ def ui():
             ], id="searchGroup"), "centre")
         ], constraints={"size": {"height": 36}}),
         sized(view("border", [region(heading_zone, "centre"),
-                             region(search_scopes, "right", {"width": 308}, left=8)]), 24),
+                             region(view("stack", [search_scopes,
+                                 view("stack", [button("similarRefresh", "Refresh", similar_refresh, hidden=True,
+                                     constraints={"position": "right", "size": {"width": 100, "height": 24}})],
+                                     shortcuts=[shortcut("↩", similar_refresh), shortcut("↓", focus("posters")),
+                                                shortcut("↑", focus("search"))])
+                             ]), "right", {"width": 308}, left=8)]), 24),
         content, pager
     ], spacing=8, padding=16, id="foreground")
     root = view("stack", [
@@ -825,6 +837,7 @@ def ui():
                    shortcut("⌘S", context_key("sources")),
                    shortcut("⌘P", context_key("play")),
                    shortcut("⌘⇧M", similar_action),
+                   shortcut("⌘⇧R", similar_refresh),
                    shortcut("⌘↑", context_key("seasons")),
                    shortcut("⌘R", source_retry),
                    shortcut("⌘⇧D", source_native),
@@ -1105,6 +1118,10 @@ def validate_navigation_layout(document):
         down = next(entry["action"] for entry in components[identifier + "ArrowZone"]["shortcuts"] if entry["shortcut"] == "↓")
         assert down["args"] == ["ui", "detail-arrow", "{var:activeView}", identifier, "down", "{var:heroTargetKind}"]
     assert components["heroSimilar"]["events"][0]["action"] == global_keys["⌘⇧M"]
+    assert next(entry["action"] for entry in components["heroSimilarArrowZone"]["shortcuts"] if entry["shortcut"] == "↩") == global_keys["⌘⇧M"]
+    assert components["similarRefresh"]["hidden"] is True
+    assert components["similarRefresh"]["events"][0]["action"] == global_keys["⌘⇧R"]
+    assert global_keys["⌘⇧R"][0]["args"][:2] == ["begin", "similar-refresh"]
     assert global_keys["⌘⇧M"][0]["args"][:2] == ["begin", "similar-open"]
     assert next(entry["action"] for entry in components["searchInputZone"]["shortcuts"] if entry["shortcut"] == "↓")["args"][1] == "search-down"
     assert components["searchScopes"]["hidden"] is True
