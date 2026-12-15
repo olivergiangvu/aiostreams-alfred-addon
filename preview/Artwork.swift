@@ -267,7 +267,7 @@ struct PreviewArtwork {
         defer { session.finishTasksAndInvalidate() }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                   attributes: [.posixPermissions: 0o700])
-        let jobs = Array(people.prefix(5)).filter { $0.Id != nil && $0.PrimaryImageTag?.isEmpty == false }
+        let jobs = Array(people.prefix(16)).filter { $0.Id != nil && $0.PrimaryImageTag?.isEmpty == false }
         let result = await bounded(jobs) { person in
             let id = person.Id ?? ""
             return (id, await fetch(id: id, tag: person.PrimaryImageTag, watched: false))
