@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.0-alpha.1.3"
+VERSION = "2.0.0-alpha.1.4"
 
 # Shared inventory for button hints, shortcut help and binding validation.
 SHORTCUT_GROUPS = (
@@ -70,7 +70,7 @@ def button(identifier, title, command, **props):
     return native_button(identifier, title, command, **props)
 
 def action(*args):
-    if args[0] == "copy-context":
+    if args[0] == "copy-source-link":
         return {"type": "script", "src": "run", "args": ["ui", *args], "async": True}
     if args[0] in ("init", "focus-content", "focus-filter", "help-toggle", "focus-zone", "copy-source-filename", "copy-info", "source-filter", "diagnostic-copy"):
         return {"type": "script", "src": "run", "args": ["ui", *args], "async": False}
@@ -454,8 +454,8 @@ def ui():
     # then compact metadata. Fixed slots keep long language lists from
     # pushing subtitle/audio information out of the available width.
     def source_copy_action(version):
-        return action("copy-context", "{var:activeView}", "{var:sourceLoadingActive}", "{var:helpOpen}",
-                      "{var:requestID}", "{var:sourceSnapshot}", "{var:sourceOriginID}", version, "")
+        return action("copy-source-link", "{var:activeView}", "{var:sourceLoadingActive}", "{var:helpOpen}",
+                      "{var:requestID}", "{var:sourceSnapshot}", "{var:sourceOriginID}", version)
     source_copy = source_copy_action("{value:sourceRows.selected.version}")
     row_copy = source_copy_action("{data:version}")
     source_cell = view("border", [
@@ -544,9 +544,10 @@ def ui():
             ], constraints={"size": {"height": 94}}),
             sized(label("sourceLoadingContext", size=14, textalign="centre", colour="#E4E4EA", hidden=True), 22),
             view("stack", [
-                {"type": "webkitview", "id": "sourceSpinner",
-                 "constraints": {"position": "centre", "size": {"width": 48, "height": 36}},
-                 "text": """<style>html,body{background:transparent}body{margin:0;display:grid;height:100vh;place-items:center;overflow:hidden}span{width:22px;height:22px;border:3px solid #ffffff40;border-right-color:#b49aff;border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){span{animation:none}}</style><span role="status" aria-label="Loading sources"></span>"""}
+                {"type": "imageview", "id": "sourceSpinner", "resize": "fit",
+                 "contenttintcolour": "#B49AFF",
+                 "image": {"type": "symbol", "src": "hourglass", "size": {"width": 22}},
+                 "constraints": {"position": "centre", "size": {"width": 28, "height": 28}}}
             ], constraints={"size": {"height": 36}}),
             label("sourceLoadingCaption", "Finding available sources…", size=15, textalign="centre", colour="#FFFFFF"),
             label("sourceLoadingNote", "Waiting for AIOStreams · ⌘[ Cancel", size=12, secondary=True, textalign="centre", colour="#B8B8C2"),
@@ -918,11 +919,12 @@ def validate_navigation_layout(document):
     assert "⌘C" not in global_keys  # preserve native search/filter text copying
     assert global_keys["⌘⇧C"]["args"][1] == "copy-info"
     source_keys = {entry["shortcut"]: entry["action"] for entry in components["sourceRowsZone"]["shortcuts"]}
-    assert source_keys["⌘C"]["args"][1] == "copy-context"
-    assert source_keys["⌘C"]["args"][-2] == "{value:sourceRows.selected.version}"
+    assert source_keys["⌘C"]["args"][1] == "copy-source-link"
+    assert source_keys["⌘C"]["args"][-1] == "{value:sourceRows.selected.version}"
     assert source_keys["⌘C"]["async"] is True
     row_action = components["sourceCopyLink"]["events"][0]["action"]
-    assert row_action["args"][1] == "copy-context" and row_action["args"][-2] == "{data:version}"
+    assert row_action["args"][1] == "copy-source-link" and row_action["args"][-1] == "{data:version}"
+    assert len(row_action["args"]) == len(source_keys["⌘C"]["args"]) == 9
     assert row_action["async"] is True
     assert components["sourceCopyLink"]["text"] == ""
     assert components["sourceCopyLink"]["image"]["src"] == "doc.on.doc"
@@ -933,6 +935,7 @@ def validate_navigation_layout(document):
         assert components[identifier]["type"] == "imageview" and components[identifier]["hidden"] is True
     assert components["sourceLoadingBackdrop"]["resize"] == "fill"
     assert components["sourceLoadingWash"]["hidden"] is True
+    assert components["sourceSpinner"]["type"] == "imageview"
     assert "sourceHeaderPoster" not in components and "sourceLoadingPoster" not in components
     assert components["sourceHeaderTitle"]["type"] == components["sourceLoadingTitle"]["type"] == "label"
     assert global_keys["⌘K"]["args"][1] == "help-toggle"
