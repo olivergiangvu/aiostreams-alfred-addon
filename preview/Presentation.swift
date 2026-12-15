@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.0-alpha.4.1"
+    static let version = "2.0.0-alpha.4.2"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -467,13 +467,52 @@ enum PreviewPresentation {
             guard raw.count <= 32_000, let bytes = Data(base64Encoded: raw),
                   let value = try? JSONDecoder().decode(Self.self, from: bytes),
                   ["all", "movies", "series"].contains(value.filter),
-                  ["search", "catalog", "resume", "next", "watchlist", "filmography", ""].contains(value.parentMode),
+                  ["search", "catalog", "resume", "next", "watchlist", "filmography", "similar", ""].contains(value.parentMode),
                   (0...100_000).contains(value.parentOffset), (1...6).contains(value.depth),
                   (try? AIOStreamsLink.normalizedID(value.personID)) == value.personID,
                   (try? AIOStreamsLink.normalizedID(value.originTitle)) == value.originTitle,
                   (try? AIOStreamsLink.normalizedID(value.originItem)) == value.originItem else { return nil }
             return value
         }
+    }
+
+    // More Like This carries only bounded navigation identifiers, never media payloads.
+    struct SimilarContext: Codable {
+        let snapshot: String
+        let originTitle: String
+        let originItem: String
+        let season: String
+        let seasonOffset: Int
+        let parentMode: String
+        let parentKey: String
+        let parentOffset: Int
+        let depth: Int
+
+        func encoded() -> String? {
+            guard let data = try? JSONEncoder().encode(self), data.count <= 24_000 else { return nil }
+            return data.base64EncodedString()
+        }
+        static func decode(_ raw: String) -> Self? {
+            guard raw.count <= 32_000, let bytes = Data(base64Encoded: raw),
+                  let value = try? JSONDecoder().decode(Self.self, from: bytes),
+                  UUID(uuidString: value.snapshot) != nil,
+                  ["search", "catalog", "resume", "next", "watchlist", "filmography", "similar", ""].contains(value.parentMode),
+                  (0...100_000).contains(value.parentOffset), (0...100_000).contains(value.seasonOffset),
+                  (1...6).contains(value.depth),
+                  (try? AIOStreamsLink.normalizedID(value.originTitle)) == value.originTitle,
+                  (try? AIOStreamsLink.normalizedID(value.originItem)) == value.originItem,
+                  value.season.isEmpty || (try? AIOStreamsLink.normalizedID(value.season)) == value.season else { return nil }
+            return value
+        }
+    }
+    static func discoveryDepth(mode: String, key: String) -> Int {
+        if mode == "similar" { return SimilarContext.decode(key)?.depth ?? 6 }
+        if mode == "filmography" { return FilmographyContext.decode(key)?.depth ?? 6 }
+        return 0
+    }
+    static func similarPage(_ items: [JellyfinItem], offset: Int) -> JellyfinPage {
+        let bounded = Array(items.prefix(50))
+        return JellyfinPage(Items: Array(bounded.dropFirst(max(0, offset)).prefix(12)), TotalRecordCount: bounded.count)
     }
 
     // Credit pages can contain fewer resolved titles than the requested limit.
@@ -538,13 +577,16 @@ enum PreviewPresentation {
         let controls: [String]
         switch view {
         case "season", "movie":
-            controls = playable ? ["heroPlay", "heroSources", "heroDesktop", "heroMore"] : ["heroDesktop", "heroMore"]
+            controls = playable ? ["heroPlay", "heroSources", "heroDesktop", "heroMore", "heroSimilar"] : ["heroDesktop", "heroMore", "heroSimilar"]
         case "hero":
             controls = ["episodePlay", "heroEpisodeSources", "episodeDesktop"]
         default: return nil
         }
         // Vertical transitions are explicit: do not use stale contentFocus.
         // Keep the selected season/episode unchanged when moving to actions.
+        if ["season", "movie"].contains(view), current == "search", direction == "down" {
+            return controls.first
+        }
         if view == "season", current == "seasonGrid", direction == "up" {
             return controls.first
         }
@@ -867,8 +909,8 @@ enum PreviewPresentation {
         let targets = [
             "grid": ["posters", "search"], "list": ["results", "search"],
             "hero": ["heroRows", "episodePlay", "search"],
-            "season": ["seasonGrid", "heroMore", "search"],
-            "movie": ["heroPlay", "heroMore", "search"],
+            "season": ["seasonGrid", "heroPlay", "heroSources", "heroDesktop", "heroMore", "heroSimilar", "search"],
+            "movie": ["heroPlay", "heroSources", "heroDesktop", "heroMore", "heroSimilar", "search"],
             "catalogPicker": ["catalogRows", "catalogFilter", "catalogFavorite"],
             "source": ["sourceRows", "sourceFilter", "sourceNative", "sourceRefresh", "sourceFilterClear"],
             "settings": ["settingBrowse", "settingDetail", "settingPrefetch", "clearMetadata", "clearArtwork", "settingSearch", "settingHome", "settingTimings", "settingPinOrder", "diagnosticRun", "diagnosticCopy", "settingsDone"],
@@ -1031,7 +1073,7 @@ enum PreviewPresentation {
                             offset: String, size: String, series: String, season: String, episodeOffset: String, origin: String = "") -> [String]? {
         guard allowed == "1", ["previous", "next"].contains(direction) else { return nil }
         if view == "grid" || view == "list" {
-            guard ["search", "catalog", "resume", "watchlist", "filmography"].contains(mode), let start = Int(offset), start >= 0,
+            guard ["search", "catalog", "resume", "watchlist", "filmography", "similar"].contains(mode), let start = Int(offset), start >= 0,
                   let count = Int(size), count > 0, direction != "previous" || start > 0 else { return nil }
             return ["page", direction, mode + "|" + key, offset, size]
         }

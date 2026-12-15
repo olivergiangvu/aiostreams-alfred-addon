@@ -193,6 +193,53 @@ enum PreviewContinueSnapshot {
     }
 }
 
+// Account-scoped, ephemeral recommendation snapshots. Only browse-safe metadata is retained.
+enum PreviewSimilarSnapshot {
+    static func directory() -> URL {
+        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("similar-snapshot-v1", isDirectory: true)
+    }
+    static func file(_ account: PreviewAccount, _ snapshot: String) -> URL {
+        let key = PreviewArtwork.digest(account.server + "|" + account.login.User.Id + "|" + account.deviceID + "|" + snapshot)
+        return directory().appendingPathComponent(key + ".json")
+    }
+    static func clear() { try? FileManager.default.removeItem(at: directory()) }
+    static func load(_ account: PreviewAccount, _ snapshot: String) -> [JellyfinItem]? {
+        let url = file(account, snapshot)
+        guard let info = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
+              let date = info.contentModificationDate, (0...1800).contains(Date().timeIntervalSince(date)),
+              let size = info.fileSize, size <= 1_000_000,
+              let bytes = try? Data(contentsOf: url), let items = try? JSONDecoder().decode([JellyfinItem].self, from: bytes),
+              items.count <= 50 else { return nil }
+        return items
+    }
+    static func save(_ items: [JellyfinItem], account: PreviewAccount, snapshot: String, requestID: String?) throws {
+        guard let requestID, PreviewRequest.current(requestID) else { return }
+        let keys: Set<String> = ["Id", "Name", "Type", "ProductionYear", "UserData", "RunTimeTicks",
+            "ImageTags", "BackdropImageTags", "ParentBackdropItemId", "ParentBackdropImageTags",
+            "ParentLogoItemId", "ParentLogoImageTag", "ChildCount", "IsFolder", "CommunityRating"]
+        let safe = try items.prefix(50).map { item -> UI in
+            guard let fields = try JSONSerialization.jsonObject(with: JSONEncoder().encode(item)) as? UI else { throw AIOClientError.invalidResponse }
+            return fields.filter { keys.contains($0.key) }
+        }
+        let bytes = try JSONSerialization.data(withJSONObject: safe)
+        guard bytes.count <= 1_000_000 else { throw AIOClientError.invalidResponse }
+        let folder = directory()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let entries = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [])
+            .compactMap { url -> (URL, Date)? in
+                guard url.pathExtension == "json", let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else { return nil }
+                return (url, date)
+            }.sorted { $0.1 > $1.1 }
+        for (index, entry) in entries.enumerated() where index >= 19 || Date().timeIntervalSince(entry.1) > 1800 {
+            try? FileManager.default.removeItem(at: entry.0)
+        }
+        guard PreviewRequest.current(requestID) else { return }
+        let url = file(account, snapshot)
+        try bytes.write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+}
+
 enum PreviewBrowseCache {
     static let ttl: TimeInterval = 45
     static func directory() -> URL {
@@ -473,6 +520,7 @@ enum PreviewPrefetch {
         PreviewPrefetch.clear()
         PreviewSourceSnapshot.clear()
         PreviewProfileStore.clear()
+        PreviewSimilarSnapshot.clear()
     }
 
     private static func connectDialog() async {
@@ -835,6 +883,7 @@ enum PreviewPrefetch {
             if view != "settings" { ids["settingsPanel"] = ["hidden": true] }
             let searchVisible = view == "grid" && variables["browseMode"] as? String == "search"
             let filmographyVisible = view == "grid" && variables["browseMode"] as? String == "filmography"
+            let similarVisible = view == "grid" && variables["browseMode"] as? String == "similar"
             let profileVisible = view == "person-profile"
             ids["searchScopes"] = ["hidden": !(searchVisible || filmographyVisible)]
             ids["personProfile"] = ["hidden": !filmographyVisible, "text": "Profile"]
@@ -859,15 +908,15 @@ enum PreviewPrefetch {
             let legend: String
             switch view {
             case "grid", "list":
-                legend = filmographyVisible ? "↵ Details · ⌥1 All · ⌥2 Shows · ⌥3 Movies · ⌥4 Profile · ⌘←/→ Page · ⌘[ Back" : (searchVisible ? "⌥1 All · ⌥2 Shows · ⌥3 Movies · ↵ Open · ⌘S Sources · ⌘←/→ Page" : "⌘1 Search results · ⌘2 Continue Watching · ⌘3 Catalogs · ⌘4 Favorites · ⌘5 Pinned · ↵ Open")
+                legend = similarVisible ? "↵ Details · ⌘P Play · ⌘←/→ Page · ⌘[ Back" : filmographyVisible ? "↵ Details · ⌥1 All · ⌥2 Shows · ⌥3 Movies · ⌥4 Profile · ⌘←/→ Page · ⌘[ Back" : (searchVisible ? "⌥1 All · ⌥2 Shows · ⌥3 Movies · ↵ Open · ⌘S Sources · ⌘←/→ Page" : "⌘1 Search results · ⌘2 Continue Watching · ⌘3 Catalogs · ⌘4 Favorites · ⌘5 Pinned · ↵ Open")
             case "catalogPicker":
                 legend = "↵ Open · ⌘⇧P Pin / Unpin · ⌥1–6 Category · ⌘F Filter · ⌘[ Back"
             case "season":
-                legend = "↑↓ Sections · ←→ Select · ↵ Episodes / Action · ⌘P Play / Resume · ⌘←/→ Page · ⌘[ Back"
+                legend = "↑↓ Sections · ←→ Select · ↵ Episodes / Action · ⌘P Play / Resume · ⌘⇧M Similar · ⌘[ Back"
             case "hero":
                 legend = "↑↓ Episodes · ←→ List / Actions · ⌘P Play / Resume · ⌘↑ Seasons · ⌘←/→ Page"
             case "movie":
-                legend = "⌘P Play / Resume · ⌘S Sources · ⌘⇧B Favorites · ⌘I Info · ⌘[ Back"
+                legend = "⌘P Play / Resume · ⌘S Sources · ⌘I Info · ⌘⇧M Similar · ⌘[ Back"
             case "source":
                 legend = "↵ Play · ⌘F Filter · ⌘⇧F Clear · ⌘R Refresh · ⌘C Copy Link · ⌘[ Back"
             case "info":
@@ -915,6 +964,14 @@ enum PreviewPrefetch {
                     control.removeValue(forKey: "focus")
                     if zone == target { control["focus"] = true }
                     ids[zone] = control
+                }
+            }
+            if ["season", "movie"].contains(view), vars["focusZone"] as? String == "heroSimilar" {
+                target = "heroSimilar"
+                for key in ["seasonGrid", "heroPlay", "heroSimilar"] {
+                    var control = ids[key] as? UI ?? [:]
+                    control["focus"] = key == target
+                    ids[key] = control
                 }
             }
             if view == "settings" {
@@ -1137,7 +1194,7 @@ enum PreviewPrefetch {
         }
         let prefetch = PreviewPreferences.load().prefetch && progressive && ["search", "catalog"].contains(mode) && !rows.isEmpty
         let total = page.TotalRecordCount.map { "/\($0)" } ?? ""
-        let countLabel = ["resume", "search", "watchlist", "filmography"].contains(mode) && !rows.isEmpty ? "\(offset + 1)–\(offset + rows.count)\(total)" : "\(rows.count)\(total)"
+        let countLabel = ["resume", "search", "watchlist", "filmography", "similar"].contains(mode) && !rows.isEmpty ? "\(offset + 1)–\(offset + rows.count)\(total)" : "\(rows.count)\(total)"
         let notice = diagnostics > 0 ? " · \(diagnostics) notice(s) hidden" : ""
         let watchedSummary = watchedCount > 0 ? " · \(watchedCount) watched" : ""
         let more = mode == "filmography"
@@ -1470,7 +1527,7 @@ enum PreviewPrefetch {
             "watchToggle": ["image": ["type": "symbol", "src": item.UserData?.IsFavorite == true ? "minus.circle" : "plus.circle", "size": ["width": 16]]],
             
             "heroGenres": ["text": (item.Genres ?? []).joined(separator: " · ")],
-            "heroMore": ["hidden": false],
+            "heroMore": ["hidden": false], "heroSimilar": ["hidden": !["Movie", "Series"].contains(type)],
             "heroOverview": ["text": item.Overview.flatMap { $0.isEmpty ? nil : $0 } ?? "No synopsis available."],
             "heroImage": image, "heroPlay": ["hidden": !playable, "focus": playable && !series, "text": playLabel], "heroSources": ["hidden": !playable],
             "seasonGrid": ["hidden": true, "data": ["type": "basic", "src": []]],
@@ -2089,7 +2146,7 @@ enum PreviewPrefetch {
         }
         var offset = 0
         if command == "back" {
-            guard a.count == 3, ["search", "catalog", "catalogs", "resume", "next", "watchlist", "filmography"].contains(a[0]) else {
+            guard a.count == 3, ["search", "catalog", "catalogs", "resume", "next", "watchlist", "filmography", "similar"].contains(a[0]) else {
                 return try await handle(["search", ""], requestID: requestID)
             }
             command = a[0]
@@ -2100,7 +2157,7 @@ enum PreviewPrefetch {
             guard a.count == 4, let old = Int(a[2]), let size = Int(a[3]), size > 0, old >= 0, old < 100_000 else { return [:] }
             let direction = a[0]
             let modeAndKey = a[1].split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
-            guard modeAndKey.count == 2, ["search", "catalog", "resume", "watchlist", "filmography"].contains(String(modeAndKey[0])) else { return [:] }
+            guard modeAndKey.count == 2, ["search", "catalog", "resume", "watchlist", "filmography", "similar"].contains(String(modeAndKey[0])) else { return [:] }
             command = String(modeAndKey[0])
             a = [String(modeAndKey[1])]
             offset = max(0, old + (direction == "next" ? size : -size))
@@ -2259,6 +2316,16 @@ enum PreviewPrefetch {
             }
             return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
         }
+        if command == "search-down" {
+            guard a.count == 2 else { return [:] }
+            let parts = a[1].components(separatedBy: "|")
+            if parts.count == 8, parts[2] != "1", parts[3] != "1",
+               let target = PreviewPresentation.detailActionNeighbor(view: parts[0], current: "search",
+                   direction: "down", playable: ["Movie", "Episode"].contains(a[0])) {
+                return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
+            }
+            return try await handle(["focus-zone", a[1]], requestID: requestID)
+        }
         if command == "focus-zone" {
             if a.count == 1 { a = a[0].components(separatedBy: "|") }
             guard [4, 8].contains(a.count) else { return [:] }
@@ -2303,7 +2370,7 @@ enum PreviewPrefetch {
         guard let account = try PreviewKeychain.active() else {
             return update(["status": ["text": "No matching session. Configure Workflow, then run aiop-connect in Alfred."]])
         }
-        if restoringBack, !["watchlist", "filmography"].contains(command), let key = a.first,
+        if restoringBack, !["watchlist", "filmography", "similar"].contains(command), let key = a.first,
            let cached = PreviewBrowseCache.restore(account: account, mode: command, key: key, offset: offset, requestID: requestID) {
             return cached
         }
@@ -2467,7 +2534,7 @@ enum PreviewPrefetch {
                 return update(["status": ["text": "Filmography unavailable for this cast credit."]])
             }
             let origin = (try? AIOStreamsLink.normalizedID(a[4])) ?? title
-            let depth = a[5] == "filmography" ? (PreviewPresentation.FilmographyContext.decode(a[6])?.depth ?? 6) + 1 : 1
+            let depth = PreviewPresentation.discoveryDepth(mode: a[5], key: a[6]) + 1
             guard depth <= 6 else { return update(["status": ["text": "Discovery depth limit reached. Use Back."]]) }
             let context = PreviewPresentation.FilmographyContext(personID: person, name: String(a[2].prefix(256)),
                 originTitle: title, originItem: origin, parentMode: a[5], parentKey: a[6],
@@ -2476,6 +2543,44 @@ enum PreviewPrefetch {
                 return update(["status": ["text": "Filmography navigation unavailable."]])
             }
             return try await handle(["person-profile", key, "", "0"], requestID: requestID)
+
+        case "similar-open":
+            guard a.count == 11, ["season", "movie"].contains(a[0]), ["Movie", "Series"].contains(a[2]),
+                  a[9] != "1", a[10] != "1", let title = try? AIOStreamsLink.normalizedID(a[1]) else { return [:] }
+            let origin = (try? AIOStreamsLink.normalizedID(a[3])) ?? title
+            let depth = PreviewPresentation.discoveryDepth(mode: a[6], key: a[7]) + 1
+            guard depth <= 6 else { return update(["status": ["text": "Discovery depth limit reached. Use Back."]]) }
+            let context = PreviewPresentation.SimilarContext(snapshot: UUID().uuidString, originTitle: title, originItem: origin,
+                season: a[0] == "season" ? ((try? AIOStreamsLink.normalizedID(a[4])) ?? "") : "",
+                seasonOffset: max(0, min(100_000, Int(a[5]) ?? 0)),
+                parentMode: a[6], parentKey: a[7], parentOffset: max(0, min(100_000, Int(a[8]) ?? 0)), depth: depth)
+            guard let key = context.encoded(), PreviewPresentation.SimilarContext.decode(key) != nil else {
+                return update(["status": ["text": "Recommendation navigation unavailable."]])
+            }
+            do {
+                let page = try await client.similarTitles(itemID: title)
+                guard requestID.map(PreviewRequest.current) ?? false else { return [:] }
+                try PreviewSimilarSnapshot.save(page.Items, account: account, snapshot: context.snapshot, requestID: requestID)
+                return await render(PreviewPresentation.similarPage(page.Items, offset: 0), title: "More Like This",
+                    account: account, client: client, grid: true, mode: "similar", key: key, pageSize: 12, requestID: requestID)
+            } catch {
+                return update(["status": ["text": "Recommendations unavailable. Try More Like This again."]])
+            }
+
+        case "similar":
+            guard let key = a.first, let context = PreviewPresentation.SimilarContext.decode(key) else { return [:] }
+            guard let items = PreviewSimilarSnapshot.load(account, context.snapshot) else {
+                // Stay on a navigable grid rather than jump to unrelated results.
+                var result = await render(JellyfinPage(Items: [], TotalRecordCount: 0), title: "More Like This",
+                    account: account, client: client, grid: true, mode: "similar", key: key, pageSize: 12, requestID: requestID)
+                if var changes = result["update"] as? UI, var ids = changes["ids"] as? UI {
+                    ids["status"] = ["text": "Recommendations expired. Back, then reopen More Like This."]
+                    changes["ids"] = ids; result["update"] = changes
+                }
+                return result
+            }
+            return await render(PreviewPresentation.similarPage(items, offset: offset), title: "More Like This",
+                account: account, client: client, grid: true, mode: "similar", key: key, offset: offset, pageSize: 12, requestID: requestID)
 
         case "filmography":
             guard let key = a.first, let context = PreviewPresentation.FilmographyContext.decode(key) else { return [:] }
@@ -2537,6 +2642,18 @@ enum PreviewPrefetch {
             return ["variables": vars, "update": ["relayout": true, "ids": ids]]
 
         case "navigate-back":
+            if a.count >= 5, ["grid", "list"].contains(a[0]), a[2] == "similar",
+               let context = PreviewPresentation.SimilarContext.decode(a[3]) {
+                var result = try await detail(context.originItem, account: account, client: client,
+                    preferredSeasonID: context.season, seasonOffset: context.seasonOffset, requestID: requestID)
+                var vars = result["variables"] as? UI ?? [:]
+                vars["browseMode"] = context.parentMode
+                vars["browseKey"] = context.parentKey
+                vars["browseOffset"] = String(context.parentOffset)
+                vars["focusZone"] = "heroSimilar"
+                result["variables"] = vars
+                return result
+            }
             if a.count >= 5, ["grid", "list"].contains(a[0]), a[2] == "filmography",
                PreviewPresentation.FilmographyContext.decode(a[3]) != nil {
                 return try await handle(["person-profile", a[3], "", a[4]], requestID: requestID)

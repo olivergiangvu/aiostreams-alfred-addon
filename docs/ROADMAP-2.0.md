@@ -90,3 +90,6 @@ Verified the pinned upstream [Similar handler](https://github.com/Viren070/AIOSt
 
 ### Alpha.4.1 — Detail navigation and Play / Resume discoverability
 Explicit vertical focus transitions in Series Details and Episodes: Up from seasons focuses the first available action; Down from detail actions returns to the selected season or episode list. Keep the Alpha.3.7 current-season selection. Surface the existing contextual Cmd+P in the footer; reuse its existing playback route without duplicate bindings. More Like This UI remains pending. Native Alfred focus and actual playback require owner QA.
+
+### Alpha.4.2 — More Like This UI
+Owner accepted Alpha.4.1 (8/8 runtime checks). Remaining Search Down skips Resume in Series Details: route explicitly to the first visible title action, preserving initial current-season focus. Add More Like This button and Cmd+Shift+M on movie/series title details; lazy Similar request, 6×2 poster grid, local 12-title pages from bounded account-scoped 30-minute snapshot, separate failure/empty state, Back restores origin and season. Stable main unchanged. Alpha.4.3 will refine refresh, nested runtime restoration and artwork QA. Native Alfred runtime acceptance pending.
