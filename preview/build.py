@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.0-alpha.3.2"
+VERSION = "2.0.0-alpha.3.3"
 HERO_RATING_SLOTS = 12
 
 # Shared inventory for button hints, shortcut help and binding validation.
@@ -416,7 +416,7 @@ def ui():
             shortcut("←", move(target, "left")), shortcut("→", move(target, "right")),
             shortcut("↩", activate), shortcut("↑", info_focus(target, "up")),
             shortcut("↓", info_focus(target, "down")),
-            *tab_keys(info_focus(target, "next")), *tab_keys(info_focus(target, "previous"), backwards=True)])
+            *tab_keys(info_focus(target, "cycle")), *tab_keys(info_focus(target, "previous"), backwards=True)])
         return view("border", [
             region(label(prefix + "Heading", title, size=13, weight="semibold"), "top", {"height": 17}),
             region(zone, "centre")
@@ -448,7 +448,7 @@ def ui():
     info_zone = view("stack", [info_rows], id="infoFieldsZone", shortcuts=[
         shortcut("↑", info_focus("infoRows", "up")), shortcut("↓", info_focus("infoRows", "down")),
         shortcut("→", info_focus("infoRows", "next")), shortcut("⌘C", info_copy), shortcut("↩", info_copy),
-        *tab_keys(info_focus("infoRows", "next")), *tab_keys(info_focus("infoRows", "previous"), backwards=True)])
+        *tab_keys(info_focus("infoRows", "cycle")), *tab_keys(info_focus("infoRows", "previous"), backwards=True)])
     reader_zone = view("border", [
         region(label("infoReaderHeading", "Details", size=13, weight="semibold"), "top", {"height": 20}),
         region({"type": "textarea", "id": "infoReader", "editable": False, "selectable": True,
@@ -456,7 +456,7 @@ def ui():
                 "textinsets": {"horizontal": 3, "vertical": 2}, "autoadjustcontentinsets": False}, "centre")
     ], id="infoReaderZone", shortcuts=[
         shortcut("←", info_focus("infoReader", "previous")), shortcut("⌘C", info_copy), shortcut("↩", info_copy),
-        *tab_keys(info_focus("infoReader", "next")), *tab_keys(info_focus("infoReader", "previous"), backwards=True)])
+        *tab_keys(info_focus("infoReader", "cycle")), *tab_keys(info_focus("infoReader", "previous"), backwards=True)])
     info_panel = view("border", [
         region(inline("vertical", [cast_section, crew_section, profile_header],
                       id="infoPeopleHeader", spacing=3), "top", {"height": 209}, bottom=5),
@@ -989,6 +989,14 @@ def validate_navigation_layout(document):
     assert components["infoReader"]["type"] == "textarea" and components["infoReader"]["editable"] is False
     assert components["infoRows"]["cell"]["height"] == 28
     assert components["infoRows"]["events"][0]["action"]["args"][1] == "info-selection"
+    for identifier, target in (("castZone", "castRows"), ("crewZone", "crewRows"),
+                               ("infoFieldsZone", "infoRows"), ("infoReaderZone", "infoReader")):
+        scoped = {entry["shortcut"]: entry["action"] for entry in components[identifier]["shortcuts"]}
+        for key in ("⇥", "\t"):
+            assert scoped[key]["args"][1:5] == ["info-focus", "{var:activeView}", target, "cycle"], identifier
+    search_tab = {entry["shortcut"]: entry["action"] for entry in components["searchInputZone"]["shortcuts"]}
+    assert search_tab["⇥"]["args"][1] == "focus-zone"
+    assert search_tab["⇥"]["args"][-4:] == ["{var:infoCastFirst}", "{var:infoCrewFirst}", "{var:infoFieldFirst}", "{var:infoFieldSelected}"]
     assert len(components["heroScores"]["components"]) == HERO_RATING_SLOTS + 1
     assert components["heroScores"]["spacing"] == 6
     assert all(components[f"rating{i}"]["hidden"] is True for i in range(HERO_RATING_SLOTS))
