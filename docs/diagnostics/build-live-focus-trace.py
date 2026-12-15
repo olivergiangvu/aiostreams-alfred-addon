@@ -154,9 +154,16 @@ def main():
             entry["action"] = annotate(entry["action"], label)
         return_entry = next(k for k in by_id["similarRefreshZone"]["shortcuts"] if k["shortcut"] == "↩")
         return_entry["action"] = [native("LIVE: Refresh Return received"), *return_entry["action"]]
+        # Observe real grid movement without altering its existing function actions.
+        for k, direction in (("↑", "Up"), ("↓", "Down"), ("←", "Left"), ("→", "Right")):
+            entry = next(e for e in by_id["postersZone"]["shortcuts"] if e["shortcut"] == k)
+            original = entry["action"]
+            entry["action"] = [native("LIVE: Grid " + direction + " received"),
+                               *(original if isinstance(original, list) else [original])]
         # These diagnostic chords are deliberately distinct from accepted Cmd+R/Cmd+L.
         extra = {"⌘⌥R": native("LIVE: direct Refresh focus", "similarRefresh"),
                  "⌘⌥L": native("LIVE: direct Search focus", "similarSearch"),
+                 "⌘⌥G": native("LIVE: direct Grid focus", "posters"),
                  "⌘⌥P": native("LIVE: pulse stopped", stop=True)}
         used = {k["shortcut"] for k in root["shortcuts"]}
         assert not used.intersection(extra)

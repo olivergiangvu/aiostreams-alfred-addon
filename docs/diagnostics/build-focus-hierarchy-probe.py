@@ -181,6 +181,11 @@ def binding_document(mode):
         for entry in probe_nodes[identifier]["shortcuts"]:
             if entry["shortcut"] in ("⇥", "\t", "⇧⇥", "⇧\t", "\u0019"):
                 entry["action"] = action("Tab received", target)
+    # Restore actual grid movement (Round 2 had replaced it with no-ops).
+    # No scripts or server requests are needed for these four native functions.
+    for k, direction in (("↑", "up"), ("↓", "down"), ("←", "left"), ("→", "right")):
+        original = next(e["action"] for e in real_nodes["postersZone"]["shortcuts"] if e["shortcut"] == k)
+        set_key("postersZone", k, copy.deepcopy(original))
     # Keep root key registrations; override only diagnostic controls. Cmd+R
     # deliberately remains a direct-focus control, not the production refresh.
     set_key("root", "⌘1", action("Regular screen", "search", screen(False)))
@@ -202,7 +207,8 @@ def binding_document(mode):
             assert n.get("src") == "mock" and n.get("args") in [
                 ["begin"], ["render-lifecycle"], ["render-pulse"], ["refresh-begin"],
                 ["refresh-load"], ["focus-search"]]
-        assert n.get("type") != "function"
+        if n.get("type") == "function":
+            assert n.get("src") == "posters" and n.get("args") in ("selectup", "selectdown", "selectleft", "selectright")
     return doc
 
 def mock_files(doc, mode):
@@ -248,7 +254,7 @@ def uid(name):
     return str(uuid5(NAMESPACE_DNS, BUNDLE + "/" + name)).upper()
 
 def package(documents):
-    meta = {"name": NAME, "bundleid": BUNDLE, "version": "1.1.0", "category": "Tools",
+    meta = {"name": NAME, "bundleid": BUNDLE, "version": "1.1.1", "category": "Tools",
             "description": "Isolated native focus diagnostic; no network or account.",
             "readme": "Run aiop-probe-bindings, aiop-probe-lifecycle, aiop-probe-pulse. No production workflow changes.",
             "objects": [], "connections": {}, "uidata": {}}

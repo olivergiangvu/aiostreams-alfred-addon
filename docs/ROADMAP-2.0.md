@@ -129,3 +129,5 @@ Owner static + dynamic hierarchy probes 14/14 PASS. Freeze production 4.11. Exte
 
 ### Alpha.4.11 diagnostic round 3
 Owner differential probes A/B/C 15/15 PASS. No reproduction from shortcut inventory, mock script render or mock pulse. Freeze production version and add live trace archive generator instrumenting actual 4.11 native shortcuts and real script response structure, with direct focus and stop-pulse controls. Keep original binary and archive unchanged. Runtime trace required; no root cause confirmed.
+
+Round 3 addendum: owner reported focus lost after mock Cmd+2 and no arrow movement after grid entry. Restore native grid movement in diagnostic 1.1.1 (Round 2 had no-op actions), mark original grid actions in live trace, add direct Grid focus. Product 4.11 lacks a top-row Up-to-Refresh route; track separately from unresolved native delivery. No product source or version change.
