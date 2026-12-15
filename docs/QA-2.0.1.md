@@ -16,4 +16,4 @@ Owner confirmed **all 10 submitted acceptance tests passed** and explicitly appr
 | First click on another episode | Selection and preview only |
 | Existing Continue Watching | Unchanged behavior |
 
-Automated assertions cover shared routing, loading identity, keyboard route and generated action bindings. Owner runtime acceptance recorded; stable versioned CI remains a separate gate. Existing Movie/Series header Play and unrelated browse routes are outside this targeted fix.
+Automated assertions cover shared routing, loading identity, keyboard route and generated action bindings. Owner runtime acceptance recorded. Stable versioned local macOS build and regression suites passed; the hosted stable CI was cancelled due to runner queue delays. GitHub Latest Release v2.0.1 and installer checksum were independently verified. Existing Movie/Series header Play and unrelated browse routes are outside this targeted fix.
