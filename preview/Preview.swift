@@ -798,7 +798,7 @@ enum PreviewPrefetch {
             case "movie":
                 legend = "⌘P Play · ⌘S Sources · ⌘⇧B Favorites · ⌘I Info · ⌘[ Back"
             case "source":
-                legend = "↵ Play · ⌘F Filter · ⌘⇧F Clear · ⌘R Refresh · ⌘⇧C Copy · ⌘[ Back"
+                legend = "↵ Play · ⌘F Filter · ⌘⇧F Clear · ⌘R Refresh · ⌘⇧C Copy Link · ⌘[ Back"
             case "info":
                 legend = "↵ / ⌘C Copy field · ⌘⇧C Copy all · ⌘[ Back"
             case "settings":
@@ -1921,6 +1921,7 @@ enum PreviewPrefetch {
             let ids: UI = ["sourceRows": rowUpdate,
                            "sourceFilter": ["text": query, "focus": matches.isEmpty],
                            "sourceSummary": ["text": summary, "tooltip": summary],
+                           "sourceCopyLink": ["enabled": !matches.isEmpty],
                            "status": ["text": PreviewPreferences.load().timingVisible ? "Local filter · " + elapsed : "Local filter"]]
             guard PreviewRequest.current(a[3]) else { return [:] }
             PreviewProfileStore.append(.init(kind: .filter, seconds: seconds, sourceSeconds: nil,
@@ -1929,10 +1930,11 @@ enum PreviewPrefetch {
                                   "clickArm": "", "clickBefore": ""],
                     "update": ["relayout": false, "ids": ids]]
         }
-        if command == "copy-info" || (command == "copy-source-filename" && a.first == "info") {
-            guard a.count == 5, a[0] == "info", a[1] != "1", a[2] != "1" else { return [:] }
+        if command == "copy-info" || (command == "copy-context" && a.first == "info") {
+            guard a.count == (command == "copy-info" ? 5 : 8), a[0] == "info", a[1] != "1", a[2] != "1" else { return [:] }
+            if command == "copy-context" && !PreviewRequest.current(a[3]) { return [:] }
             let label = command == "copy-info" ? a[3] : "metadata"
-            let value = a[4]
+            let value = a.last ?? ""
             guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 return update(["status": ["text": "Select a metadata field first."]])
             }
@@ -1941,6 +1943,45 @@ enum PreviewPrefetch {
                 return NSPasteboard.general.setString(value, forType: .string)
             }
             return update(["status": ["text": copied ? "Copied \(label) to clipboard." : "Could not copy metadata."]])
+        }
+        if command == "copy-context" {
+            guard a.count == 8, a[0] == "source", a[1] != "1", a[2] != "1",
+                  PreviewRequest.current(a[3]) else { return [:] }
+            let requestID = a[3]
+            guard let id = try? AIOStreamsLink.normalizedID(a[5]),
+                  let version = try? AIOStreamsLink.normalizedID(a[6]),
+                  let snapshot = PreviewSourceSnapshot.load(a[4], itemID: id),
+                  snapshot.rows.contains(where: { $0["version"] == version && $0["itemID"] == id }) else {
+                return update(["status": ["text": "Select a playable source first, or refresh sources."]])
+            }
+            guard let account = try? PreviewKeychain.active(), let client = try? account.client() else {
+                return update(["status": ["text": "Connect your account before copying a link."]])
+            }
+            do {
+                // Reuse the server's current PlaybackInfo memo where available.
+                // Never write raw paths, headers or tokens to a snapshot or UI.
+                let info = try await client.playbackInfo(itemID: id)
+                guard PreviewRequest.current(requestID) else { return [:] }
+                guard let source = info.availableSources.first(where: { $0.explicitVersionID(itemID: id) == version }) else {
+                    return update(["status": ["text": "Selected source is no longer available. Refresh sources."]])
+                }
+                let link = try client.copyStreamLink(itemID: id, source: source)
+                let copied = await MainActor.run {
+                    guard PreviewRequest.current(requestID) else { return false }
+                    NSPasteboard.general.clearContents()
+                    guard NSPasteboard.general.setString(link.absoluteString, forType: .string) else { return false }
+                    _ = NSPasteboard.general.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
+                    return true
+                }
+                guard PreviewRequest.current(requestID) else { return [:] }
+                let needsHeaders = !(source.RequiredHttpHeaders ?? [:]).isEmpty
+                return update(["status": ["text": copied
+                    ? (needsHeaders ? "Stream link copied · Player may need HTTP headers." : "Stream link copied · Keep private.")
+                    : "Could not copy stream link."]])
+            } catch {
+                guard PreviewRequest.current(requestID) else { return [:] }
+                return update(["status": ["text": "Could not resolve stream link. Refresh or retry."]])
+            }
         }
         if command == "copy-source-filename" {
             guard (4...5).contains(a.count), a[0] == "source", a[1] != "1", a[2] != "1" else { return [:] }
@@ -2343,6 +2384,7 @@ enum PreviewPrefetch {
                     "heading": ["text": "Select Source · \(context)"],
                     "sourceFilter": ["text": query, "enabled": !snapshotID.isEmpty, "focus": !rows.isEmpty && visible.isEmpty],
                     "sourceFilterClear": ["enabled": !snapshotID.isEmpty],
+                    "sourceCopyLink": ["enabled": !snapshotID.isEmpty && !visible.isEmpty],
                     "sourceSummary": ["text": status, "tooltip": status], "status": ["text": (sourceFailed ? "Source request failed" : "Choose a version") + (PreviewPreferences.load().timingVisible ? " · API " + PreviewPresentation.latencyLabel(sourceElapsed) : "")],
                     "postersZone": ["hidden": true], "resultsZone": ["hidden": true],
                     "posters": ["hidden": true], "results": ["hidden": true],
