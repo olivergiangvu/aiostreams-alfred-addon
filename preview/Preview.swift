@@ -536,7 +536,15 @@ enum PreviewPrefetch {
                     "sourceLoadingTitle": ["text": title ?? "Selected title"],
                     "status": ["text": loading ? "Finding available sources…" : (cancel ? "Source search cancelled." : "Loading…")]
                 ]
-                if loading { ids["sourceCancel"] = ["focus": true] }
+                if loading {
+                    ids["sourceCancel"] = ["focus": true]
+                    var paths: [String: String] = [:]
+                    if let itemID = PreviewPresentation.sourceLoadingItemID(command),
+                       let account = try? PreviewKeychain.active() {
+                        paths = PreviewArtwork.sourceContext(account: account, itemID: itemID).paths
+                    }
+                    ids.merge(sourceArtUpdates(paths, prefix: "sourceLoading")) { _, new in new }
+                }
                 var variables: UI = ["requestID": id, "clickArm": "", "clickBefore": "",
                                      "sourceLoadingActive": (loading || cancel) ? "1" : "0", "helpOpen": "0"]
                 if command.first == "diagnostic-run" {
@@ -642,6 +650,10 @@ enum PreviewPrefetch {
                 guard args.count == 6, PreviewRequest.current(args[1]) else { emit([:]); return }
                 let result = await PreviewPrefetch.run(requestID: args[1], id: args[2], kind: args[3],
                                                        sampledID: args[4], sampledKind: args[5])
+                emit(PreviewRequest.current(args[1]) ? result : [:])
+            case "source-artwork":
+                guard args.count == 3, PreviewRequest.current(args[1]) else { emit([:]); return }
+                let result = await completeSourceArtwork(requestID: args[1], itemID: args[2])
                 emit(PreviewRequest.current(args[1]) ? result : [:])
             case "continue-expand":
                 guard args.count == 4, PreviewRequest.current(args[1]) else { emit([:]); return }
@@ -872,12 +884,43 @@ enum PreviewPrefetch {
         return ["image": image]
     }
 
+    static func sourceArtUpdates(_ paths: [String: String], prefix: String) -> UI {
+        var ids: UI = [:]
+        for (key, suffix) in [("poster", "Poster"), ("logo", "Logo")] {
+            if let path = paths[key], FileManager.default.fileExists(atPath: path) {
+                ids[prefix + suffix] = ["hidden": false, "image": ["type": "file", "src": path]]
+            } else {
+                ids[prefix + suffix] = ["hidden": true]
+            }
+        }
+        return ids
+    }
+
+    // Artwork missing on the first visit is fetched after the source list is
+    // already interactive. Never call PlaybackInfo or change list focus here.
+    static func completeSourceArtwork(requestID: String, itemID: String) async -> UI {
+        let stop: UI = ["pulse": ["interval": 0]]
+        guard PreviewRequest.current(requestID),
+              let account = try? PreviewKeychain.active(), let client = try? account.client(),
+              let item = try? await client.item(itemID: itemID, timeout: 3),
+              PreviewRequest.current(requestID) else { return stop }
+        _ = await PreviewArtwork(client: client, account: account).heroAssets(for: item, seasons: [], includeBackdrop: false)
+        guard PreviewRequest.current(requestID) else { return [:] }
+        PreviewArtwork.rememberSourceContext(item, account: account)
+        let context = PreviewArtwork.sourceContext(account: account, itemID: itemID)
+        return ["pulse": ["interval": 0], "update": ["relayout": true,
+                "ids": sourceArtUpdates(context.paths, prefix: "sourceHeader")]]
+    }
+
     static func render(_ page: JellyfinPage, title: String, account: PreviewAccount,
                        client: JellyfinClient, grid: Bool = false, mode: String = "", key: String = "",
                        offset: Int = 0, pageSize: Int = 0, nextIDs: Set<String> = [], requestID: String? = nil,
                        preloadItems: [JellyfinItem] = [], expandContinue: Bool = false) async -> UI {
         let diagnostics = page.Items.filter(diagnostic).count
         let media = page.Items.filter { !diagnostic($0) }
+        if requestID.map(PreviewRequest.current) == true {
+            for item in media.prefix(12) { PreviewArtwork.rememberSourceContext(item, account: account) }
+        }
         let progressive = grid && requestID.map(PreviewRequest.current) == true
         let artworkStore = PreviewArtwork(client: client, account: account)
         let artwork = grid ? await artworkStore.paths(for: media, cacheOnly: progressive) : [:]
@@ -1196,6 +1239,9 @@ enum PreviewPrefetch {
         let resolvedEpisode = episode ?? PreviewPresentation.seriesPlaybackTarget(seriesID: id, candidates: nextPage?.Items ?? [])
         let target = resolvedEpisode ?? item
         let targetID = try AIOStreamsLink.normalizedID(target.Id)
+        if requestID.map(PreviewRequest.current) == true {
+            PreviewArtwork.rememberSourceContext(item, for: targetID, account: account)
+        }
         let originID = try AIOStreamsLink.normalizedID(episode?.Id ?? item.Id)
         let targetType = target.Type ?? type
         let playable = targetType == "Movie" || targetType == "Episode"
@@ -1335,6 +1381,9 @@ enum PreviewPrefetch {
                              account: PreviewAccount, client: JellyfinClient, preferredID: String = "", requestID: String? = nil) async throws -> UI {
         let page = try await client.episodes(seriesID: seriesID, seasonID: seasonID.isEmpty ? nil : seasonID, start: offset, limit: 12)
         let items = page.Items.filter { $0.Type == "Episode" }
+        if requestID.map(PreviewRequest.current) == true {
+            for item in items { PreviewArtwork.rememberSourceContext(item, account: account) }
+        }
         let progressive = requestID.map(PreviewRequest.current) == true
         let artwork = await PreviewArtwork(client: client, account: account).paths(for: items, preferSeriesPoster: false, decorated: false, cacheOnly: progressive)
         var jobs: [UI] = []
@@ -2285,7 +2334,9 @@ enum PreviewPrefetch {
                         (rows.isEmpty ? "No playable versions. Try Refresh or Desktop selector." : "No matching sources. Clear or change the filter.")
                 ]
                 if let first = visible.first?["uid"] { sourceRowsUpdate["select"] = first }
-                let ids: UI = [
+                let sourceArt = PreviewArtwork.sourceContext(account: account, itemID: id)
+                var ids: UI = [
+                    "sourceMediaHeader": ["hidden": false], "sourceHeaderContext": ["text": context],
                     "hero": ["hidden": true], "episodePanel": ["hidden": true], "infoPanel": ["hidden": true], "catalogPanel": ["hidden": true],
                     "windowBackdrop": ["hidden": true], "windowBackdropWash": ["hidden": true],
                     "details": ["hidden": true, "enabled": false], "desktop": ["hidden": true, "enabled": false], "sources": ["hidden": true, "enabled": false],
@@ -2299,8 +2350,14 @@ enum PreviewPrefetch {
                     "sourceNative": ["focus": rows.isEmpty],
                     "previousPage": ["enabled": false], "nextPage": ["enabled": false]
                 ]
+                ids.merge(sourceArtUpdates(sourceArt.paths, prefix: "sourceHeader")) { _, new in new }
                 let update: UI = ["relayout": true, "ids": ids]
-                return ["variables": variables, "update": update]
+                var result: UI = ["variables": variables, "update": update]
+                if requestID != nil && sourceArt.needsArtwork {
+                    result["pulse"] = ["src": "run", "args": ["source-artwork", "{var:requestID}", id],
+                                       "interval": 0.2, "intervalmode": "delay"]
+                }
+                return result
             }
             if kind == "Notice" {
                 return update(["status": ["text": "Provider notice — not a playable source."]])
