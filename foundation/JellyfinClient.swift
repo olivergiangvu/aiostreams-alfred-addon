@@ -215,6 +215,16 @@ enum JellyfinPrefetchPolicy {
     }
 }
 
+// Inspect the server's stream redirect without opening the media or forwarding credentials.
+private final class CopyLinkRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
 struct JellyfinClient {
     let base: URL
     let deviceID: String
@@ -448,6 +458,55 @@ struct JellyfinClient {
             .init(name: "MediaSourceId", value: version),
             .init(name: "ApiKey", value: login.AccessToken)
         ])
+    }
+
+    // The stream endpoint resolves the exact msid from the current playback memo.
+    // HEAD only; never follow redirects or issue a request to the final provider.
+    func resolveCopyStreamLink(itemID: String, versionID: String) async throws -> URL {
+        let id = try AIOStreamsLink.normalizedID(itemID)
+        let version = try AIOStreamsLink.normalizedID(versionID)
+        guard id != version else { throw AIOClientError.invalidID }
+        guard let login else { throw AIOClientError.unauthenticated }
+        let query: [URLQueryItem] = [.init(name: "static", value: "true"), .init(name: "MediaSourceId", value: version)]
+        let route = try endpoint("Videos/\(id)/stream", query: query)
+        var req = URLRequest(url: route)
+        req.httpMethod = "HEAD"
+        req.timeoutInterval = 12
+        req.setValue(login.AccessToken, forHTTPHeaderField: "X-Emby-Token")
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 12
+        config.timeoutIntervalForResource = 15
+        config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        let probe = URLSession(configuration: config, delegate: CopyLinkRedirects(), delegateQueue: nil)
+        defer { probe.finishTasksAndInvalidate() }
+        let (_, response) = try await probe.data(for: req)
+        guard let http = response as? HTTPURLResponse else { throw AIOClientError.invalidResponse }
+        if (300..<400).contains(http.statusCode) {
+            guard let location = http.value(forHTTPHeaderField: "Location"),
+                  let direct = Self.safeCopyRedirect(location, relativeTo: route) else { throw AIOClientError.invalidResponse }
+            return direct
+        }
+        if (200..<300).contains(http.statusCode) {
+            return try endpoint("Videos/\(id)/stream", query: query + [.init(name: "ApiKey", value: login.AccessToken)])
+        }
+        if [405, 501].contains(http.statusCode) {
+            let info = try await playbackInfo(itemID: id)
+            guard let source = info.availableSources.first(where: { $0.explicitVersionID(itemID: id) == version }) else {
+                throw AIOClientError.http(404)
+            }
+            return try copyStreamLink(itemID: id, source: source)
+        }
+        throw AIOClientError.http(http.statusCode)
+    }
+
+    static func safeCopyRedirect(_ location: String, relativeTo route: URL) -> URL? {
+        guard location.rangeOfCharacter(from: .controlCharacters) == nil,
+              let url = URL(string: location, relativeTo: route)?.absoluteURL,
+              ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+              url.host?.isEmpty == false, url.user == nil, url.password == nil else { return nil }
+        return url
     }
 
     func playbackInfo(itemID: String) async throws -> JellyfinPlaybackInfo {
