@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "0.1.2"
+    static let version = "2.0.0-alpha.1"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -459,6 +459,29 @@ enum PreviewPresentation {
         let overflow = ratingBadges(item).dropFirst(5).map(\.fullText)
         if !overflow.isEmpty { rows.append(("Additional ratings", overflow.joined(separator: " · "))) }
         return rows
+    }
+
+    // Display chunks must retain the exact original field for clipboard actions.
+    static func infoCopyRows(_ fields: [(String, String)]) -> [[String: String]] {
+        var rows: [[String: String]] = []
+        for (label, value) in fields {
+            var chunks: [String] = []
+            var line = ""
+            for word in value.split(whereSeparator: \.isWhitespace) {
+                if !line.isEmpty && line.count + word.count + 1 > 280 { chunks.append(line); line = "" }
+                line += (line.isEmpty ? "" : " ") + word
+            }
+            if !line.isEmpty { chunks.append(line) }
+            for (index, chunk) in chunks.enumerated() {
+                rows.append(["uid": "info-\(rows.count)", "infoLabel.text": index == 0 ? label : "",
+                             "infoValue.text": chunk, "copyLabel": label, "copyValue": value])
+            }
+        }
+        return rows
+    }
+
+    static func infoCopyText(title: String, fields: [(String, String)]) -> String {
+        ([title] + fields.map { "\($0.0): \($0.1)" }).joined(separator: "\n\n")
     }
 
     static func isWatched(_ item: JellyfinItem) -> Bool {
