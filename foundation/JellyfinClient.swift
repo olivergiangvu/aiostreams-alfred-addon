@@ -432,6 +432,24 @@ struct JellyfinClient {
         ])
     }
 
+    // AIOStreams Similar returns a bounded ordered list, not an offset page.
+    // The caller owns a navigation snapshot and slices it locally.
+    func similarTitles(itemID: String, limit: Int = 50) async throws -> JellyfinPage {
+        let id = try AIOStreamsLink.normalizedID(itemID)
+        let cap = min(50, max(1, limit))
+        let response: JellyfinPage = try await request("Items/\(id)/Similar", query: userQuery() + [
+            .init(name: "Limit", value: String(cap))
+        ], timeout: 15)
+        var seen = Set([id])
+        let titles = response.Items.filter { item in
+            guard ["Movie", "Series"].contains(item.Type ?? ""),
+                  let candidate = try? AIOStreamsLink.normalizedID(item.Id) else { return false }
+            return seen.insert(candidate).inserted
+        }
+        let bounded = Array(titles.prefix(cap))
+        return JellyfinPage(Items: bounded, TotalRecordCount: bounded.count)
+    }
+
     func favorites(start: Int = 0, limit: Int = 12) async throws -> JellyfinPage {
         guard let login else { throw AIOClientError.unauthenticated }
         return try await request("Items", query: [
