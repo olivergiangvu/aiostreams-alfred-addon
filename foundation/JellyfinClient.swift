@@ -409,6 +409,29 @@ struct JellyfinClient {
         ])
     }
 
+    // Person descriptors use the same encoded IDs as the Desktop Jellyfin API.
+    func person(itemID: String) async throws -> JellyfinItem {
+        let id = try AIOStreamsLink.normalizedID(itemID)
+        let item: JellyfinItem = try await request("Items/\(id)", query: userQuery())
+        guard (try? AIOStreamsLink.normalizedID(item.Id)) == id, item.Type == "Person" else {
+            throw AIOClientError.invalidResponse
+        }
+        return item
+    }
+
+    func filmography(personID: String, types: String = "Movie,Series", start: Int = 0, limit: Int = 12) async throws -> JellyfinPage {
+        let id = try AIOStreamsLink.normalizedID(personID)
+        guard let login else { throw AIOClientError.unauthenticated }
+        guard ["Movie", "Series", "Movie,Series"].contains(types) else { throw AIOClientError.invalidResponse }
+        return try await request("Items", query: [
+            .init(name: "UserId", value: login.User.Id), .init(name: "PersonIds", value: id),
+            .init(name: "IncludeItemTypes", value: types), .init(name: "Recursive", value: "true"),
+            .init(name: "EnableUserData", value: "true"), .init(name: "Fields", value: browseFields),
+            .init(name: "SortBy", value: "PremiereDate,ProductionYear,SortName"), .init(name: "SortOrder", value: "Descending"),
+            .init(name: "StartIndex", value: String(max(0, start))), .init(name: "Limit", value: String(min(100, max(1, limit))))
+        ])
+    }
+
     func favorites(start: Int = 0, limit: Int = 12) async throws -> JellyfinPage {
         guard let login else { throw AIOClientError.unauthenticated }
         return try await request("Items", query: [
