@@ -126,3 +126,6 @@ Owner QA 6/10: normal Search, both refresh routes, Back and search submission pa
 
 ### Alpha.4.11 diagnostic round 2
 Owner static + dynamic hierarchy probes 14/14 PASS. Freeze production 4.11. Extend isolated diagnostic package to 1.1.0 with binding inventory, mock script lifecycle and mock poster pulse variants. Distinguish shortcut registration vs render/pulse effects; no claim of root cause or release. No backend, stable or product source changes.
+
+### Alpha.4.11 diagnostic round 3
+Owner differential probes A/B/C 15/15 PASS. No reproduction from shortcut inventory, mock script render or mock pulse. Freeze production version and add live trace archive generator instrumenting actual 4.11 native shortcuts and real script response structure, with direct focus and stop-pulse controls. Keep original binary and archive unchanged. Runtime trace required; no root cause confirmed.
