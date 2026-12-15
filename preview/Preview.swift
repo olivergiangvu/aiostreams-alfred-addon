@@ -550,8 +550,15 @@ enum PreviewPrefetch {
                 try PreviewKeychain.clear()
                 clearConnectionCaches()
                 print("Local session removed.")
-            case "begin":
-                let command = Array(args.dropFirst())
+            case "begin", "focused-prepare":
+                let focused = args.first == "focused-prepare"
+                if focused {
+                    guard args.count >= 6, PreviewRequest.current(args[1]),
+                          PreviewPresentation.acceptsClick(previous: args[2], target: args[3], uid: args[4]) else {
+                        emit(["variables": ["focusedReady": ""]]); return
+                    }
+                }
+                let command = Array(args.dropFirst(focused ? 5 : 1))
                 if command.first == "diagnostic-run",
                    (command.count != 5 || command[1] != "settings" || command[2] == "1") { emit([:]); return }
                 if command.first == "catalog-favorite",
@@ -596,6 +603,7 @@ enum PreviewPrefetch {
                 }
                 var variables: UI = ["requestID": id, "clickArm": "", "clickBefore": "",
                                      "sourceLoadingActive": (loading || cancel) ? "1" : "0", "helpOpen": "0"]
+                variables["focusedReady"] = focused ? id : ""
                 if command.first == "diagnostic-run" {
                     ids["diagnosticSummary"] = ["text": "Checking connection and local caches…"]
                     ids["diagnosticTiming"] = ["text": ""]
@@ -713,11 +721,13 @@ enum PreviewPrefetch {
                 let result = await completePosterArtwork(requestID: args[1], prefetch: args.count == 3 && args[2] == "1",
                                                          expandContinue: args.count == 3 && args[2] == "continue-expand")
                 emit(PreviewRequest.current(args[1]) ? result : [:])
-            case "load":
-                guard args.count >= 3, PreviewRequest.current(args[1]) else { emit([:]); return }
+            case "load", "focused-load":
+                let focused = args.first == "focused-load"
+                guard args.count >= (focused ? 4 : 3), PreviewRequest.current(args[1]),
+                      !focused || args[2] == args[1] else { emit([:]); return }
                 let requestID = args[1]
                 let started = ProcessInfo.processInfo.systemUptime
-                let result = try await handle(Array(args.dropFirst(2)), requestID: requestID)
+                let result = try await handle(Array(args.dropFirst(focused ? 3 : 2)), requestID: requestID)
                 let elapsed = ProcessInfo.processInfo.systemUptime - started
                 emit(PreviewRequest.current(requestID) ? completed(timed(result, elapsed: elapsed, requestID: requestID)) : [:])
             case "ui":
@@ -732,9 +742,9 @@ enum PreviewPrefetch {
             if let safe = error as? AIOClientError { message = safe.description }
             else if error is PreviewKeychain.Failure { message = "Keychain access failed. Check the macOS prompt or use aiop-connect." }
             else { message = "Request failed (network, decoding or local error)." }
-            if args.first == "begin" {
-                emit(searchIndicatorFinished(["variables": ["requestID": ""], "update": ["ids": ["status": ["text": message]]]]))
-            } else if args.first == "load" {
+            if args.first == "begin" || args.first == "focused-prepare" {
+                emit(searchIndicatorFinished(["variables": ["requestID": "", "focusedReady": ""], "update": ["ids": ["status": ["text": message]]]]))
+            } else if args.first == "load" || args.first == "focused-load" {
                 emit(args.count > 1 && PreviewRequest.current(args[1]) ? completed(update(["status": ["text": message]])) : [:])
             } else if args.first == "search-action" {
                 emit(searchIndicatorFinished(update(["status": ["text": message]])))
