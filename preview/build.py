@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.0-alpha.1.1"
+VERSION = "2.0.0-alpha.1.2"
 
 # Shared inventory for button hints, shortcut help and binding validation.
 SHORTCUT_GROUPS = (
@@ -35,7 +35,8 @@ SHORTCUT_GROUPS = (
         ("⌘S", "Select source", ("sources", "heroSources", "heroEpisodeSources")),
         ("⌘P", "Play / Resume", ("heroPlay", "episodePlay")), ("⌘↑", "Seasons", ("heroSeasonBack",)),
         ("⌘R", "Refresh sources", ("sourceRefresh",)), ("⌘⇧D", "Desktop source selector", ("sourceNative",)),
-        ("⌘⇧C", "Copy stream link (Sources) / all metadata (Info)", ("sourceCopyLink",)),
+        ("⌘C", "Copy stream link (Sources) / field (Info)", ("sourceCopyLink",)),
+        ("⌘⇧C", "Copy all metadata (Info)", ()),
         ("⌘⇧B", "Add / remove title from Favorites", ("watchToggle",)),
     )),
     ("Catalogs", (
@@ -59,7 +60,8 @@ SHORTCUT_GROUPS = (
 BUTTON_SHORTCUTS = {identifier: (title, key) for _, entries in SHORTCUT_GROUPS
                     for key, title, identifiers in entries for identifier in identifiers}
 BUTTON_SHORTCUTS["find"] = ("Submit search", "↩")
-ROOT_SHORTCUTS = {key for _, entries in SHORTCUT_GROUPS for key, _, _ in entries}
+# Command-C belongs to the focused content zone, not the window/search field.
+ROOT_SHORTCUTS = {key for _, entries in SHORTCUT_GROUPS for key, _, _ in entries} - {"⌘C"}
 
 def button(identifier, title, command, **props):
     name, key = BUTTON_SHORTCUTS[identifier]
@@ -451,7 +453,16 @@ def ui():
     # Popped-inspired three-line row: title/provider, original release,
     # then compact metadata. Fixed slots keep long language lists from
     # pushing subtitle/audio information out of the available width.
+    def source_copy_action(version):
+        return action("copy-context", "{var:activeView}", "{var:sourceLoadingActive}", "{var:helpOpen}",
+                      "{var:requestID}", "{var:sourceSnapshot}", "{var:sourceOriginID}", version, "")
+    source_copy = source_copy_action("{value:sourceRows.selected.version}")
+    row_copy = source_copy_action("{data:version}")
     source_cell = view("border", [
+        region(button("sourceCopyLink", "", row_copy,
+                      image={"type": "symbol", "src": "doc.on.doc", "size": {"width": 14}},
+                      accessibility={"label": "Copy this source stream link"}), "right", {"width": 30}, left=6),
+        region(view("border", [
         region(view("border", [
             region(label("sourceName", size=13, weight="semibold"), "centre"),
             region(label("sourceProvider", size=10, opacity=0.82, textalign="right"),
@@ -467,19 +478,20 @@ def ui():
             ]), "centre"),
             region(source_metric("sourceSubtitles", "captions.bubble"), "right", {"width": 130}, left=6)
         ]), "bottom", {"height": 16})
+        ]), "centre")
     ], id="sourceCell", padding=7, cornerradius=7)
     source_selected = selection("sourceRows")
     source_activate = action("open", *source_selected)
     source_rows = dataview("sourceRows", source_cell, 64, spacing=3,
                            events=[event("actioned", source_activate)], behaviour=click_selection,
                            accessibility={"label": "Playable versions"})
-    source_zone = view("stack", [source_rows], shortcuts=keys("sourceRows", source_activate))
+    source_zone = view("stack", [source_rows], id="sourceRowsZone",
+                       shortcuts=keys("sourceRows", source_activate) + [shortcut("⌘C", source_copy)])
     source_retry = action("source-refresh", "{var:activeView}", "{var:sourceOriginID}", "{var:sourceKind}",
                           "{var:sourceResume}", "{var:sourceReturn}", "{var:sourceTitle}", "{value:sourceRows.selected.uid}", "{var:sourceFilterTerm}")
     source_native = action("source-native", "{var:activeView}", "{var:sourceOriginID}", "{var:sourceResume}")
-    source_copy = action("copy-context", "{var:activeView}", "{var:sourceLoadingActive}", "{var:helpOpen}",
-                         "{var:requestID}", "{var:sourceSnapshot}", "{var:sourceOriginID}",
-                         "{value:sourceRows.selected.version}", "{var:infoCopyAll}")
+    info_copy_all = action("copy-info", "{var:activeView}", "{var:sourceLoadingActive}", "{var:helpOpen}",
+                           "metadata", "{var:infoCopyAll}")
     def source_filter_action(query):
         return action("source-filter", "{var:activeView}", "{var:sourceLoadingActive}", "{var:helpOpen}",
                       "{var:requestID}", "{var:sourceSnapshot}", "{var:sourceOriginID}", query,
@@ -512,11 +524,10 @@ def ui():
             ]), "left", {"width": 247}, right=8),
             region(label("sourceSummary", size=11, secondary=True), "centre"),
             region(inline("horizontal", [
-                button("sourceCopyLink", "Copy Link", source_copy, enabled=False),
                 button("sourceNative", "Desktop selector", source_native, tooltip="⌘⇧D"),
                 button("sourceRefresh", "Refresh", source_retry, tooltip="⌘R")
             ], spacing=6, shortcuts=[*tab_content(), *tab_focus("sourceFilter", backwards=True)]),
-                   "right", {"width": 330}, left=8)
+                   "right", {"width": 245}, left=8)
             ]), "centre")
         ]), "top", {"height": 104}, bottom=4),
         region(source_zone, "centre")
@@ -709,7 +720,7 @@ def ui():
                    shortcut("⌘↑", context_key("seasons")),
                    shortcut("⌘R", source_retry),
                    shortcut("⌘⇧D", source_native),
-                   shortcut("⌘⇧C", source_copy),
+                   shortcut("⌘⇧C", info_copy_all),
                    shortcut("⌘,", settings_action),
                    shortcut("⌘⌥1", setting_action("browse")),
                    shortcut("⌘⌥2", setting_action("detail")),
@@ -896,10 +907,19 @@ def validate_navigation_layout(document):
         assert components[identifier]["events"][0]["action"] == global_keys["⌘←" if direction == "previous" else "⌘→"]
     assert components["sourceRows"]["cell"]["height"] == 64
     assert components["sourceFilename"]["linebreak"] == "truncatemiddle"
-    assert global_keys["⌘⇧C"]["args"][1] == "copy-context"
-    assert global_keys["⌘⇧C"]["async"] is True
-    assert components["sourceCopyLink"]["events"][0]["action"] == global_keys["⌘⇧C"]
-    assert components["sourceCopyLink"]["enabled"] is False
+    assert "⌘C" not in global_keys  # preserve native search/filter text copying
+    assert global_keys["⌘⇧C"]["args"][1] == "copy-info"
+    source_keys = {entry["shortcut"]: entry["action"] for entry in components["sourceRowsZone"]["shortcuts"]}
+    assert source_keys["⌘C"]["args"][1] == "copy-context"
+    assert source_keys["⌘C"]["args"][-2] == "{value:sourceRows.selected.version}"
+    assert source_keys["⌘C"]["async"] is True
+    row_action = components["sourceCopyLink"]["events"][0]["action"]
+    assert row_action["args"][1] == "copy-context" and row_action["args"][-2] == "{data:version}"
+    assert row_action["async"] is True
+    assert components["sourceCopyLink"]["text"] == ""
+    assert components["sourceCopyLink"]["image"]["src"] == "doc.on.doc"
+    assert any(node.get("id") == "sourceCopyLink" for node in walk(components["sourceCell"]))
+    assert sum(node.get("id") == "sourceCopyLink" for node in walk(document)) == 1
     assert "sourceHeading" not in components
     for identifier in ("sourceHeaderPoster", "sourceHeaderLogo", "sourceLoadingPoster", "sourceLoadingLogo"):
         assert components[identifier]["type"] == "imageview" and components[identifier]["hidden"] is True
