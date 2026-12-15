@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.0-alpha.1.4"
+VERSION = "2.0.0-alpha.2"
 
 # Shared inventory for button hints, shortcut help and binding validation.
 SHORTCUT_GROUPS = (
@@ -173,7 +173,7 @@ def ui():
         return tuple("{value:" + target + ".selected." + field + "}" for field in ("itemID", "kind", "resume", "version"))
     selected = selection("results")
     poster_selected = selection("posters")
-    poster_activate = action("browse-open", *poster_selected, "{var:browseMode}")
+    poster_activate = action("browse-open", *poster_selected, "{var:browseMode}", "{value:posters.selected.sourceContext}")
     def dispatch(command):
         return action("dispatch", command, "{var:activeView}", *selected, *poster_selected,
                       "{value:results.selected.sourceContext}", "{value:posters.selected.sourceContext}")
@@ -463,8 +463,9 @@ def ui():
     row_copy = source_copy_action("{data:version}")
     source_cell = view("border", [
         region(button("sourceCopyLink", "", row_copy, bordered=False,
-                      image={"type": "symbol", "src": "doc.on.doc", "size": {"width": 14}},
-                      accessibility={"label": "Copy this source stream link"}), "right", {"width": 30}, left=6),
+                      image={"type": "symbol", "src": "square.on.square", "size": {"width": 12}},
+                      tooltip="Copy stream link (⌘C)",
+                      accessibility={"label": "Copy this source stream link"}), "right", {"width": 28}, left=6),
         region(view("border", [
         region(view("border", [
             region(label("sourceName", size=13, weight="semibold"), "centre"),
@@ -547,10 +548,12 @@ def ui():
             ], constraints={"size": {"height": 94}}),
             sized(label("sourceLoadingContext", size=14, textalign="centre", colour="#E4E4EA", hidden=True), 22),
             view("stack", [
-                {"type": "imageview", "id": "sourceSpinner", "resize": "fit",
-                 "contenttintcolour": "#B49AFF",
-                 "image": {"type": "symbol", "src": "hourglass", "size": {"width": 22}},
-                 "constraints": {"position": "centre", "size": {"width": 28, "height": 28}}}
+                view("stack", [
+                    {"type": "webkitview", "id": "sourceSpinner",
+                     "text": """<!doctype html><html><head><meta name="color-scheme" content="dark"><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#19191f;color:#b49aff}body{display:grid;place-items:center}svg{width:20px;height:20px;animation:turn 1.6s ease-in-out infinite;transform-origin:center}@keyframes turn{0%,35%{transform:rotate(0deg)}50%,85%{transform:rotate(180deg)}100%{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){svg{animation:none}}</style></head><body><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Loading"><path d="M5 3h14M5 21h14M7 3v4c0 2 3 4 5 5-2 1-5 3-5 5v4M17 3v4c0 2-3 4-5 5 2 1 5 3 5 5v4M8 18h8"/></svg></body></html>""",
+                     "constraints": {"size": {"width": 30, "height": 30}}}
+                ], background="#19191F", cornerradius=15, cliptobounds=True,
+                   constraints={"position": "centre", "size": {"width": 30, "height": 30}})
             ], constraints={"size": {"height": 36}}),
             label("sourceLoadingCaption", "Finding available sources…", size=15, textalign="centre", colour="#FFFFFF"),
             label("sourceLoadingNote", "Waiting for AIOStreams · ⌘[ Cancel", size=12, secondary=True, textalign="centre", colour="#B8B8C2"),
@@ -857,7 +860,7 @@ def validate_navigation_layout(document):
         assert activation[1]["variables"]["clickArm"] == identifier + "|{value:" + identifier + ".selected.uid}"
         assert activation[-1]["async"] is True and activation[-1]["args"][0] == "focused-click", identifier
     poster_args = components["posters"]["events"][-1]["action"][-1]["args"]
-    assert poster_args[5] == "browse-open" and poster_args[-1] == "{var:browseMode}"
+    assert poster_args[5] == "browse-open" and poster_args[-2:] == ["{var:browseMode}", "{value:posters.selected.sourceContext}"]
     prefetch_event = components["posters"]["events"][0]["action"]
     assert prefetch_event["type"] == "json"
     assert prefetch_event["src"]["update"]["relayout"] is False
@@ -932,7 +935,7 @@ def validate_navigation_layout(document):
     assert keyboard_copy[1]["args"][-1] == "{value:sourceRows.selected.version}"
     assert row_copy[1]["args"][-1] == "{data:version}"
     assert components["sourceCopyLink"]["text"] == ""
-    assert components["sourceCopyLink"]["image"]["src"] == "doc.on.doc"
+    assert components["sourceCopyLink"]["image"]["src"] == "square.on.square"
     assert any(node.get("id") == "sourceCopyLink" for node in walk(components["sourceCell"]))
     assert sum(node.get("id") == "sourceCopyLink" for node in walk(document)) == 1
     assert "sourceHeading" not in components
@@ -940,7 +943,9 @@ def validate_navigation_layout(document):
         assert components[identifier]["type"] == "imageview" and components[identifier]["hidden"] is True
     assert components["sourceLoadingBackdrop"]["resize"] == "fill"
     assert components["sourceLoadingWash"]["hidden"] is True
-    assert components["sourceSpinner"]["type"] == "imageview"
+    assert components["sourceSpinner"]["type"] == "webkitview"
+    assert "@keyframes turn" in components["sourceSpinner"]["text"]
+    assert "prefers-reduced-motion" in components["sourceSpinner"]["text"]
     assert "sourceHeaderPoster" not in components and "sourceLoadingPoster" not in components
     assert components["sourceHeaderTitle"]["type"] == components["sourceLoadingTitle"]["type"] == "label"
     assert global_keys["⌘K"]["args"][1] == "help-toggle"
