@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.0-beta.4"
+    static let version = "2.0.0-beta.5"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -586,7 +586,7 @@ enum PreviewPresentation {
             categories = ["searchAll", "searchMovies", "searchShows"]
             if mode == "filmography" { categories.append("personProfile") }
         } else if view == "catalogPicker" {
-            categories = ["cat-all", "cat-series", "cat-movies", "cat-collections", "cat-other", "cat-favorites", "catalogFavorite"]
+            categories = ["cat-all", "cat-series", "cat-movies", "cat-collections", "cat-other", "cat-favorites"]
         }
         categories = categories.filter { !blocked.contains($0) }
         var footer = ["back"]
@@ -623,24 +623,41 @@ enum PreviewPresentation {
             if direction == "left" && origin == toolbar.first { return search }
             return horizontal(toolbar, from: origin)
         }
+        if view == "catalogPicker" {
+            if origin == "catalogFilter", direction == "right" {
+                return blocked.contains("catalogFavorite") ? origin : "catalogFavorite"
+            }
+            if origin == "catalogFavorite" {
+                if direction == "left" { return "catalogFilter" }
+                if direction == "up" { return search }
+                if direction == "down" { return categories.last ?? body }
+                return origin
+            }
+        }
         if categories.contains(origin) {
-            if direction == "up" { return view == "catalogPicker" ? "catalogFilter" : search }
-            if direction == "down" { return body }
+            if direction == "up" {
+                if view == "catalogPicker" {
+                    return ["cat-other", "cat-favorites"].contains(origin) && !blocked.contains("catalogFavorite") ? "catalogFavorite" : "catalogFilter"
+                }
+                return search
+            }
+            if direction == "down" { return ["search", "similarSearch", "catalogFilter"].contains(body) ? "back" : body }
             return horizontal(categories, from: origin)
         }
         if footer.contains(origin) {
             if direction == "up" {
-                let extra = view == "hero" ? ["heroSeasonBack", "heroPrevious", "heroNext", "episodeDesktop", "heroEpisodeSources"] : []
-                let allowed = contentFocusTarget(view: view, preferred: footerReturn) == footerReturn || extra.contains(footerReturn)
-                let unavailable = blocked.contains(footerReturn) || (footerReturn == "heroPrevious" && !previous) || (footerReturn == "heroNext" && !next)
-                return allowed && !unavailable ? footerReturn : body
+                return secondaryRestoration(view: view, mode: mode, previousFocus: footerReturn, content: body,
+                    blocked: blocked, previous: previous, next: next)
             }
             if direction == "down" { return origin }
             return horizontal(footer, from: origin)
         }
-        if view == "source" && ["sourceNative", "sourceFilterClear"].contains(origin) {
+        if view == "source" && ["sourceFilter", "sourceNative", "sourceFilterClear"].contains(origin) {
             if direction == "up" { return search }
-            if direction == "down" { return body }
+            if direction == "down" { return body == "sourceRows" ? body : "back" }
+            if origin == "sourceFilter", direction == "right" {
+                return blocked.contains("sourceFilterClear") ? "sourceNative" : "sourceFilterClear"
+            }
             if origin == "sourceNative" && direction == "left" {
                 if !blocked.contains("sourceFilterClear") { return "sourceFilterClear" }
                 return blocked.contains("sourceFilter") ? "sourceNative" : "sourceFilter"
@@ -697,13 +714,51 @@ enum PreviewPresentation {
         }
     }
     static func collectionDownTarget(view: String, collection: String, hasRows: Bool,
-                                     loading: Bool, help: Bool) -> String? {
+                                     loading: Bool, help: Bool, mode: String = "") -> String? {
         guard !loading, !help else { return nil }
         switch (view, collection) {
-        case ("catalogPicker", "catalogRows"): return hasRows ? collection : "catalogFilter"
-        case ("source", "sourceRows"): return hasRows ? collection : "sourceRefresh"
+        case ("catalogPicker", "catalogRows"), ("source", "sourceRows"): return hasRows ? collection : "back"
+        case ("grid", "posters") where mode == "similar": return hasRows ? collection : "back"
         default: return nil
         }
+    }
+    // Validate a previously focused secondary control against current screen
+    // visibility and paging state before restoring it after Help or Footer.
+    static func secondaryRestoration(view: String, mode: String, previousFocus: String,
+                                     content: String, blocked: Set<String>, previous: Bool, next: Bool) -> String {
+        let similar = view == "grid" && mode == "similar"
+        let search = similar ? "similarSearch" : "search"
+        let browse = ["grid", "list"].contains(view)
+        var allowed: Set<String> = [search, "resume", "catalogs", "watchlist", "pinnedCatalogs", "settingsButton", "back", "shortcutHelp"]
+        if browse { allowed.formUnion(["details", "desktop", "sources"]) }
+        if browse || ["movie", "season", "hero", "info"].contains(view) { allowed.insert("watchToggle") }
+        if browse || view == "season" {
+            if previous { allowed.insert("previousPage") }
+            if next { allowed.insert("nextPage") }
+        }
+        if view == "grid" && ["search", "filmography"].contains(mode) {
+            allowed.formUnion(["searchAll", "searchMovies", "searchShows"])
+            if mode == "filmography" { allowed.insert("personProfile") }
+        }
+        if view == "catalogPicker" {
+            allowed.formUnion(["catalogFilter", "catalogFavorite", "cat-all", "cat-series", "cat-movies", "cat-collections", "cat-other", "cat-favorites"])
+        }
+        if similar { allowed.insert("similarRefresh") }
+        if view == "hero" {
+            allowed.insert("heroSeasonBack")
+            if previous { allowed.insert("heroPrevious") }
+            if next { allowed.insert("heroNext") }
+            if content == "heroRows" { allowed.formUnion(["episodeDesktop", "heroEpisodeSources", "episodePlay"]) }
+        }
+        let restored = restoredFocus(view: view, previous: previousFocus, content: content)
+        if restored == previousFocus && !["search", "similarSearch", "similarRefresh"].contains(previousFocus) {
+            allowed.insert(restored)
+        }
+        if allowed.contains(previousFocus), !blocked.contains(previousFocus) { return previousFocus }
+        if ["search", "similarSearch", "similarRefresh"].contains(content) {
+            return similar && content == "similarRefresh" ? content : search
+        }
+        return blocked.contains(content) ? search : contentFocusTarget(view: view, preferred: content)
     }
     static func collectionHeaderFromSearch(view: String) -> String? {
         switch view {

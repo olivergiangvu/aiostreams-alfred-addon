@@ -2531,10 +2531,11 @@ enum PreviewPrefetch {
             return ["variables": variables, "update": ["relayout": false, "ids": [target: ["focus": true]]]]
         }
         if command == "collection-down" {
-            guard a.count == 5, let target = PreviewPresentation.collectionDownTarget(view: a[0],
-                collection: a[1], hasRows: !a[2].isEmpty, loading: a[3] == "1", help: a[4] == "1") else { return [:] }
-            return ["variables": ["focusZone": target, "clickArm": "", "clickBefore": ""],
-                    "update": ["relayout": false, "ids": [target: ["focus": true]]]]
+            guard a.count == 7, let target = PreviewPresentation.collectionDownTarget(view: a[0],
+                collection: a[1], hasRows: !a[2].isEmpty, loading: a[3] == "1", help: a[4] == "1", mode: a[6]) else { return [:] }
+            var variables: UI = ["focusZone": target, "clickArm": "", "clickBefore": ""]
+            if target == "back" { variables["navFooterReturn"] = a[5] }
+            return ["variables": variables, "update": ["relayout": false, "ids": [target: ["focus": true]]]]
         }
         if command == "search-focus" {
             guard a.count == 4 else { return [:] }
@@ -2559,6 +2560,11 @@ enum PreviewPrefetch {
                let target = PreviewPresentation.collectionHeaderFromSearch(view: parts[0]) {
                 return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
             }
+            if parts.count == 8, ["grid", "list"].contains(parts[0]), parts[1] == "search",
+               parts[2] != "1", parts[3] != "1" {
+                return ["variables": ["focusZone": "back", "navFooterReturn": "search"],
+                        "update": ["relayout": false, "ids": ["back": ["focus": true]]]]
+            }
             return try await handle(["focus-zone", a[1]], requestID: requestID)
         }
         if command == "focus-zone" {
@@ -2573,10 +2579,11 @@ enum PreviewPrefetch {
             return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
         }
         if command == "help-toggle" {
-            guard a.count == 7, a[6] != "1" else { return [:] }
+            guard a.count == 11, a[6] != "1", let blocked = PreviewPresentation.secondaryBlocked(a[8]) else { return [:] }
             let show = a[0] == "toggle" && a[2] != "1"
             if !show && a[2] != "1" { return [:] }
-            let target = show ? "shortcutDone" : PreviewPresentation.restoredFocus(view: a[1], previous: a[4], content: a[5])
+            let target = show ? "shortcutDone" : PreviewPresentation.secondaryRestoration(view: a[1], mode: a[7],
+                previousFocus: a[4], content: a[5], blocked: blocked, previous: a[9] == "1", next: a[10] == "1")
             let variables: UI = ["helpOpen": show ? "1" : "0", "focusZone": target,
                                  "helpOriginFocus": show ? a[3] : ""]
             let ids: UI = ["shortcutOverlay": ["hidden": !show], target: ["focus": true]]

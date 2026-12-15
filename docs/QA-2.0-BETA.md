@@ -84,3 +84,6 @@ Owner Beta.2 navigation 19/19 PASS; exact CI 49563909761 success. Beta.3 tests s
 
 ## Beta.4 physical navigation correction
 Owner reports Beta.3 inconsistent Search-to-toolbar direction and missing footer routes. Verify all screens: Search Right -> toolbar, first toolbar Left -> correct Search, Search Up does not jump sideways; toolbar Down enters visible content/header; row movement remains native; Season/episode bottom, movie/episode buttons, last Info field, footer return origin and disabled pager; preserve text editing alternatives, Similar top boundary, performance, playback and copy. Do not claim Beta.3 acceptance. Stable untouched.
+
+## Beta.4 acceptance / Beta.5 focus completeness
+Owner Beta.4 24/24 PASS (twelve screens × two physical paths); CI exact result pending at verification. Beta.5: retest normal Similar Refresh Down and selection; Catalog Filter/Pin and category positions; Source Filter/Clear/Desktop/Refresh; empty Search, Catalog/Pinned, filtered Sources and Similar where available; Help open/close from toolbar, category, pager, footer and settings (skip hidden/disabled); caret editing and existing 24/24 paths. No cache/server changes or stable promotion.

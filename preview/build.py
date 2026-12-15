@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.0-beta.4"
+VERSION = "2.0.0-beta.5"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -111,9 +111,11 @@ def ui():
         "clearMetadata": 160, "clearArtwork": 160, "diagnosticRun": 100, "diagnosticCopy": 112, "settingsDone": 70,
         "heroPrevious": 32, "heroNext": 32, "heroSeasonBack": 82,
     }
+    def secondary_state():
+        return "|".join("{var:nav" + prop + "_" + identifier + "}" for identifier in dynamic_controls
+                        for prop in ("Hidden", "Disabled"))
     def secondary_nav(origin, direction):
-        state = "|".join("{var:nav" + prop + "_" + identifier + "}" for identifier in dynamic_controls
-                         for prop in ("Hidden", "Disabled"))
+        state = secondary_state()
         return action("secondary-nav", "{var:activeView}", "{var:browseMode}", origin, direction,
                       "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}",
                       state, "{var:canPrevious}", "{var:canNext}", "{var:navFooterReturn}")
@@ -160,9 +162,9 @@ def ui():
                       "{value:" + target + ".selected.uid}", "{var:navBottom_" + target + "}",
                       "{var:sourceLoadingActive}", "{var:helpOpen}",
                       "{var:navDisabled_heroSeasonBack}", "{var:canPrevious}", "{var:canNext}")
-    def collection_down(target):
+    def collection_down(target, origin):
         return action("collection-down", "{var:activeView}", target, "{var:navTop_" + target + "}",
-                      "{var:sourceLoadingActive}", "{var:helpOpen}")
+                      "{var:sourceLoadingActive}", "{var:helpOpen}", origin, "{var:browseMode}")
     def keys(target, activate, grid=False):
         # Boundary UIDs are published from the actual visible rows.
         up = action("collection-up", "{var:activeView}", "{var:browseMode}", target,
@@ -365,7 +367,7 @@ def ui():
                          "{var:activeView}|{var:contentFocus}|{var:sourceLoadingActive}|{var:helpOpen}|{var:infoCastFirst}|{var:infoCrewFirst}|{var:infoFieldFirst}|{var:infoFieldSelected}")
     # Literal targets as in the accepted probe. Only the containing scope is
     # toggled; the native button and its shortcuts are constructed together.
-    native_refresh_down = focus("posters")
+    native_refresh_down = collection_down("posters", "similarRefresh")
     hero_buttons = inline("horizontal", arrow_action_row([
         icon_button("heroPlay", "Play", "play.fill", action("open", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", ""),
                     constraints={"size": {"width": 150, "height": 28}}),
@@ -619,7 +621,8 @@ def ui():
                 region(inline("horizontal", [label("catalogSummary", size=11, secondary=True, textalign="right"),
                     button("catalogFavorite", "Pin / Unpin", catalog_favorite, enabled=False)], spacing=6), "right", {"width": 270}, left=8),
                 region(view("stack", [catalog_filter], id="catalogFilterZone", shortcuts=[
-                    shortcut("↑", focus("search")), shortcut("↓", collection_down("catalogRows")),
+                    shortcut("↑", focus("search")), shortcut("↓", collection_down("catalogRows", "catalogFilter")),
+                    shortcut("→", secondary_nav("catalogFilter", "right")),
                     *tab_content(), *tab_focus("search", backwards=True)]), "centre")
             ]), 30),
             sized(catalog_filters, 28)
@@ -698,7 +701,8 @@ def ui():
             region(view("border", [
             region(view("border", [
                 region(view("stack", [source_filter], id="sourceFilterZone", shortcuts=[
-                       shortcut("↑", focus("search")), shortcut("↓", collection_down("sourceRows")),
+                       shortcut("↑", focus("search")), shortcut("↓", collection_down("sourceRows", "sourceFilter")),
+                       shortcut("→", secondary_nav("sourceFilter", "right")),
                        *tab_content(), *tab_focus("sourceRefresh", backwards=True)]), "centre"),
                 region(button("sourceFilterClear", "", source_filter_clear,
                        image={"type": "symbol", "src": "xmark.circle", "size": {"width": 14}}),
@@ -708,12 +712,12 @@ def ui():
             region(inline("horizontal", [
                 view("stack", [button("sourceNative", "Desktop selector", source_native, tooltip="⌘⇧D")],
                      id="sourceNativeArrowZone", constraints={"size": {"width": 139, "height": 28}},
-                     shortcuts=[shortcut("↑", focus("search")), shortcut("↓", collection_down("sourceRows")),
+                     shortcuts=[shortcut("↑", focus("search")), shortcut("↓", collection_down("sourceRows", "sourceNative")),
                                 shortcut("←", secondary_nav("sourceNative", "left")),
                                 shortcut("→", focus("sourceRefresh")), shortcut("↩", source_native)]),
                 view("stack", [button("sourceRefresh", "Refresh", source_retry, tooltip="⌘R")],
                      id="sourceRefreshArrowZone", constraints={"size": {"width": 100, "height": 28}},
-                     shortcuts=[shortcut("↑", focus("search")), shortcut("↓", collection_down("sourceRows")),
+                     shortcuts=[shortcut("↑", focus("search")), shortcut("↓", collection_down("sourceRows", "sourceRefresh")),
                                 shortcut("←", focus("sourceNative")), shortcut("↩", source_retry)])
             ], spacing=6, shortcuts=[*tab_content(), *tab_focus("sourceFilter", backwards=True)]),
                    "right", {"width": 245}, left=8)
@@ -805,7 +809,8 @@ def ui():
     def help_action(show):
         return action("help-toggle", "toggle" if show else "close", "{var:activeView}",
                       "{var:helpOpen}", "{var:focusZone}", "{var:helpOriginFocus}",
-                      "{var:contentFocus}", "{var:sourceLoadingActive}")
+                      "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:browseMode}",
+                      secondary_state(), "{var:canPrevious}", "{var:canNext}")
     def help_column(index, groups):
         rows = []
         for group, entries in groups:
@@ -1267,19 +1272,22 @@ def validate_navigation_layout(document):
             "{var:navDisabled_heroSeasonBack}", "{var:canPrevious}", "{var:canNext}"]
         assert "navTop_" + target in document["variablesconfig"]
         assert "navBottom_" + target in document["variablesconfig"]
-    for zone, target in (("catalogFilterZone", "catalogRows"), ("sourceFilterZone", "sourceRows"),
-                         ("sourceRefreshArrowZone", "sourceRows"), ("sourceNativeArrowZone", "sourceRows")):
+    for zone, target, origin in (("catalogFilterZone", "catalogRows", "catalogFilter"),
+                                 ("sourceFilterZone", "sourceRows", "sourceFilter"),
+                                 ("sourceRefreshArrowZone", "sourceRows", "sourceRefresh"),
+                                 ("sourceNativeArrowZone", "sourceRows", "sourceNative")):
         scoped = {entry["shortcut"]: entry["action"] for entry in components[zone]["shortcuts"]}
         assert scoped["↑"]["src"]["update"]["ids"] == {"search": {"focus": True}}
         assert scoped["↓"]["args"] == ["ui", "collection-down", "{var:activeView}", target,
-            "{var:navTop_" + target + "}", "{var:sourceLoadingActive}", "{var:helpOpen}"]
+            "{var:navTop_" + target + "}", "{var:sourceLoadingActive}", "{var:helpOpen}", origin, "{var:browseMode}"]
     assert next(entry["action"] for entry in components["sourceRefreshArrowZone"]["shortcuts"] if entry["shortcut"] == "↩") == global_keys["⌘R"]
     for arrow, direction in (("←", "left"), ("→", "right")):
         assert poster_keys[arrow][-1] == {"type": "function", "src": "posters", "args": "select" + direction}
     refresh_arrows = {entry["shortcut"]: entry["action"] for entry in components["similarRefreshZone"]["shortcuts"]}
     assert refresh_arrows["↩"] == global_keys["⌘R"]
-    assert refresh_arrows["↓"]["type"] == refresh_arrows["↑"]["type"] == "json"
-    assert refresh_arrows["↓"]["src"]["update"]["ids"] == {"posters": {"focus": True}}
+    assert refresh_arrows["↑"]["type"] == "json"
+    assert refresh_arrows["↓"]["args"] == ["ui", "collection-down", "{var:activeView}", "posters",
+        "{var:navTop_posters}", "{var:sourceLoadingActive}", "{var:helpOpen}", "similarRefresh", "{var:browseMode}"]
     assert refresh_arrows["↑"]["src"]["update"]["ids"] == {"similarSearch": {"focus": True}}
     assert global_keys["⌘⇧M"][0]["args"][-1] == "{var:heroName}"
     assert components["similarRefresh"]["events"][0]["action"] == global_keys["⌘R"]
