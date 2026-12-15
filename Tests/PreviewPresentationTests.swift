@@ -724,6 +724,19 @@ import Foundation
         assert(PreviewPresentation.similarSearchDown(view: "grid", mode: "similar", loading: true, help: false) == nil)
         assert(PreviewPresentation.similarSearchDown(view: "grid", mode: "similar", loading: false, help: true) == nil)
         assert(PreviewPresentation.contentFocusTarget(view: "grid", preferred: "similarRefresh") == "similarRefresh")
+        assert(PreviewPresentation.similarFocus(view: "grid", mode: "similar", direction: "down", hasRows: true, loading: false, help: false) == "posters")
+        assert(PreviewPresentation.similarFocus(view: "grid", mode: "similar", direction: "down", hasRows: false, loading: false, help: false) == "similarRefresh")
+        assert(PreviewPresentation.similarFocus(view: "grid", mode: "similar", direction: "up", hasRows: true, loading: false, help: false) == "search")
+        assert(PreviewPresentation.similarFocus(view: "grid", mode: "search", direction: "down", hasRows: true, loading: false, help: false) == nil)
+        let refreshArgs = ["grid", "similar", similarContext.encoded() ?? "", "12", episodeID, "0", "0"]
+        assert(PreviewPresentation.similarRefreshCommand(refreshArgs) == ["similar-refresh"] + refreshArgs)
+        assert(PreviewPresentation.similarRefreshCommand(Array(refreshArgs.dropLast())) == nil)
+        var blockedRefresh = refreshArgs
+        blockedRefresh[5] = "1"
+        assert(PreviewPresentation.similarRefreshCommand(blockedRefresh) == nil)
+        blockedRefresh = refreshArgs
+        blockedRefresh[2] = "invalid"
+        assert(PreviewPresentation.similarRefreshCommand(blockedRefresh) == nil)
         assert(PreviewPresentation.similarPage(similarFixtures + [selectedRecommendation], offset: 12).Items.count == 2)
         assert(PreviewPresentation.detailActionNeighbor(view: "season", current: "seasonGrid", direction: "up", playable: true) == "heroPlay")
         assert(PreviewPresentation.detailActionNeighbor(view: "season", current: "seasonGrid", direction: "up", playable: false) == "heroDesktop")

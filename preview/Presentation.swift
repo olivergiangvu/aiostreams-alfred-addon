@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.0-alpha.4.4"
+    static let version = "2.0.0-alpha.4.5"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -513,6 +513,19 @@ enum PreviewPresentation {
     }
     static func similarSearchDown(view: String, mode: String, loading: Bool, help: Bool) -> String? {
         view == "grid" && mode == "similar" && !loading && !help ? "similarRefresh" : nil
+    }
+    static func similarFocus(view: String, mode: String, direction: String, hasRows: Bool, loading: Bool, help: Bool) -> String? {
+        guard similarSearchDown(view: view, mode: mode, loading: loading, help: help) != nil else { return nil }
+        switch direction {
+        case "up": return "search"
+        case "down": return hasRows ? "posters" : "similarRefresh"
+        default: return nil
+        }
+    }
+    static func similarRefreshCommand(_ arguments: [String]) -> [String]? {
+        guard arguments.count == 7, arguments[0] == "grid", arguments[1] == "similar",
+              SimilarContext.decode(arguments[2]) != nil, arguments[5] != "1", arguments[6] != "1" else { return nil }
+        return ["similar-refresh"] + arguments
     }
     static func discoveryDepth(mode: String, key: String) -> Int {
         if mode == "similar" { return SimilarContext.decode(key)?.depth ?? 6 }

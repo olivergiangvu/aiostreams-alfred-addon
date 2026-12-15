@@ -39,3 +39,5 @@ Alpha.4.2: Cmd+Shift+M opens More Like This from Movie/Series Details. Use arrow
 Alpha.4.3: Return on focused More Like This opens the recommendation browser; Cmd+Shift+R or Refresh reloads recommendations and retains selection when possible. Cmd+R continues to refresh Sources only.
 
 Alpha.4.4: More Like This includes the origin title in its heading. Search Down focuses Refresh on this screen only; Down again reaches the poster grid when populated. Empty and unavailable recommendations focus Refresh directly. Existing playback and Sources keys are unchanged.
+
+Alpha.4.5: Refresh uses a single asynchronous request. Existing posters remain visible while it runs. Search Down focuses Refresh; Refresh Up goes to Search and Down returns to populated posters (stays on Refresh when empty). Return and Cmd+Shift+R share the same dispatch.

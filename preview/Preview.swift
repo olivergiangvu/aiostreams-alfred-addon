@@ -622,10 +622,7 @@ enum PreviewPrefetch {
                 if command.first == "similar-open",
                    (command.count != 13 || !["season", "movie"].contains(command[1]) ||
                     !["Movie", "Series"].contains(command[3]) || command[10] == "1" || command[11] == "1") { emit([:]); return }
-                if command.first == "similar-refresh",
-                   (command.count != 8 || command[1] != "grid" || command[2] != "similar" ||
-                    PreviewPresentation.SimilarContext.decode(command[3]) == nil ||
-                    command[6] == "1" || command[7] == "1") { emit([:]); return }
+                // Refresh uses the dedicated single-dispatch handler, not begin/load.
                 let id = try PreviewRequest.begin()
                 let title = PreviewPresentation.sourceLoadingTitle(command)
                 let loading = title != nil
@@ -706,6 +703,27 @@ enum PreviewPrefetch {
                                                    "focusZone": "search"],
                                     "pulse": ["interval": 0], "update": ["relayout": false,
                                     "ids": ["search": ["focus": true], "status": ["text": message]]]]))
+                }
+            case "similar-refresh-key":
+                guard args.count == 9,
+                      let command = PreviewPresentation.similarRefreshCommand(Array(args.dropFirst(2))) else { emit([:]); return }
+                guard PreviewRequest.current(args[1]) else { emit([:]); return }
+                let id = try PreviewRequest.begin()
+                let started = ProcessInfo.processInfo.systemUptime
+                do {
+                    var result = try await handle(command, requestID: id)
+                    guard PreviewRequest.current(id) else { emit([:]); return }
+                    var vars = result["variables"] as? UI ?? [:]
+                    vars["requestID"] = id
+                    vars["clickArm"] = ""
+                    vars["clickBefore"] = ""
+                    result["variables"] = vars
+                    if result["pulse"] == nil { result["pulse"] = ["interval": 0] }
+                    emit(completed(timed(result, elapsed: ProcessInfo.processInfo.systemUptime - started, requestID: id)))
+                } catch {
+                    guard PreviewRequest.current(id) else { emit([:]); return }
+                    emit(completed(["variables": ["requestID": id, "clickArm": "", "clickBefore": ""],
+                        "pulse": ["interval": 0], "update": ["ids": ["status": ["text": "Refresh failed · Retry or Back"]]]]))
                 }
             case "page-key":
                 guard [11, 12].contains(args.count), PreviewRequest.current(args[1]),
@@ -894,7 +912,8 @@ enum PreviewPrefetch {
             let filmographyVisible = view == "grid" && variables["browseMode"] as? String == "filmography"
             let similarVisible = view == "grid" && variables["browseMode"] as? String == "similar"
             ids["similarRefresh"] = ["hidden": !similarVisible]
-            ids["similarRefreshZone"] = ["hidden": !similarVisible]
+            // Only hide the native button, not its parent responder scope.
+            // The scope is inert outside Similar because every action checks the view/mode.
             let profileVisible = view == "person-profile"
             ids["searchScopes"] = ["hidden": !(searchVisible || filmographyVisible)]
             ids["personProfile"] = ["hidden": !filmographyVisible, "text": "Profile"]
@@ -1268,6 +1287,9 @@ enum PreviewPrefetch {
             grid: true, mode: "similar", key: key, offset: offset, pageSize: 12,
             requestID: requestID, preloadItems: lookahead)
         result = restoreBrowseSelection(result, preferred: preferred)
+        var similarVars = result["variables"] as? UI ?? [:]
+        similarVars["similarHasRows"] = page.Items.isEmpty ? "0" : "1"
+        result["variables"] = similarVars
         if var changes = result["update"] as? UI, var ids = changes["ids"] as? UI {
             if let message {
                 ids["status"] = ["text": message]
@@ -2373,12 +2395,17 @@ enum PreviewPrefetch {
             }
             return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
         }
+        if command == "similar-focus" {
+            guard a.count == 6, let target = PreviewPresentation.similarFocus(view: a[0], mode: a[1],
+                direction: a[2], hasRows: a[3] == "1", loading: a[4] == "1", help: a[5] == "1") else { return [:] }
+            return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
+        }
         if command == "search-down" {
             guard [2, 3].contains(a.count) else { return [:] }
             let parts = a[1].components(separatedBy: "|")
             if parts.count == 8, a.count == 3,
                let target = PreviewPresentation.similarSearchDown(view: parts[0], mode: a[2], loading: parts[2] == "1", help: parts[3] == "1") {
-                return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
+                return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["hidden": false, "focus": true]]]]
             }
             if parts.count == 8, parts[2] != "1", parts[3] != "1",
                let target = PreviewPresentation.detailActionNeighbor(view: parts[0], current: "search",
