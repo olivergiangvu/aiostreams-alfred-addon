@@ -534,6 +534,20 @@ enum PreviewPresentation {
 
     // Window-level fallback for native editors whose first responder may
     // sit outside the scoped view's shortcut routing.
+    static func detailActionNeighbor(view: String, current: String, direction: String, playable: Bool) -> String? {
+        let controls: [String]
+        switch view {
+        case "season", "movie":
+            controls = playable ? ["heroPlay", "heroSources", "heroDesktop", "heroMore"] : ["heroDesktop", "heroMore"]
+        case "hero":
+            controls = ["episodePlay", "heroEpisodeSources", "episodeDesktop"]
+        default: return nil
+        }
+        guard let index = controls.firstIndex(of: current), ["left", "right"].contains(direction) else { return nil }
+        let next = index + (direction == "left" ? -1 : 1)
+        return controls.indices.contains(next) ? controls[next] : nil
+    }
+
     static func windowTabTarget(view: String, current: String, content: String,
                                 loading: Bool, help: Bool, cast: String, crew: String, field: String) -> String {
         if loading { return "sourceCancel" }
