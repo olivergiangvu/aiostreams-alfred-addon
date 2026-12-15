@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.0-alpha.1.2"
+    static let version = "2.0.0-alpha.1.3"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -831,6 +831,18 @@ enum PreviewPresentation {
 
     static func isSourceLoadingBack(_ command: [String]) -> Bool {
         [19, 20].contains(command.count) && command[0] == "navigate-back" && command.last == "1"
+    }
+
+    // The logo replaces the title, not the episode or release-year context.
+    // Match an episode/year boundary rather than splitting a title containing " · ".
+    static func sourceLogoSubtitle(_ context: String) -> String {
+        if let range = context.range(of: #" · S[0-9]+E[0-9]+(?: · |$)"#, options: .regularExpression) {
+            return String(context[range.lowerBound...].dropFirst(3))
+        }
+        if let range = context.range(of: #" · [0-9]{4}$"#, options: .regularExpression) {
+            return String(context[range.lowerBound...].dropFirst(3))
+        }
+        return ""
     }
 
     static func sourceContext(_ item: JellyfinItem) -> String {
