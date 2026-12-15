@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.0-beta.2"
+    static let version = "2.0.0-beta.3"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -534,6 +534,134 @@ enum PreviewPresentation {
     static func collectionTopUIDs(_ collection: String, available: [String]) -> String {
         guard let columns = collectionColumns[collection] else { return "" }
         return available.prefix(columns).joined(separator: "|")
+    }
+    static func collectionBottomUIDs(_ collection: String, available: [String]) -> String {
+        guard let columns = collectionColumns[collection], !available.isEmpty else { return "" }
+        let count = (available.count - 1) % columns + 1
+        return available.suffix(count).joined(separator: "|")
+    }
+    static func collectionBottomTarget(view: String, collection: String, selected: String,
+                                       bottomUIDs: String, loading: Bool, help: Bool) -> String? {
+        guard !loading, !help else { return nil }
+        let expected = ["grid": "posters", "list": "results", "catalogPicker": "catalogRows", "source": "sourceRows"]
+        guard expected[view] == collection else { return nil }
+        return !selected.isEmpty && bottomUIDs.split(separator: "|").contains(where: { String($0) == selected }) ? "back" : collection
+    }
+    // Fixed order shared with the generated shortcut arguments. Flags retain
+    // native hidden/enabled state across partial updates (e.g. diagnostics).
+    static let secondaryDynamicControls = ["details", "desktop", "sources", "watchToggle", "personProfile",
+        "searchAll", "searchMovies", "searchShows", "catalogFavorite", "sourceFilter", "sourceFilterClear",
+        "previousPage", "nextPage", "diagnosticCopy"]
+    static func secondaryBlocked(_ packed: String) -> Set<String>? {
+        let flags = packed.components(separatedBy: "|")
+        guard flags.count == secondaryDynamicControls.count * 2,
+              flags.allSatisfy({ $0 == "0" || $0 == "1" }) else { return nil }
+        return Set(secondaryDynamicControls.enumerated().compactMap { index, id in
+            flags[index * 2] == "1" || flags[index * 2 + 1] == "1" ? id : nil
+        })
+    }
+    static func secondaryTarget(view: String, mode: String, origin: String, direction: String,
+                                content: String, blocked: Set<String>, previous: Bool, next: Bool,
+                                loading: Bool = false, help: Bool = false) -> String? {
+        if loading { return "sourceCancel" }
+        if help { return "shortcutDone" }
+        let search = view == "grid" && mode == "similar" ? "similarSearch" : "search"
+        let browse = ["grid", "list"].contains(view)
+        let toolbar = ["resume", "catalogs", "watchlist", "pinnedCatalogs", "details", "desktop",
+                       "sources", "watchToggle", "settingsButton"].filter { id in
+            if blocked.contains(id) { return false }
+            if ["details", "desktop", "sources"].contains(id) { return browse }
+            if id == "watchToggle" { return browse || ["movie", "season", "hero", "info"].contains(view) }
+            return true
+        }
+        var categories: [String] = []
+        if view == "grid" && ["search", "filmography"].contains(mode) {
+            categories = ["searchAll", "searchMovies", "searchShows"]
+            if mode == "filmography" { categories.append("personProfile") }
+        } else if view == "catalogPicker" {
+            categories = ["cat-all", "cat-series", "cat-movies", "cat-collections", "cat-other", "cat-favorites", "catalogFavorite"]
+        }
+        categories = categories.filter { !blocked.contains($0) }
+        var footer = ["back"]
+        if browse || view == "season" {
+            if previous && !blocked.contains("previousPage") { footer.append("previousPage") }
+            if next && !blocked.contains("nextPage") { footer.append("nextPage") }
+        }
+        footer.append("shortcutHelp")
+        let fallback = contentFocusTarget(view: view, preferred: content)
+        let body = blocked.contains(fallback) ? search : fallback
+        func horizontal(_ group: [String], from: String) -> String? {
+            guard let index = group.firstIndex(of: from) else { return group.first }
+            let i = index + (direction == "left" ? -1 : 1)
+            return group.indices.contains(i) ? group[i] : from
+        }
+        if origin == "header" {
+            if view == "source" { return "sourceRefresh" }
+            if view == "settings" { return "settingBrowse" }
+            if view == "hero" { return "heroSeasonBack" }
+            if view == "grid" && mode == "similar" { return "similarRefresh" }
+            return categories.first ?? toolbar.first
+        }
+        if origin == "footer" { return "back" }
+        if origin == search && direction == "up" { return toolbar.first }
+        if toolbar.contains(origin) {
+            if direction == "up" { return search }
+            if direction == "down" { return categories.first ?? search }
+            if direction == "left" && origin == toolbar.first { return search }
+            return horizontal(toolbar, from: origin)
+        }
+        if categories.contains(origin) {
+            if direction == "up" { return view == "catalogPicker" ? "catalogFilter" : search }
+            if direction == "down" { return body }
+            return horizontal(categories, from: origin)
+        }
+        if footer.contains(origin) {
+            if direction == "up" { return body }
+            if direction == "down" { return origin }
+            return horizontal(footer, from: origin)
+        }
+        if view == "source" && ["sourceNative", "sourceFilterClear"].contains(origin) {
+            if direction == "up" { return search }
+            if direction == "down" { return body }
+            if origin == "sourceNative" && direction == "left" {
+                if !blocked.contains("sourceFilterClear") { return "sourceFilterClear" }
+                return blocked.contains("sourceFilter") ? "sourceNative" : "sourceFilter"
+            }
+            if origin == "sourceFilterClear" { return direction == "left" && !blocked.contains("sourceFilter") ? "sourceFilter" : "sourceNative" }
+        }
+        if view == "hero" {
+            let episodeFooter = ["heroSeasonBack"] + (previous ? ["heroPrevious"] : []) + (next ? ["heroNext"] : [])
+            if episodeFooter.contains(origin) {
+                if direction == "up" { return "heroRows" }
+                if direction == "down" { return "back" }
+                return horizontal(episodeFooter, from: origin)
+            }
+        }
+        if view == "settings" {
+            let left = ["settingBrowse", "settingDetail", "settingHome", "settingPinOrder"]
+            let right = ["settingPrefetch", "settingSearch", "settingTimings"]
+            let cache = ["clearMetadata", "clearArtwork"]
+            let diagnostic = ["diagnosticRun", "diagnosticCopy", "settingsDone"].filter { !blocked.contains($0) }
+            for (column, other, cacheTarget, leftSide) in [(left, right, cache[0], true), (right, left, cache[1], false)] {
+                if let i = column.firstIndex(of: origin) {
+                    if direction == "up" { return i == 0 ? search : column[i - 1] }
+                    if direction == "down" { return i + 1 == column.count ? cacheTarget : column[i + 1] }
+                    if direction == (leftSide ? "right" : "left") { return other[min(i, other.count - 1)] }
+                    return origin
+                }
+            }
+            if let i = cache.firstIndex(of: origin) {
+                if direction == "up" { return i == 0 ? left.last : right.last }
+                if direction == "down" { return diagnostic[min(i, diagnostic.count - 1)] }
+                return horizontal(cache, from: origin)
+            }
+            if let i = diagnostic.firstIndex(of: origin) {
+                if direction == "up" { return cache[min(i, cache.count - 1)] }
+                if direction == "down" { return "back" }
+                return horizontal(diagnostic, from: origin)
+            }
+        }
+        return nil
     }
     static func collectionUpTarget(view: String, mode: String, collection: String,
                                    selected: String, topUIDs: String, loading: Bool, help: Bool) -> String? {

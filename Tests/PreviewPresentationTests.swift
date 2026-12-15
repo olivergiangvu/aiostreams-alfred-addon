@@ -739,6 +739,43 @@ import Foundation
         assert(PreviewPresentation.collectionTopUIDs("results", available: uids) == "p1")
         assert(PreviewPresentation.collectionTopUIDs("sourceRows", available: ["filtered"]) == "filtered")
         assert(PreviewPresentation.collectionTopUIDs("sourceRows", available: []) == "")
+        assert(PreviewPresentation.collectionBottomUIDs("posters", available: uids) == "p7|p8|p9|p10|p11|p12")
+        assert(PreviewPresentation.collectionBottomUIDs("posters", available: Array(uids.prefix(7))) == "p7")
+        assert(PreviewPresentation.collectionBottomUIDs("catalogRows", available: ["a", "b", "c"]) == "c")
+        assert(PreviewPresentation.collectionBottomUIDs("sourceRows", available: []) == "")
+        assert(PreviewPresentation.collectionBottomTarget(view: "grid", collection: "posters", selected: "p7", bottomUIDs: "p7|p8", loading: false, help: false) == "back")
+        assert(PreviewPresentation.collectionBottomTarget(view: "grid", collection: "posters", selected: "p1", bottomUIDs: "p7|p8", loading: false, help: false) == "posters")
+        assert(PreviewPresentation.collectionBottomTarget(view: "source", collection: "sourceRows", selected: "s", bottomUIDs: "s", loading: false, help: true) == nil)
+        let clearFlags = Array(repeating: "0", count: PreviewPresentation.secondaryDynamicControls.count * 2).joined(separator: "|")
+        assert(PreviewPresentation.secondaryBlocked(clearFlags) == [])
+        assert(PreviewPresentation.secondaryBlocked("0|1") == nil)
+        func secondary(_ view: String, _ mode: String, _ origin: String, _ direction: String,
+                       _ content: String = "posters", blocked: Set<String> = [], previous: Bool = false,
+                       next: Bool = false, loading: Bool = false, help: Bool = false) -> String? {
+            PreviewPresentation.secondaryTarget(view: view, mode: mode, origin: origin, direction: direction,
+                content: content, blocked: blocked, previous: previous, next: next, loading: loading, help: help)
+        }
+        assert(secondary("grid", "similar", "similarSearch", "up") == "resume")
+        assert(secondary("grid", "similar", "header", "enter") == "similarRefresh")
+        assert(secondary("grid", "search", "pinnedCatalogs", "right", blocked: ["details", "desktop", "sources"]) == "watchToggle")
+        assert(secondary("grid", "search", "resume", "down") == "searchAll")
+        assert(secondary("grid", "filmography", "searchShows", "right") == "personProfile")
+        assert(secondary("grid", "search", "searchShows", "right") == "searchShows")
+        assert(secondary("grid", "search", "searchAll", "down") == "posters")
+        assert(secondary("catalogPicker", "catalogs", "cat-favorites", "right", "catalogRows", blocked: ["catalogFavorite"]) == "cat-favorites")
+        assert(secondary("catalogPicker", "catalogs", "cat-all", "up", "catalogRows") == "catalogFilter")
+        assert(secondary("source", "", "sourceNative", "left", "sourceRows", blocked: ["sourceFilterClear"]) == "sourceFilter")
+        assert(secondary("source", "", "sourceNative", "left", "sourceRows", blocked: ["sourceFilterClear", "sourceFilter"]) == "sourceNative")
+        assert(secondary("grid", "resume", "back", "right", next: true) == "nextPage")
+        assert(secondary("grid", "resume", "back", "right") == "shortcutHelp")
+        assert(secondary("grid", "resume", "shortcutHelp", "up") == "posters")
+        assert(secondary("settings", "", "settingDetail", "right", "settingBrowse") == "settingSearch")
+        assert(secondary("settings", "", "settingPinOrder", "down", "settingBrowse") == "clearMetadata")
+        assert(secondary("settings", "", "diagnosticRun", "right", "settingBrowse", blocked: ["diagnosticCopy"]) == "settingsDone")
+        assert(secondary("settings", "", "diagnosticRun", "right", "settingBrowse") == "diagnosticCopy")
+        assert(secondary("hero", "", "heroSeasonBack", "right", "heroRows", next: true) == "heroNext")
+        assert(secondary("grid", "similar", "header", "enter", loading: true) == "sourceCancel")
+        assert(secondary("grid", "similar", "footer", "enter", help: true) == "shortcutDone")
         for mode in ["resume", "search", "catalog", "watchlist", "filmography", "similar"] {
             let header = mode == "similar" ? "similarRefresh" : "search"
             for selected in ["p1", "p6", ""] {

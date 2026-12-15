@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.0-beta.2"
+VERSION = "2.0.0-beta.3"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -28,7 +28,8 @@ SHORTCUT_GROUPS = (
         ("⌘L", "Focus search", ()), ("⌘1", "Return to search results", ()),
         ("⌘2", "Continue Watching", ("resume",)), ("⌘3", "Catalogs", ("catalogs",)),
         ("⌘4", "Favorites", ("watchlist",)), ("⌘5", "Pinned Catalogs", ("pinnedCatalogs",)),
-        ("⌘↓", "Focus content", ()), ("⌘[", "Back / Done / Cancel", ("back", "settingsDone", "sourceCancel")),
+        ("⌘↓", "Focus content", ()), ("⌘⇧↑", "Focus screen controls", ()),
+        ("⌘⇧↓", "Focus footer", ()), ("⌘[", "Back / Done / Cancel", ("back", "settingsDone", "sourceCancel")),
         ("⌘⇧←", "Back (alternative)", ()), ("⌘←", "Previous page", ("previousPage", "heroPrevious")),
         ("⌘→", "Next page", ("nextPage", "heroNext")), ("⌘K", "Keyboard shortcuts", ("shortcutHelp",)),
         ("⌘⇧K", "Close shortcuts", ("shortcutDone",)),
@@ -79,7 +80,7 @@ def action(*args):
             {"type": "json", "src": {"update": {"relayout": False, "ids": {"status": {"text": "Resolving stream link…"}}}}},
             {"type": "script", "src": "run", "args": ["ui", *args], "async": True},
         ]
-    if args[0] in ("init", "focus-content", "focus-filter", "help-toggle", "focus-zone", "window-tab", "detail-arrow", "search-down", "similar-focus", "search-focus", "collection-up", "collection-down", "info-focus", "info-selection", "copy-source-filename", "copy-info", "source-filter", "diagnostic-copy"):
+    if args[0] in ("init", "focus-content", "focus-filter", "help-toggle", "focus-zone", "window-tab", "detail-arrow", "search-down", "similar-focus", "search-focus", "collection-up", "collection-down", "collection-bottom", "secondary-nav", "info-focus", "info-selection", "copy-source-filename", "copy-info", "source-filter", "diagnostic-copy"):
         return {"type": "script", "src": "run", "args": ["ui", *args], "async": False}
     # Match Popped's short begin + asynchronous load pattern.
     return [
@@ -93,6 +94,50 @@ def ui():
                 "src": {"update": {"relayout": False, "ids": {target: {"focus": True}}}}}
     def search_focus():
         return action("search-focus", "{var:activeView}", "{var:browseMode}", "{var:sourceLoadingActive}", "{var:helpOpen}")
+    # Shared ordered inventory; Swift decodes the corresponding flags. Only
+    # controls whose enabled/hidden state varies need state variables.
+    dynamic_controls = ("details", "desktop", "sources", "watchToggle", "personProfile",
+                        "searchAll", "searchMovies", "searchShows", "catalogFavorite",
+                        "sourceFilter", "sourceFilterClear", "previousPage", "nextPage", "diagnosticCopy")
+    secondary_widths = {
+        "resume": 117, "catalogs": 65, "watchlist": 36, "pinnedCatalogs": 36,
+        "details": 36, "desktop": 36, "sources": 36, "watchToggle": 36, "settingsButton": 36,
+        "searchAll": 52, "searchMovies": 68, "searchShows": 64, "personProfile": 83,
+        "cat-all": 113, "cat-series": 122, "cat-movies": 122, "cat-collections": 147,
+        "cat-other": 116, "cat-favorites": 125, "catalogFavorite": 110,
+        "sourceFilterClear": 28, "back": 55, "previousPage": 32, "nextPage": 32, "shortcutHelp": 32,
+        "settingBrowse": 68, "settingDetail": 68, "settingHome": 146, "settingPinOrder": 68,
+        "settingPrefetch": 68, "settingSearch": 68, "settingTimings": 68,
+        "clearMetadata": 160, "clearArtwork": 160, "diagnosticRun": 100, "diagnosticCopy": 112, "settingsDone": 70,
+        "heroPrevious": 32, "heroNext": 32, "heroSeasonBack": 82,
+    }
+    def secondary_nav(origin, direction):
+        state = "|".join("{var:nav" + prop + "_" + identifier + "}" for identifier in dynamic_controls
+                         for prop in ("Hidden", "Disabled"))
+        return action("secondary-nav", "{var:activeView}", "{var:browseMode}", origin, direction,
+                      "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}",
+                      state, "{var:canPrevious}", "{var:canNext}")
+    def secondary_scope(control):
+        identifier = control["id"]
+        size = control.get("constraints", {}).get("size", {})
+        constraint = dict(control.get("constraints", {}))
+        constraint["size"] = {"width": size.get("width", secondary_widths[identifier]),
+                              "height": size.get("height", 26)}
+        child = {**control, "constraints": {"size": constraint["size"]}}
+        # The scope collapses with its native child; emit mirrors later
+        # visibility changes. Never replace live shortcut arrays.
+        return view("stack", [child], id=identifier + "SecondaryZone",
+                    hidden=control.get("hidden", False), constraints=constraint,
+                    shortcuts=[*[shortcut(k, secondary_nav(identifier, d)) for k, d in
+                                 (("↑", "up"), ("↓", "down"), ("←", "left"), ("→", "right"))],
+                               shortcut("↩", control["events"][0]["action"])])
+    def add_secondary_scopes(node):
+        # Traverse actual layout components only, not DataView cell templates.
+        if node.get("type") == "button" and node.get("id") in secondary_widths:
+            return secondary_scope(node)
+        if "components" in node:
+            node["components"] = [add_secondary_scopes(child) for child in node["components"]]
+        return node
     def tab_focus(target, backwards=False):
         return tab_keys(focus(target), backwards=backwards)
     def tab_content(backwards=False):
@@ -118,7 +163,10 @@ def ui():
         up = action("collection-up", "{var:activeView}", "{var:browseMode}", target,
                     "{value:" + target + ".selected.uid}", "{var:navTop_" + target + "}",
                     "{var:sourceLoadingActive}", "{var:helpOpen}") if target in boundary_collections else move(target, "up")
-        return [shortcut("↑", up), shortcut("↓", move(target, "down")),
+        down = action("collection-bottom", "{var:activeView}", target,
+                      "{value:" + target + ".selected.uid}", "{var:navBottom_" + target + "}",
+                      "{var:sourceLoadingActive}", "{var:helpOpen}") if target in boundary_collections else move(target, "down")
+        return [shortcut("↑", up), shortcut("↓", down),
                 *([shortcut("←", move(target, "left")), shortcut("→", move(target, "right"))] if grid else []),
                 shortcut("↩", activate), shortcut("⌘L", search_focus() if target == "posters" else focus("search")),
                 *(tab_keys(search_focus()) if target == "posters" else tab_focus({"catalogRows": "catalogFilter", "sourceRows": "sourceFilter",
@@ -658,6 +706,7 @@ def ui():
                 view("stack", [button("sourceNative", "Desktop selector", source_native, tooltip="⌘⇧D")],
                      id="sourceNativeArrowZone", constraints={"size": {"width": 139, "height": 28}},
                      shortcuts=[shortcut("↑", focus("search")), shortcut("↓", collection_down("sourceRows")),
+                                shortcut("←", secondary_nav("sourceNative", "left")),
                                 shortcut("→", focus("sourceRefresh")), shortcut("↩", source_native)]),
                 view("stack", [button("sourceRefresh", "Refresh", source_retry, tooltip="⌘R")],
                      id="sourceRefreshArrowZone", constraints={"size": {"width": 100, "height": 28}},
@@ -828,13 +877,13 @@ def ui():
                 view("border", [
                     region(icon_button("find", "Submit search", "magnifyingglass", submit_search), "right", {"width": 36}, left=4),
                     region(view("stack", [search],
-                                id="searchInputZone", shortcuts=[shortcut("↓", search_down),
+                                id="searchInputZone", shortcuts=[shortcut("↑", secondary_nav("search", "up")), shortcut("↓", search_down),
                                            *tab_content(), *tab_content(backwards=True)]), "centre")
                 ], id="searchGroup"),
                 view("border", [
                     region(similar_find, "right", {"width": 36}, left=4),
                     region(view("stack", [similar_search], id="similarSearchInputZone",
-                                shortcuts=[shortcut("↓", focus("similarRefresh")),
+                                shortcuts=[shortcut("↑", secondary_nav("similarSearch", "up")), shortcut("↓", focus("similarRefresh")),
                                            *tab_focus("similarRefresh"), *tab_focus("similarRefresh", backwards=True)]), "centre")
                 ], id="similarSearchGroup", hidden=True)
             ], id="searchGroupHost"), "centre")
@@ -868,6 +917,8 @@ def ui():
                    shortcut("⌘K", help_action(True)),
                    shortcut("⌘⇧K", help_action(False)),
                    shortcut("⌘↓", action("focus-zone", "{var:activeView}|{var:contentFocus}|{var:sourceLoadingActive}|{var:helpOpen}|{var:infoCastFirst}|{var:infoCrewFirst}|{var:infoFieldFirst}|{var:infoFieldSelected}")),
+                   shortcut("⌘⇧↑", secondary_nav("header", "enter")),
+                   shortcut("⌘⇧↓", secondary_nav("footer", "enter")),
                    shortcut("⌘←", page_key("previous")),
                    shortcut("⌘→", page_key("next")),
                    shortcut("⌘[", back_action()),
@@ -901,6 +952,12 @@ def ui():
                    shortcut("⌘⌥D", diagnostic_run), shortcut("⌘⌥C", diagnostic_copy),
                    *[shortcut("⌥" + str(i + 1), category_key(group))
                      for i, group in enumerate(("all", "series", "movies", "collections", "other", "favorites"))]])
+    root = add_secondary_scopes(root)
+    def layout_nodes(node):
+        yield node
+        for child in node.get("components", []):
+            yield from layout_nodes(child)
+    initial = {node.get("id"): node for node in layout_nodes(root)}
     return {"bundleid": BUNDLE,
             "variablesconfig": {"query": {"src": "args[0]", "default": ""},
             "requestID": {"default": ""}, "clickArm": {"default": ""}, "clickBefore": {"default": ""}, "focusedReady": {"default": ""}, "activeView": {"default": "list"}, "browseMode": {"default": "resume"},
@@ -920,6 +977,11 @@ def ui():
             "sourceLoadingActive": {"default": "0"}, "helpOpen": {"default": "0"}, "infoCopyAll": {"default": ""},
             "focusZone": {"default": "search"}, "contentFocus": {"default": "results"},
             **{"navTop_" + target: {"default": ""} for target in boundary_collections},
+            **{"navBottom_" + target: {"default": ""} for target in boundary_collections},
+            **{"nav" + prop + "_" + identifier: {"default": "1" if
+                (initial[identifier].get("hidden", False) if prop == "Hidden" else
+                 not initial[identifier].get("enabled", True)) else "0"}
+                for identifier in dynamic_controls for prop in ("Hidden", "Disabled")},
             "helpOriginFocus": {"default": ""},
             "heroSourceTitle": {"default": ""}, "heroName": {"default": ""}, "similarHasRows": {"default": "0"}, "similarTopUIDs": {"default": ""}, "canPrevious": {"default": "0"}, "canNext": {"default": "0"},
             "settingsOriginView": {"default": ""}, "settingsOriginUID": {"default": ""},
@@ -1185,8 +1247,12 @@ def validate_navigation_layout(document):
         assert up["type"] == "script" and up["async"] is False
         assert up["args"] == ["ui", "collection-up", "{var:activeView}", "{var:browseMode}", target,
             "{value:" + target + ".selected.uid}", "{var:navTop_" + target + "}", "{var:sourceLoadingActive}", "{var:helpOpen}"]
-        assert scoped["↓"][-1] == {"type": "function", "src": target, "args": "selectdown"}
+        down = scoped["↓"]
+        assert down["type"] == "script" and down["async"] is False
+        assert down["args"] == ["ui", "collection-bottom", "{var:activeView}", target,
+            "{value:" + target + ".selected.uid}", "{var:navBottom_" + target + "}", "{var:sourceLoadingActive}", "{var:helpOpen}"]
         assert "navTop_" + target in document["variablesconfig"]
+        assert "navBottom_" + target in document["variablesconfig"]
     for zone, target in (("catalogFilterZone", "catalogRows"), ("sourceFilterZone", "sourceRows"),
                          ("sourceRefreshArrowZone", "sourceRows"), ("sourceNativeArrowZone", "sourceRows")):
         scoped = {entry["shortcut"]: entry["action"] for entry in components[zone]["shortcuts"]}
@@ -1194,7 +1260,7 @@ def validate_navigation_layout(document):
         assert scoped["↓"]["args"] == ["ui", "collection-down", "{var:activeView}", target,
             "{var:navTop_" + target + "}", "{var:sourceLoadingActive}", "{var:helpOpen}"]
     assert next(entry["action"] for entry in components["sourceRefreshArrowZone"]["shortcuts"] if entry["shortcut"] == "↩") == global_keys["⌘R"]
-    for arrow, direction in (("↓", "down"), ("←", "left"), ("→", "right")):
+    for arrow, direction in (("←", "left"), ("→", "right")):
         assert poster_keys[arrow][-1] == {"type": "function", "src": "posters", "args": "select" + direction}
     refresh_arrows = {entry["shortcut"]: entry["action"] for entry in components["similarRefreshZone"]["shortcuts"]}
     assert refresh_arrows["↩"] == global_keys["⌘R"]
@@ -1255,6 +1321,19 @@ def validate_navigation_layout(document):
     assert global_keys["⌘5"][1]["args"][2:] == ["catalogs", "", "favorites"]
     assert global_keys["⌥6"][1]["args"][2] == "category-key"
     assert components["diagnosticCopy"]["enabled"] is False
+    assert document["variablesconfig"]["navDisabled_diagnosticCopy"]["default"] == "1"
+    assert global_keys["⌘⇧↑"]["args"][1:2] == ["secondary-nav"]
+    assert global_keys["⌘⇧↓"]["args"][1:2] == ["secondary-nav"]
+    for identifier in ("resume", "details", "watchToggle", "searchAll", "personProfile", "cat-all",
+                       "catalogFavorite", "sourceFilterClear", "back", "previousPage", "nextPage",
+                       "shortcutHelp", "settingBrowse", "settingTimings", "clearArtwork",
+                       "diagnosticRun", "diagnosticCopy", "settingsDone", "heroPrevious", "heroNext", "heroSeasonBack"):
+        scope = components[identifier + "SecondaryZone"]
+        assert [c["id"] for c in scope["components"]] == [identifier]
+        scoped = {e["shortcut"]: e["action"] for e in scope["shortcuts"]}
+        assert set(scoped) == {"↑", "↓", "←", "→", "↩"}
+        assert scoped["↩"] == components[identifier]["events"][0]["action"]
+        assert all(scoped[k]["args"][1] == "secondary-nav" for k in ("↑", "↓", "←", "→"))
     assert "diagnosticProfile" in components
     assert global_keys["⌘⌥D"][1]["args"][2] == "diagnostic-run"
     assert global_keys["⌘⌥C"]["args"][1] == "diagnostic-copy"

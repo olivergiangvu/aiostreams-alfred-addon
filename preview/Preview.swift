@@ -1075,11 +1075,34 @@ enum PreviewPrefetch {
             for collection in PreviewPresentation.collectionColumns.keys {
                 guard let control = ids[collection] as? UI, let data = control["data"] as? UI,
                       let rows = data["src"] as? [UI] else { continue }
-                variables["navTop_" + collection] = PreviewPresentation.collectionTopUIDs(collection,
-                    available: rows.compactMap { $0["uid"] as? String })
+                let available = rows.compactMap { $0["uid"] as? String }
+                variables["navTop_" + collection] = PreviewPresentation.collectionTopUIDs(collection, available: available)
+                variables["navBottom_" + collection] = PreviewPresentation.collectionBottomUIDs(collection, available: available)
                 updated = true
             }
-            if updated { output["variables"] = variables }
+            var revisedIDs = ids
+            for id in PreviewPresentation.secondaryDynamicControls {
+                guard let props = ids[id] as? UI else { continue }
+                if let hidden = props["hidden"] as? Bool {
+                    variables["navHidden_" + id] = hidden ? "1" : "0"
+                    // All dynamic buttons except the source textfield have a
+                    // statically declared secondary scope; collapse together.
+                    if id != "sourceFilter" {
+                        revisedIDs[id + "SecondaryZone"] = ["hidden": hidden]
+                    }
+                    updated = true
+                }
+                if let enabled = props["enabled"] as? Bool {
+                    variables["navDisabled_" + id] = enabled ? "0" : "1"
+                    updated = true
+                }
+            }
+            if updated {
+                output["variables"] = variables
+                var revisedChanges = changes
+                revisedChanges["ids"] = revisedIDs
+                output["update"] = revisedChanges
+            }
         }
         guard let data = try? JSONSerialization.data(withJSONObject: output),
               let text = String(data: data, encoding: .utf8) else { print("{}"); return }
@@ -2476,6 +2499,21 @@ enum PreviewPrefetch {
                 return ["variables": variables, "update": ["relayout": false, "ids": [target: ["focus": true]]]]
             }
             return ["variables": variables, "functions": ["ids": [target: "selectup"]]]
+        }
+        if command == "collection-bottom" {
+            guard a.count == 6, let target = PreviewPresentation.collectionBottomTarget(view: a[0],
+                collection: a[1], selected: a[2], bottomUIDs: a[3], loading: a[4] == "1", help: a[5] == "1") else { return [:] }
+            let variables: UI = ["focusZone": target, "clickArm": "", "clickBefore": ""]
+            if target == a[1] { return ["variables": variables, "functions": ["ids": [target: "selectdown"]]] }
+            return ["variables": variables, "update": ["relayout": false, "ids": [target: ["focus": true]]]]
+        }
+        if command == "secondary-nav" {
+            guard a.count == 10, let blocked = PreviewPresentation.secondaryBlocked(a[7]),
+                  let target = PreviewPresentation.secondaryTarget(view: a[0], mode: a[1], origin: a[2],
+                    direction: a[3], content: a[4], blocked: blocked, previous: a[8] == "1", next: a[9] == "1",
+                    loading: a[5] == "1", help: a[6] == "1") else { return [:] }
+            return ["variables": ["focusZone": target, "clickArm": "", "clickBefore": ""],
+                    "update": ["relayout": false, "ids": [target: ["focus": true]]]]
         }
         if command == "collection-down" {
             guard a.count == 5, let target = PreviewPresentation.collectionDownTarget(view: a[0],

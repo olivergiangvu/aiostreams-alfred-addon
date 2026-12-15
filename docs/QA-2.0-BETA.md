@@ -78,3 +78,6 @@ Hold Beta.1 for normal daily use (suggested 3–5 days, not a completed test). N
 
 ## Beta.2 reopened navigation scope
 User requested cross-screen arrow consistency before RC. Test normal poster modes first/second row, list results, Catalog/Pinned filter after category/filter change, Source first/nonfirst row, empty filter, Refresh Return, overlays, paging, cache restoration, artwork hydration and playback/copy regression. Beta.1 remains known-good reference. Remaining secondary-control audit and release gates open.
+
+## Beta.2 acceptance and Beta.3 scope
+Owner Beta.2 navigation 19/19 PASS; exact CI 49563909761 success. Beta.3 tests secondary control accessibility, skip disabled/hidden, toolbar/category/footer layout, bottom boundary including partial pages and filtering, settings column transitions and Return, modal focus restoration, source filter and episode paging. Retest Beta.2 upper boundaries, Similar speed and selection. Empty Similar Refresh Down retains accepted native binding; empty state/runtime validation still required. No stable changes.
