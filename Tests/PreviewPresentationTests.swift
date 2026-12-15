@@ -700,7 +700,15 @@ import Foundation
         assert(PreviewPresentation.similarRefreshOffset(Array(repeating: lateEpisode, count: 14), previousOffset: 48, selected: "") == 12)
         assert(PreviewPresentation.similarRefreshOffset(Array(repeating: lateEpisode, count: 50), previousOffset: 25, selected: "") == 24)
         assert(PreviewPresentation.similarRefreshOffset([lateEpisode], previousOffset: 48, selected: episodeID) == 0)
-        assert(PreviewPresentation.similarRefreshOffset(Array(repeating: wrongShow, count: 13) + [lateEpisode], previousOffset: 0, selected: episodeID) == 12)
+        let similarFixtures = try (1...13).map { number in
+            try item("""
+                {"Id":"\(String(format: "%032x", number))","Name":"Recommendation \(number)","Type":"Movie"}
+                """)
+        }
+        let selectedRecommendation = try item("""
+            {"Id":"\(episodeID)","Name":"Selected recommendation","Type":"Movie"}
+            """)
+        assert(PreviewPresentation.similarRefreshOffset(similarFixtures + [selectedRecommendation], previousOffset: 0, selected: episodeID) == 12)
         let similarContext = PreviewPresentation.SimilarContext(snapshot: UUID().uuidString, originTitle: showID,
             originItem: episodeID, season: "", seasonOffset: 0, parentMode: "search", parentKey: "all|test", parentOffset: 12, depth: 1)
         assert(PreviewPresentation.SimilarContext.decode(similarContext.encoded() ?? "")?.parentOffset == 12)
