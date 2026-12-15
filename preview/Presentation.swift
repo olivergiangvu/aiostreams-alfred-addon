@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.0-alpha.3.5"
+    static let version = "2.0.0-alpha.3.6"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -530,6 +530,23 @@ enum PreviewPresentation {
         if view == "person-profile" { zones.append("profilePortrait") }
         if !field.isEmpty { zones += ["infoRows", "infoReader"] }
         return zones
+    }
+
+    // Window-level fallback for native editors whose first responder may
+    // sit outside the scoped view's shortcut routing.
+    static func windowTabTarget(view: String, current: String, content: String,
+                                loading: Bool, help: Bool, cast: String, crew: String, field: String) -> String {
+        if loading { return "sourceCancel" }
+        if help { return "shortcutDone" }
+        if ["info", "person-profile"].contains(view) {
+            let zones = infoZones(view: view, cast: cast, crew: crew, field: field)
+            return infoTabCycle(zones, from: zones.contains(current) ? current : "search")
+        }
+        let next = ["posters": "search", "results": "search", "seasonGrid": "heroMore",
+                    "heroRows": "episodePlay", "heroMore": "search", "heroPlay": "search",
+                    "episodePlay": "search", "catalogRows": "catalogFilter", "sourceRows": "sourceFilter"]
+        if current != "search", let target = next[current] { return target }
+        return contentFocusTarget(view: view, preferred: content)
     }
 
     static func infoTabCycle(_ zones: [String], from: String) -> String {
