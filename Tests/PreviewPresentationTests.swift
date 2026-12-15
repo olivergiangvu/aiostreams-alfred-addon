@@ -7,12 +7,26 @@ import Foundation
         }
         assert(PreviewPresentation.browseActivation(kind: "Movie", mode: "search") == "hero")
         assert(PreviewPresentation.browseActivation(kind: "Movie", mode: "catalog") == "hero")
-        assert(PreviewPresentation.browseActivation(kind: "Movie", mode: "resume") == "open")
-        assert(PreviewPresentation.browseActivation(kind: "Movie", mode: "next") == "open")
+        assert(PreviewPresentation.browseActivation(kind: "Movie", mode: "resume") == "smart-resume")
+        assert(PreviewPresentation.browseActivation(kind: "Movie", mode: "next") == "smart-resume")
         assert(PreviewPresentation.browseActivation(kind: "Movie", mode: "") == "hero")
         assert(PreviewPresentation.browseActivation(kind: "Series", mode: "catalog") == "open")
-        assert(PreviewPresentation.browseActivation(kind: "Episode", mode: "resume") == "open")
+        assert(PreviewPresentation.browseActivation(kind: "Episode", mode: "resume") == "smart-resume")
         assert(PreviewPresentation.browseActivation(kind: "Folder", mode: "catalog") == "open")
+        let rememberedItem = "0123456789abcdef0123456789abcdef"
+        let rememberedVersion = "abcdef0123456789abcdef0123456789"
+        let otherVersion = "11111111111111111111111111111111"
+        let rememberedSource = try JSONDecoder().decode(JellyfinMediaSource.self, from: Data("{\"Id\":\"\(rememberedItem)\",\"aiostreams\":{\"id\":\"\(rememberedVersion)\"}}".utf8))
+        let otherSource = try JSONDecoder().decode(JellyfinMediaSource.self, from: Data("{\"Id\":\"\(otherVersion)\"}".utf8))
+        let providerNotice = try JSONDecoder().decode(JellyfinMediaSource.self, from: Data("{\"Id\":\"\(rememberedVersion)\",\"Type\":\"Placeholder\"}".utf8))
+        assert(PreviewPresentation.rememberedPlayableVersion(rememberedVersion, itemID: rememberedItem, sources: [otherSource, rememberedSource]) == rememberedVersion)
+        assert(PreviewPresentation.rememberedPlayableVersion(rememberedVersion, itemID: rememberedItem, sources: [otherSource]) == nil)
+        assert(PreviewPresentation.rememberedPlayableVersion(nil, itemID: rememberedItem, sources: [rememberedSource]) == nil)
+        assert(PreviewPresentation.rememberedPlayableVersion(rememberedVersion, itemID: rememberedItem, sources: [providerNotice]) == nil)
+        let cwCommand = ["browse-open", rememberedItem, "Episode", "1000", "", "resume", "A · S01E02"]
+        assert(PreviewPresentation.sourceLoadingTitle(cwCommand) == "A · S01E02")
+        assert(PreviewPresentation.sourceLoadingItemID(cwCommand) == rememberedItem)
+        assert(PreviewPresentation.sourceLoadingTitle(["browse-open", rememberedItem, "Movie", "0", "", "search", "A"]) == nil)
         let prefsDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: prefsDir) }
         let prefsURL = prefsDir.appendingPathComponent("preferences.json")
