@@ -835,12 +835,17 @@ enum PreviewPrefetch {
             if view != "settings" { ids["settingsPanel"] = ["hidden": true] }
             let searchVisible = view == "grid" && variables["browseMode"] as? String == "search"
             let filmographyVisible = view == "grid" && variables["browseMode"] as? String == "filmography"
-            ids["searchScopes"] = ["hidden": !(searchVisible || filmographyVisible)]
-            ids["personProfile"] = ["hidden": !filmographyVisible]
+            let profileVisible = view == "person-profile"
+            ids["searchScopes"] = ["hidden": !(searchVisible || filmographyVisible || profileVisible)]
+            ids["personProfile"] = ["hidden": !(filmographyVisible || profileVisible),
+                                    "text": profileVisible ? "Filmography" : "Profile"]
+            for identifier in ["searchAll", "searchMovies", "searchShows"] {
+                ids[identifier] = ["hidden": profileVisible]
+            }
             if filmographyVisible, let key = variables["browseKey"] as? String,
                let context = PreviewPresentation.FilmographyContext.decode(key) {
                 for (identifier, group, title) in [("searchAll", "all", "All"), ("searchMovies", "movies", "Movies"), ("searchShows", "series", "Shows")] {
-                    ids[identifier] = ["text": (context.filter == group ? "✓ " : "") + title]
+                    ids[identifier] = ["hidden": false, "text": (context.filter == group ? "✓ " : "") + title]
                 }
             }
             if searchVisible {
@@ -869,7 +874,7 @@ enum PreviewPrefetch {
             case "info":
                 legend = "⇥ Cycle focus · ↑↓←→ Navigate · ↵ Open / Copy · ⌘C Copy · ⌘[ Back"
             case "person-profile":
-                legend = "⇥ Cycle focus · ↑↓ Fields / Scroll · ←→ Read / Fields · ⌘C Copy · ⌘[ Filmography"
+                legend = "⇥ Cycle focus · ↑↓ Fields / Scroll · ⌥4 Filmography · ⌘C Copy · ⌘[ Back"
             case "settings":
                 legend = "⌘⌥7 Home · ⌘⌥8 Timing · ⌘⌥9 Catalog order · ⌘⌥D Checks · ⌘[ Done"
             default:
@@ -1994,10 +1999,17 @@ enum PreviewPrefetch {
             return try await handle(["open", a[1], "Source", a[2], ""], requestID: requestID)
         }
         if command == "category-key" {
-            guard [5, 7].contains(a.count) else { return [:] }
-            if a.count == 7, a[0] == "grid", a[1] == "filmography",
+            guard [5, 7, 11].contains(a.count) else { return [:] }
+            if a.count == 11, a[0] == "person-profile", a[2] == "collections",
+               PreviewPresentation.FilmographyContext.decode(a[8]) != nil {
+                let result = try await handle(["back", "filmography", a[8], a[9]], requestID: requestID)
+                return restoreBrowseSelection(result, preferred: a[10])
+            }
+            if a.count >= 7, a[0] == "grid", a[1] == "filmography",
                var context = PreviewPresentation.FilmographyContext.decode(a[5]) {
-                if a[2] == "collections" { return try await handle(["person-profile", a[5], a[6]], requestID: requestID) }
+                if a[2] == "collections" {
+                    return try await handle(["person-profile", a[5], a[6], a.count == 11 ? a[7] : "0"], requestID: requestID)
+                }
                 guard ["all", "movies", "series"].contains(a[2]) else { return [:] }
                 context.filter = a[2]
                 guard let key = context.encoded() else { return [:] }
@@ -2433,7 +2445,7 @@ enum PreviewPrefetch {
             guard let key = context.encoded(), PreviewPresentation.FilmographyContext.decode(key) != nil else {
                 return update(["status": ["text": "Filmography navigation unavailable."]])
             }
-            return try await handle(["filmography", key], requestID: requestID)
+            return try await handle(["person-profile", key, "", "0"], requestID: requestID)
 
         case "filmography":
             guard let key = a.first, let context = PreviewPresentation.FilmographyContext.decode(key) else { return [:] }
@@ -2457,38 +2469,44 @@ enum PreviewPrefetch {
             return result
 
         case "person-profile":
-            guard a.count == 2, let context = PreviewPresentation.FilmographyContext.decode(a[0]) else { return [:] }
-            let item = try await client.person(itemID: context.personID)
-            let fields = PreviewPresentation.personFields(item)
-            let portrait = JellyfinPerson(Name: item.Name, Role: nil, Type: "Actor", Id: item.Id, PrimaryImageTag: item.ImageTags?["Primary"])
+            guard [2, 3].contains(a.count), let context = PreviewPresentation.FilmographyContext.decode(a[0]) else { return [:] }
+            // Missing person metadata must not block discovery. Keep the profile
+            // entry screen and its Filmography button available.
+            let item = try? await client.person(itemID: context.personID)
+            guard requestID.map(PreviewRequest.current) ?? true else { return [:] }
+            let name = item?.Name ?? context.name
+            let fields = item.map(PreviewPresentation.personFields) ?? []
+            let portrait = JellyfinPerson(Name: name, Role: nil, Type: "Actor", Id: context.personID, PrimaryImageTag: item?.ImageTags?["Primary"])
             let images = await PreviewArtwork(client: client, account: account).portraits(for: [portrait])
             var (vars, ids) = infoReaderState(fields, cast: [], crew: [], view: "person-profile")
-            vars["personProfileReturn"] = a[1]
-            vars["infoCopyAll"] = PreviewPresentation.infoCopyText(title: item.Name, fields: fields)
-            let path = images[item.Id]
+            vars["personProfileReturn"] = a[0]
+            vars["personProfileSelection"] = a[1]
+            vars["personProfileOffset"] = a.count == 3 ? a[2] : "0"
+            vars["infoCopyAll"] = PreviewPresentation.infoCopyText(title: name, fields: fields)
+            let path = images[context.personID]
             let facts = fields.filter { ["Born", "Died", "Birthplace"].contains($0.0) }.map { "\($0.0): \($0.1)" }.joined(separator: " · ")
             ids.merge([
-                "heading": ["text": item.Name + " · Profile"], "postersZone": ["hidden": true],
+                "heading": ["text": name + " · Profile"], "postersZone": ["hidden": true],
                 "resultsZone": ["hidden": true], "hero": ["hidden": true], "episodePanel": ["hidden": true],
                 "catalogPanel": ["hidden": true], "infoPanel": ["hidden": false],
                 "windowBackdrop": ["hidden": true], "windowBackdropWash": ["hidden": true],
-                "castSection": ["hidden": true], "crewSection": ["hidden": true], "profileHeader": ["hidden": false],
+                "infoCreditHeader": ["hidden": true], "castSection": ["hidden": true], "crewSection": ["hidden": true], "profileHeader": ["hidden": false],
                 "infoPeopleHeader": ["hidden": false, "constraints": ["region": "top", "size": ["height": 74], "insets": ["bottom": 5]]],
-                "profileName": ["text": item.Name], "profileFacts": ["text": facts.isEmpty ? "Person profile" : facts],
+                "profileName": ["text": name], "profileFacts": ["text": facts.isEmpty ? "Person profile" : facts],
                 "profilePhoto": path.map { ["hidden": false, "image": ["type": "file", "src": $0]] as UI } ?? ["hidden": true],
                 "profilePlaceholder": ["hidden": path != nil],
                 "details": ["hidden": true], "desktop": ["hidden": true], "sources": ["hidden": true],
-                "status": ["text": "Profile metadata from AIOStreams · ⌘[ Filmography"]
+                "status": ["text": item == nil ? "Profile metadata unavailable · ⌥4 Filmography" : "Profile metadata from AIOStreams · ⌥4 Filmography"]
             ]) { _, new in new }
             return ["variables": vars, "update": ["relayout": true, "ids": ids]]
 
         case "navigate-back":
-            if a.count >= 5, a[0] == "person-profile", a[2] == "filmography" {
-                let result = try await handle(["back", a[2], a[3], a[4]], requestID: requestID)
-                return restoreBrowseSelection(result, preferred: a.count >= 20 ? a[19] : "")
-            }
             if a.count >= 5, ["grid", "list"].contains(a[0]), a[2] == "filmography",
-               let context = PreviewPresentation.FilmographyContext.decode(a[3]) {
+               PreviewPresentation.FilmographyContext.decode(a[3]) != nil {
+                return try await handle(["person-profile", a[3], "", a[4]], requestID: requestID)
+            }
+            if a.count >= 20, a[0] == "person-profile",
+               let context = PreviewPresentation.FilmographyContext.decode(a[19]) {
                 var result = try await handle(["hero-info", context.originTitle], requestID: requestID)
                 var vars = result["variables"] as? UI ?? [:]
                 vars["browseMode"] = context.parentMode
@@ -2588,17 +2606,19 @@ enum PreviewPrefetch {
             let fields = originalFields.filter { $0.0 == "Synopsis" } + originalFields.filter { $0.0 != "Synopsis" }
             var (vars, ids) = infoReaderState(fields, cast: castRows, crew: crewRows, view: "info")
             let railCount = (people.isEmpty ? 0 : 1) + (crew.isEmpty ? 0 : 1)
-            let height = railCount == 2 ? 209 : (railCount == 1 ? 103 : 0)
+            let height = railCount * 110
             let allCast = PreviewPresentation.credits(item, actors: true)
             let allCrew = PreviewPresentation.credits(item, actors: false)
             func heading(_ name: String, visible: Int, total: Int) -> String {
-                name + (total > visible ? " · \(visible)/\(total)" : "") + " · ↵ Filmography"
+                name + (total > visible ? " · \(visible)/\(total)" : "") + " · ↵ Profile"
             }
             ids.merge([
                 "hero": ["hidden": true], "episodePanel": ["hidden": true], "infoPanel": ["hidden": false],
                 "catalogPanel": ["hidden": true], "heading": ["text": item.Name + " · Info"],
                 "infoPeopleHeader": ["hidden": railCount == 0, "constraints": ["region": "top", "size": ["height": height], "insets": ["bottom": 5]]],
-                "castSection": ["hidden": people.isEmpty], "crewSection": ["hidden": crew.isEmpty], "profileHeader": ["hidden": true],
+                "infoCreditHeader": ["hidden": railCount == 0],
+                "castSection": ["hidden": people.isEmpty, "constraints": ["region": "top", "size": ["height": people.isEmpty ? 0 : 110]]],
+                "crewSection": ["hidden": crew.isEmpty], "profileHeader": ["hidden": true],
                 "castHeading": ["text": heading("Cast", visible: people.count, total: allCast.count)],
                 "crewHeading": ["text": heading("Crew", visible: crew.count, total: allCrew.count)],
                 "postersZone": ["hidden": true], "resultsZone": ["hidden": true],
