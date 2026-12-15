@@ -507,7 +507,7 @@ enum PreviewPresentation {
             let isActor = ["actor", "gueststar"].contains(type)
             guard isActor == actors, !type.isEmpty,
                   let name = person.Name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-            let identity = (person.Id ?? name.lowercased()) + (actors ? "" : "|" + type)
+            let identity = person.Id ?? name.lowercased()
             return seen.insert(identity).inserted
         }
     }
