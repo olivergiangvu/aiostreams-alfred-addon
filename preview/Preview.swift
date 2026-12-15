@@ -787,6 +787,8 @@ enum PreviewPrefetch {
                 legend = "⌘P Play · ⌘S Sources · ⌘⇧B Favorites · ⌘I Info · ⌘[ Back"
             case "source":
                 legend = "↵ Play · ⌘F Filter · ⌘⇧F Clear · ⌘R Refresh · ⌘⇧C Copy · ⌘[ Back"
+            case "info":
+                legend = "↵ / ⌘C Copy field · ⌘⇧C Copy all · ⌘[ Back"
             case "settings":
                 legend = "⌘⌥7 Home · ⌘⌥8 Timing · ⌘⌥9 Catalog order · ⌘⌥D Checks · ⌘[ Done"
             default:
@@ -1878,8 +1880,21 @@ enum PreviewPrefetch {
                                   "clickArm": "", "clickBefore": ""],
                     "update": ["relayout": false, "ids": ids]]
         }
+        if command == "copy-info" || (command == "copy-source-filename" && a.first == "info") {
+            guard a.count == 5, a[0] == "info", a[1] != "1", a[2] != "1" else { return [:] }
+            let label = command == "copy-info" ? a[3] : "metadata"
+            let value = a[4]
+            guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return update(["status": ["text": "Select a metadata field first."]])
+            }
+            let copied = await MainActor.run {
+                NSPasteboard.general.clearContents()
+                return NSPasteboard.general.setString(value, forType: .string)
+            }
+            return update(["status": ["text": copied ? "Copied \(label) to clipboard." : "Could not copy metadata."]])
+        }
         if command == "copy-source-filename" {
-            guard a.count == 4, a[0] == "source", a[1] != "1", a[2] != "1" else { return [:] }
+            guard (4...5).contains(a.count), a[0] == "source", a[1] != "1", a[2] != "1" else { return [:] }
             guard let filename = PreviewPresentation.safeSourceFilename(a[3]) else {
                 return update(["status": ["text": "Filename not reported by provider."]])
             }
@@ -2161,25 +2176,16 @@ enum PreviewPrefetch {
                 ids[key + "Photo"] = path.map { ["hidden": false, "image": ["type": "file", "src": $0]] } ?? ["hidden": true]
                 ids[key + "Placeholder"] = ["hidden": path != nil]
             }
-            // Break long synopsis into compact readable rows rather than
-            // clip a multi-paragraph string in the old thumbnail cell.
-            var rows: [UI] = []
-            for (label, value) in PreviewPresentation.extraInfo(item) {
-                let words = value.split(whereSeparator: \.isWhitespace)
-                var chunks: [String] = []
-                var line = ""
-                for word in words {
-                    if !line.isEmpty && line.count + word.count + 1 > 280 { chunks.append(line); line = "" }
-                    line += (line.isEmpty ? "" : " ") + word
-                }
-                if !line.isEmpty { chunks.append(line) }
-                for (i, chunk) in chunks.enumerated() {
-                    rows.append(["uid": "info-\(rows.count)", "infoLabel.text": i == 0 ? label : "",
-                                 "infoValue.text": chunk])
-                }
-            }
+            let fields = PreviewPresentation.extraInfo(item)
+            let rows = PreviewPresentation.infoCopyRows(fields)
             ids["infoRows"] = ["focus": !rows.isEmpty, "data": ["type": "basic", "src": rows], "placeholder": "No additional metadata"]
-            return ["variables": ["activeView": "info"], "update": ["relayout": true, "ids": ids]]
+            let credits = people.compactMap { person -> String? in
+                guard let name = person.Name else { return nil }
+                return [name, person.Role].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " — ")
+            }
+            let allFields = fields + (credits.isEmpty ? [] : [("Cast", credits.joined(separator: "\n"))])
+            return ["variables": ["activeView": "info", "infoCopyAll": PreviewPresentation.infoCopyText(title: item.Name, fields: allFields)],
+                    "update": ["relayout": true, "ids": ids]]
         case "hero-season":
             guard a.count >= 2, !a[1].isEmpty else { return [:] }
             return try await heroEpisodes(seriesID: a[0], seasonID: a[1], offset: 0, account: account, client: client, preferredID: a.count > 2 ? a[2] : "", requestID: requestID)
