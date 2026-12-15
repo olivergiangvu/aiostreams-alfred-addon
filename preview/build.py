@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.0-alpha.3.4"
+VERSION = "2.0.0-alpha.3.5"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -93,7 +93,7 @@ def ui():
     def tab_focus(target, backwards=False):
         return tab_keys(focus(target), backwards=backwards)
     def tab_content(backwards=False):
-        return tab_keys(action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}", "{var:infoCastFirst}", "{var:infoCrewFirst}", "{var:infoFieldFirst}", "{var:infoFieldSelected}"), backwards=backwards)
+        return tab_keys(action("focus-zone", "{var:activeView}|{var:contentFocus}|{var:sourceLoadingActive}|{var:helpOpen}|{var:infoCastFirst}|{var:infoCrewFirst}|{var:infoFieldFirst}|{var:infoFieldSelected}"), backwards=backwards)
     def disarm():
         return {"type": "json", "variables": {"clickArm": "", "clickBefore": ""}, "src": {}}
     def move(target, direction):
@@ -177,7 +177,7 @@ def ui():
         return {"type": "script", "src": "run", "async": True,
                 "args": ["page-key", "{var:requestID}", direction, "{var:activeView}", "{var:" + allowed + "}",
                          "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}", "{var:browsePageSize}",
-                         "{var:heroID}", "{var:heroSeasonID}|{var:heroOffset}"]}
+                         "{var:heroID}", "{var:heroSeasonID}|{var:heroOffset}", "{var:heroOriginID}"]}
     def selection(target):
         return tuple("{value:" + target + ".selected." + field + "}" for field in ("itemID", "kind", "resume", "version"))
     selected = selection("results")
@@ -427,12 +427,23 @@ def ui():
         ], id=prefix + "Section", hidden=True)
     cast_section = credit_section("cast", "Cast")
     crew_section = credit_section("crew", "Crew")
-    profile_header = view("border", [
-        region(view("stack", [
+    profile_activate = action("profile-filmography", "{var:activeView}", "{var:personProfileReturn}", "{var:personProfileOffset}", "{var:personProfileSelection}")
+    profile_cell = view("stack", [
+        view("stack", [
             {"type": "imageview", "id": "profilePlaceholder", "resize": "centre",
              "image": {"type": "symbol", "src": "person.crop.circle", "size": {"width": 42}}},
             {"type": "imageview", "id": "profilePhoto", "resize": "fill", "hidden": True}
-        ], cornerradius=30, cliptobounds=True), "left", {"width": 60}, right=12),
+        ], cornerradius=28, cliptobounds=True, constraints={"position": "centre", "size": {"width": 56, "height": 56}})
+    ], id="profilePortraitCell", cornerradius=8)
+    profile_portrait = dataview("profilePortrait", profile_cell, 64, cols=1, spacing=0,
+        events=[event("actioned", profile_activate)], behaviour={"selection": {"allowempty": True, "hover": False}},
+        accessibility={"label": "Person portrait — open filmography"})
+    profile_zone = view("stack", [profile_portrait], id="profilePortraitZone", shortcuts=[
+        shortcut("↩", profile_activate), shortcut("↑", info_focus("profilePortrait", "up")),
+        shortcut("↓", info_focus("profilePortrait", "down")), shortcut("→", info_focus("profilePortrait", "down")),
+        *tab_keys(info_focus("profilePortrait", "cycle")), *tab_keys(info_focus("profilePortrait", "previous"), backwards=True)])
+    profile_header = view("border", [
+        region(profile_zone, "left", {"width": 68}, right=10),
         region(inline("vertical", [
             sized(label("profileName", size=20, weight="semibold"), 26),
             label("profileFacts", size=12, secondary=True, linebreak="wordwrap")
@@ -578,7 +589,7 @@ def ui():
             region(view("border", [
             region(view("border", [
                 region(view("stack", [source_filter], shortcuts=[*tab_content(), *tab_focus("sourceRefresh", backwards=True),
-                       shortcut("↓", action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}", "{var:infoCastFirst}", "{var:infoCrewFirst}", "{var:infoFieldFirst}", "{var:infoFieldSelected}"))]), "centre"),
+                       shortcut("↓", action("focus-zone", "{var:activeView}|{var:contentFocus}|{var:sourceLoadingActive}|{var:helpOpen}|{var:infoCastFirst}|{var:infoCrewFirst}|{var:infoFieldFirst}|{var:infoFieldSelected}"))]), "centre"),
                 region(button("sourceFilterClear", "", source_filter_clear,
                        image={"type": "symbol", "src": "xmark.circle", "size": {"width": 14}}),
                        "right", {"width": 28}, left=4)
@@ -751,7 +762,7 @@ def ui():
             region(view("border", [
                 region(icon_button("find", "Submit search", "magnifyingglass", submit_search), "right", {"width": 36}, left=4),
                 region(view("stack", [search],
-                            id="searchInputZone", shortcuts=[shortcut("↓", action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}", "{var:infoCastFirst}", "{var:infoCrewFirst}", "{var:infoFieldFirst}", "{var:infoFieldSelected}")),
+                            id="searchInputZone", shortcuts=[shortcut("↓", action("focus-zone", "{var:activeView}|{var:contentFocus}|{var:sourceLoadingActive}|{var:helpOpen}|{var:infoCastFirst}|{var:infoCrewFirst}|{var:infoFieldFirst}|{var:infoFieldSelected}")),
                                        *tab_content(), *tab_content(backwards=True)]), "centre")
             ], id="searchGroup"), "centre")
         ], constraints={"size": {"height": 36}}),
@@ -775,7 +786,7 @@ def ui():
                    shortcut("⌘⇧F", source_filter_clear),
                    shortcut("⌘K", help_action(True)),
                    shortcut("⌘⇧K", help_action(False)),
-                   shortcut("⌘↓", action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}", "{var:infoCastFirst}", "{var:infoCrewFirst}", "{var:infoFieldFirst}", "{var:infoFieldSelected}")),
+                   shortcut("⌘↓", action("focus-zone", "{var:activeView}|{var:contentFocus}|{var:sourceLoadingActive}|{var:helpOpen}|{var:infoCastFirst}|{var:infoCrewFirst}|{var:infoFieldFirst}|{var:infoFieldSelected}")),
                    shortcut("⌘←", page_key("previous")),
                    shortcut("⌘→", page_key("next")),
                    shortcut("⌘[", back_action()),
@@ -1006,13 +1017,15 @@ def validate_navigation_layout(document):
     assert components["infoRows"]["cell"]["height"] == 28
     assert components["infoRows"]["events"][0]["action"]["args"][1] == "info-selection"
     for identifier, target in (("castZone", "castRows"), ("crewZone", "crewRows"),
-                               ("infoFieldsZone", "infoRows"), ("infoReaderZone", "infoReader")):
+                               ("infoFieldsZone", "infoRows"), ("infoReaderZone", "infoReader"), ("profilePortraitZone", "profilePortrait")):
         scoped = {entry["shortcut"]: entry["action"] for entry in components[identifier]["shortcuts"]}
         for key in ("⇥", "\t"):
             assert scoped[key]["args"][1:5] == ["info-focus", "{var:activeView}", target, "cycle"], identifier
     search_tab = {entry["shortcut"]: entry["action"] for entry in components["searchInputZone"]["shortcuts"]}
     assert search_tab["⇥"]["args"][1] == "focus-zone"
-    assert search_tab["⇥"]["args"][-4:] == ["{var:infoCastFirst}", "{var:infoCrewFirst}", "{var:infoFieldFirst}", "{var:infoFieldSelected}"]
+    assert search_tab["⇥"]["args"][-1].split("|")[-4:] == ["{var:infoCastFirst}", "{var:infoCrewFirst}", "{var:infoFieldFirst}", "{var:infoFieldSelected}"]
+    assert components["profilePortrait"]["events"][0]["action"][1]["args"][2] == "profile-filmography"
+    assert global_keys["⌘→"]["args"][-1] == "{var:heroOriginID}"
     assert len(components["heroScores"]["components"]) == HERO_RATING_SLOTS + 1
     assert components["heroScores"]["spacing"] == 6
     assert all(components[f"rating{i}"]["hidden"] is True for i in range(HERO_RATING_SLOTS))
