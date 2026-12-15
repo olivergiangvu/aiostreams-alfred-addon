@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.0-alpha.3.4"
+    static let version = "2.0.0-alpha.3.5"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -527,6 +527,7 @@ enum PreviewPresentation {
             if !cast.isEmpty { zones.append("castRows") }
             if !crew.isEmpty { zones.append("crewRows") }
         }
+        if view == "person-profile" { zones.append("profilePortrait") }
         if !field.isEmpty { zones += ["infoRows", "infoReader"] }
         return zones
     }
@@ -830,7 +831,7 @@ enum PreviewPresentation {
             "catalogPicker": ["catalogRows", "catalogFilter", "catalogFavorite"],
             "source": ["sourceRows", "sourceFilter", "sourceNative", "sourceRefresh", "sourceFilterClear"],
             "settings": ["settingBrowse", "settingDetail", "settingPrefetch", "clearMetadata", "clearArtwork", "settingSearch", "settingHome", "settingTimings", "settingPinOrder", "diagnosticRun", "diagnosticCopy", "settingsDone"],
-            "info": ["castRows", "crewRows", "infoRows", "infoReader", "search"], "person-profile": ["infoRows", "infoReader", "search"]
+            "info": ["castRows", "crewRows", "infoRows", "infoReader", "search"], "person-profile": ["profilePortrait", "infoRows", "infoReader", "search"]
         ]
         let choices = targets[view] ?? ["search"]
         return choices.contains(preferred) ? preferred : choices[0]
@@ -966,13 +967,25 @@ enum PreviewPresentation {
         return [item.Name, item.ProductionYear.map(String.init)].compactMap { $0 }.joined(separator: " · ")
     }
 
+    static let seasonPageSize = 6
+
+    static func seasonPageStart(total: Int, requested: Int, preferredIndex: Int? = nil) -> Int {
+        guard total > 0 else { return 0 }
+        let index = min(total - 1, max(0, preferredIndex ?? requested))
+        return index / seasonPageSize * seasonPageSize
+    }
+
     static func pageCommand(direction: String, view: String, allowed: String, mode: String, key: String,
-                            offset: String, size: String, series: String, season: String, episodeOffset: String) -> [String]? {
+                            offset: String, size: String, series: String, season: String, episodeOffset: String, origin: String = "") -> [String]? {
         guard allowed == "1", ["previous", "next"].contains(direction) else { return nil }
         if view == "grid" || view == "list" {
             guard ["search", "catalog", "resume", "watchlist", "filmography"].contains(mode), let start = Int(offset), start >= 0,
                   let count = Int(size), count > 0, direction != "previous" || start > 0 else { return nil }
             return ["page", direction, mode + "|" + key, offset, size]
+        }
+        if view == "season", let start = Int(episodeOffset), start >= 0, start < 100_000,
+           direction != "previous" || start > 0 {
+            return ["hero-season-page", origin.isEmpty ? series : origin, episodeOffset, direction]
         }
         if view == "hero", let start = Int(episodeOffset), start >= 0, direction != "previous" || start > 0 {
             return ["hero-episode-page", series, season, episodeOffset, direction]
