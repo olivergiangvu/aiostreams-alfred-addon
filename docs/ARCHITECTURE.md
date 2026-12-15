@@ -1,4 +1,4 @@
-# Current architecture — 2.0.0
+# Current architecture — 2.0.1
 
 The active product is the native Alfred 6 companion, not the inherited Popped runtime.
 
@@ -34,6 +34,10 @@ A temporary session performance file contains only bounded numeric timings, coar
 ## 2.0 navigation
 
 Presentation owns secondary focus routing and restoration for the active view/mode, respecting blocked controls and enabled paging. Empty collections route to the footer rather than a nonexistent row. More Like This uses its own search scope and contextual refresh; artwork warming and selected UID retention remain local presentation concerns. No new direct tracker or playback engine is introduced.
+
+## Episode playback consistency (2.0.1)
+
+Episode List activation now maps `hero-row` to the shared `smart-resume` route through `episodePlaybackRoute`. The route carries the selected episode ID, resume offset, title context and episode return route. Mouse confirmation uses the guarded focused-prepare/load pattern; Return, Play/Resume and Cmd+P share source loading and request identity. Live PlaybackInfo validates the account/item-scoped remembered version; if absent, stale or failed, render the native picker. Explicit Sources and Desktop remain separate. Existing title-level Movie/Series Play routes are unchanged.
 
 ## Scope and cleanup
 

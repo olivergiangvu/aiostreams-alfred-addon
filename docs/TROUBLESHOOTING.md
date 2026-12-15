@@ -9,6 +9,7 @@
 | Right arrow leaves search or filter | This is an intentional navigation shortcut in 2.0. Use native editing modifiers where supported. |
 | Cannot reach header or Back | Cmd+Shift+Up focuses the current header; Cmd+Shift+Down focuses footer Back. Use contextual Help (Cmd+K). |
 | Empty recommendations or sources | Cmd+R refreshes the active screen; empty collections can navigate directly to Back. Check availability in Desktop. |
+| Episode Play opens Desktop selector unexpectedly | Verify version 2.0.1 or later and activate Play/Resume within Episode List; Sources explicitly opens the native picker and Desktop explicitly opens Desktop details. Movie/Series header Play retains the earlier behavior. |
 | Favorites mismatch | Reopen Favorites for live read, confirm same profile; trackers may have server-side delay. |
 | Missing poster | Allow progressive loading; metadata may lack artwork. |
 | Double Option conflict | Edit native Alfred Hotkey Trigger; check system/BTT shortcuts. Keyword aiop remains available. |

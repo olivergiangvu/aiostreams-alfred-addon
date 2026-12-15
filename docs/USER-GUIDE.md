@@ -1,6 +1,6 @@
 # User guide — AIOStreams Add-on
 
-[Home](../README.md) · [Download](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.0.0) · [Full shortcuts](HOTKEYS.md)
+[Home](../README.md) · [Download](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.0.1) · [Full shortcuts](HOTKEYS.md)
 
 ## 1. Install and connect
 
@@ -38,7 +38,7 @@ Continue Watching reuses the last source handed off by Alfred only if that versi
 
 Favorites are stored on the server; Pinned Catalogs are local. Favorite the parent movie/show rather than an episode or catalog.
 
-## 2.1 Episode playback — 2.0.1 candidate
+## 2.1 Episode playback — 2.0.1
 
 On the episode list, Return, a confirmed click, Play/Resume and Cmd+P use the same remembered-source validation as Continue Watching. A remembered source is reused only when it still appears in the episode's current source list; otherwise the native source picker opens. Cinematic loading is cancellable. Sources (Cmd+S) always opens the picker; Desktop (Cmd+D) explicitly opens Desktop details. Back from Sources restores the episode and page. Unaired episodes cannot start playback.
 

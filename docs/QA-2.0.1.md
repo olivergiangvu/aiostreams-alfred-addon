@@ -1,6 +1,6 @@
 # 2.0.1 Beta.1 — Episode playback consistency
 
-Candidate only; no stable publication or changes to main.
+Owner confirmed **all 10 submitted acceptance tests passed** and explicitly approved stable promotion. Exact accepted candidate: `0c10348c16b8306a1f1beac869432b374399ef83`; [macOS CI run 49589152137](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/49589152137) succeeded. The table below is the broader expected-behavior inventory, not a claim of separately observed results for each row.
 
 | Check | Expected |
 | --- | --- |
@@ -16,4 +16,4 @@ Candidate only; no stable publication or changes to main.
 | First click on another episode | Selection and preview only |
 | Existing Continue Watching | Unchanged behavior |
 
-Automated assertions cover shared routing, loading identity, keyboard route and generated action bindings. Owner runtime testing required. Existing Movie/Series header Play and unrelated browse routes are outside this targeted fix.
+Automated assertions cover shared routing, loading identity, keyboard route and generated action bindings. Owner runtime acceptance recorded; stable versioned CI remains a separate gate. Existing Movie/Series header Play and unrelated browse routes are outside this targeted fix.

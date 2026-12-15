@@ -1,6 +1,6 @@
 # Product screenshots
 
-[Stable v2.0.0](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.0.0) · [User guide](../USER-GUIDE.md) · [Keyboard shortcuts](../HOTKEYS.md)
+[Stable v2.0.1](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.0.1) · [User guide](../USER-GUIDE.md) · [Keyboard shortcuts](../HOTKEYS.md)
 
 ## 2.0 feature gallery
 
@@ -41,6 +41,10 @@ Read biography and other metadata, then open Filmography.
 ![Filmography — 2.0.0-beta.5](2.0.0-beta.5-filmography.webp)
 
 Browse credits with All, Movies and Shows filters, paging and watched indicators.
+
+## 2.0.1 episode playback
+
+The hotfix reuses the cinematic loading and source picker illustrated above when playing from Episode List. The six original 2.0.0-beta.5 captures remain unchanged; no new 2.0.1 screenshot is claimed.
 
 ## Historical screenshots (0.1.x)
 

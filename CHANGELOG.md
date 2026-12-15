@@ -1,10 +1,10 @@
 # Changelog
 
-## 2.0.1-beta.1 — development candidate
+## 2.0.1 — Stable
 
 - Fix Episode List Play/Resume, Return, confirmed mouse activation and Cmd+P bypassing the native source picker. Share Continue Watching's live remembered-version validation, cinematic loading and source fallback.
 - Preserve resume position, episode identity and existing source-picker Back route. Explicit Sources and Desktop remain separate.
-- Pending macOS CI and owner runtime acceptance; not a public stable release.
+- Owner accepted all 10 submitted checks on Beta.1; macOS CI run 49589152137 passed on 0c10348. Stable publication is gated by a separate versioned build and checksum verification.
 
 ## 2.0.0 — Stable (2026-12-15)
 

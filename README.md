@@ -4,9 +4,9 @@
 
 Find your next movie or episode, browse catalogs and choose a stream from a keyboard-first macOS window. Playback opens in AIOStreams Desktop.
 
-[![Stable](https://img.shields.io/badge/Stable-v2.0.0-7253c6)](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.0.0)
+[![Stable](https://img.shields.io/badge/Stable-v2.0.1-7253c6)](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.0.1)
 
-**[Download Alfred workflow](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v2.0.0/AIOStreams-Addon-2.0.0.alfredworkflow)** · [User guide](docs/USER-GUIDE.md) · [Keyboard shortcuts](docs/HOTKEYS.md)
+**[Download Alfred workflow](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v2.0.1/AIOStreams-Addon-2.0.1.alfredworkflow)** · [User guide](docs/USER-GUIDE.md) · [Keyboard shortcuts](docs/HOTKEYS.md)
 
 ![More Like This recommendations](docs/screenshots/2.0.0-beta.5-similar.webp)
 
@@ -28,6 +28,10 @@ Find your next movie or episode, browse catalogs and choose a stream from a keyb
 - More Like This recommendations, cast/crew profiles and filmography browsing.
 - Keyboard-first physical navigation across search, toolbar, content, filters, settings and footer; focus restoration skips unavailable controls.
 - Contextual refresh for Sources and More Like This, and improved empty-state navigation.
+
+## Fixed in 2.0.1
+
+Episode List Play/Resume, Return, confirmed mouse activation and Cmd+P now use the same live remembered-source validation and native picker fallback as Continue Watching. Sources always opens the picker; Desktop explicitly opens Desktop details. Resume position and the selected episode are preserved.
 
 ## Install in three steps
 
