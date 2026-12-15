@@ -867,9 +867,9 @@ enum PreviewPrefetch {
             case "source":
                 legend = "↵ Play · ⌘F Filter · ⌘⇧F Clear · ⌘R Refresh · ⌘C Copy Link · ⌘[ Back"
             case "info":
-                legend = "⇥ Cast / Info · ↵ Open cast or copy field · ⌘C Copy field · ⌘[ Back"
+                legend = "↑↓ Cast / Crew / Details · ←→ Navigate · ↵ Open / Copy · ⌘C Copy · ⌘[ Back"
             case "person-profile":
-                legend = "↵ / ⌘C Copy field · ⌘⇧C Copy all · ⌘[ Filmography"
+                legend = "↑↓ Fields · → Read · ← Fields · ⌘C Copy field · ⌘⇧C Copy all · ⌘[ Filmography"
             case "settings":
                 legend = "⌘⌥7 Home · ⌘⌥8 Timing · ⌘⌥9 Catalog order · ⌘⌥D Checks · ⌘[ Done"
             default:
@@ -901,8 +901,16 @@ enum PreviewPrefetch {
                 control["focus"] = true
                 ids[target] = control
             }
-            if view == "info", vars["focusZone"] as? String == "castRows" {
-                target = "castRows"
+            if ["info", "person-profile"].contains(view) {
+                let zones = PreviewPresentation.infoZones(view: view, cast: vars["infoCastFirst"] as? String ?? "",
+                    crew: vars["infoCrewFirst"] as? String ?? "", field: vars["infoFieldFirst"] as? String ?? "")
+                let preferred = vars["focusZone"] as? String ?? ""
+                target = zones.contains(preferred) ? preferred : (zones.dropFirst().first ?? "search")
+                for zone in ["castRows", "crewRows", "infoRows", "infoReader", "search"] {
+                    var control = ids[zone] as? UI ?? [:]
+                    control["focus"] = zone == target
+                    ids[zone] = control
+                }
             }
             if view == "settings" {
                 target = PreviewPresentation.contentFocusTarget(view: view, preferred: vars["focusZone"] as? String ?? "")
@@ -933,6 +941,59 @@ enum PreviewPrefetch {
         guard let data = try? JSONSerialization.data(withJSONObject: output),
               let text = String(data: data, encoding: .utf8) else { print("{}"); return }
         print(text)
+    }
+
+    // Deselect inactive dataviews as well as changing the native responder.
+    // This prevents a stale Cast highlight competing with metadata selection.
+    static func infoFocusUpdate(target: String, cast: String, crew: String, field: String) -> UI {
+        var ids: UI = [:]
+        for zone in ["castRows", "crewRows", "infoRows", "infoReader", "search"] {
+            var control: UI = ["focus": zone == target]
+            if ["castRows", "crewRows", "infoRows"].contains(zone) {
+                control["select"] = zone == target ? (zone == "castRows" ? cast : zone == "crewRows" ? crew : field) : ""
+            }
+            ids[zone] = control
+        }
+        return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": ids]]
+    }
+
+    static func creditRows(_ people: [JellyfinPerson], portraits: [String: String], prefix: String) -> [UI] {
+        people.enumerated().map { index, person in
+            let personID = person.Id.flatMap { try? AIOStreamsLink.normalizedID($0) } ?? ""
+            let path = person.Id.flatMap { portraits[$0] }
+            let role = prefix == "crew" ? (person.Role?.isEmpty == false ? person.Role! : person.Type ?? "Crew") : person.Role ?? ""
+            var row: UI = ["uid": personID.isEmpty ? "\(prefix)-\(index)" : personID,
+                "personID": personID, "personName": person.Name ?? "",
+                prefix + "Name.text": person.Name ?? "", prefix + "Role.text": role,
+                prefix + "Photo.hidden": path == nil, prefix + "Placeholder.hidden": path != nil]
+            if let path { row[prefix + "Photo.image"] = ["type": "file", "src": path] }
+            return row
+        }
+    }
+
+    static func infoReaderState(_ fields: [(String, String)], cast: [UI], crew: [UI], view: String) -> (UI, UI) {
+        let rows = PreviewPresentation.infoCopyRows(fields)
+        let first = rows.first?["uid"] ?? ""
+        let castFirst = cast.first?["uid"] as? String ?? ""
+        let crewFirst = crew.first?["uid"] as? String ?? ""
+        let target = PreviewPresentation.infoZones(view: view, cast: castFirst, crew: crewFirst, field: first).dropFirst().first ?? "search"
+        let label = rows.first?["copyLabel"] ?? "Details"
+        let value = rows.first?["copyValue"] ?? "No additional metadata available."
+        var vars: UI = ["activeView": view, "focusZone": target, "infoCastFirst": castFirst, "infoCrewFirst": crewFirst,
+            "infoFieldFirst": first, "infoFieldLast": rows.last?["uid"] ?? "", "infoFieldSelected": first,
+            "infoReadLabel": label, "infoReadValue": rows.first?["copyValue"] ?? ""]
+        vars["contentFocus"] = target
+        var ids = (infoFocusUpdate(target: target, cast: castFirst, crew: crewFirst, field: first)["update"] as? UI)?["ids"] as? UI ?? [:]
+        for (zone, data) in [("castRows", cast), ("crewRows", crew), ("infoRows", rows.map { $0 as UI })] {
+            var control = ids[zone] as? UI ?? [:]
+            control["data"] = ["type": "basic", "src": data]
+            ids[zone] = control
+        }
+        var reader = ids["infoReader"] as? UI ?? [:]
+        reader["text"] = value
+        ids["infoReader"] = reader
+        ids["infoReaderHeading"] = ["text": label]
+        return (vars, ids)
     }
 
     static func update(_ ids: UI) -> UI {
@@ -2126,9 +2187,38 @@ enum PreviewPrefetch {
             }
             return update(["status": ["text": copied ? "Original filename copied." : "Could not copy filename."]])
         }
+        if command == "info-selection" {
+            guard a.count == 4, ["info", "person-profile"].contains(a[0]),
+                  a[1].hasPrefix("info-"), !a[2].isEmpty else { return [:] }
+            return ["variables": ["infoFieldSelected": a[1], "infoReadLabel": a[2], "infoReadValue": a[3], "focusZone": "infoRows"],
+                    "update": ["relayout": false, "ids": ["infoReaderHeading": ["text": a[2]], "infoReader": ["text": a[3]],
+                        "castRows": ["select": ""], "crewRows": ["select": ""]]]]
+        }
+        if command == "info-focus" {
+            guard a.count == 9, ["info", "person-profile"].contains(a[0]) else { return [:] }
+            let zones = PreviewPresentation.infoZones(view: a[0], cast: a[3], crew: a[4], field: a[5])
+            let origin = a[1], direction = a[2]
+            let field = a[8].hasPrefix("info-") ? a[8] : a[5]
+            if origin == "infoRows", ["up", "down"].contains(direction),
+               let index = Int(a[6].dropFirst(5)), a[6].hasPrefix("info-"),
+               let last = Int(a[7].dropFirst(5)), a[7].hasPrefix("info-") {
+                if direction == "down" && index < last || direction == "up" && index > 0 {
+                    return ["update": ["relayout": false, "ids": ["infoRows": ["select": "info-\(index + (direction == "up" ? -1 : 1))"]]]]
+                }
+                if direction == "down" { return [:] }
+            }
+            let target = direction == "home" ? "search" : PreviewPresentation.infoNextZone(zones, from: origin,
+                backwards: ["up", "previous"].contains(direction), wrap: ["next", "previous"].contains(direction))
+            return infoFocusUpdate(target: target, cast: a[3], crew: a[4], field: field)
+        }
         if command == "focus-zone" {
-            guard a.count == 4 else { return [:] }
+            guard [4, 8].contains(a.count) else { return [:] }
             let target = a[2] == "1" ? "sourceCancel" : (a[3] == "1" ? "shortcutDone" : PreviewPresentation.contentFocusTarget(view: a[0], preferred: a[1]))
+            if a.count == 8, ["info", "person-profile"].contains(a[0]), a[2] != "1", a[3] != "1" {
+                let zones = PreviewPresentation.infoZones(view: a[0], cast: a[4], crew: a[5], field: a[6])
+                return infoFocusUpdate(target: zones.dropFirst().first ?? "search", cast: a[4], crew: a[5],
+                                       field: a[7].hasPrefix("info-") ? a[7] : a[6])
+            }
             return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
         }
         if command == "help-toggle" {
@@ -2363,26 +2453,27 @@ enum PreviewPrefetch {
             guard a.count == 2, let context = PreviewPresentation.FilmographyContext.decode(a[0]) else { return [:] }
             let item = try await client.person(itemID: context.personID)
             let fields = PreviewPresentation.personFields(item)
-            let rows = PreviewPresentation.infoCopyRows(fields)
             let portrait = JellyfinPerson(Name: item.Name, Role: nil, Type: "Actor", Id: item.Id, PrimaryImageTag: item.ImageTags?["Primary"])
             let images = await PreviewArtwork(client: client, account: account).portraits(for: [portrait])
-            var card: UI = ["uid": item.Id, "personID": "", "personName": item.Name, "castName.text": item.Name,
-                            "castRole.text": "Person profile", "castPhoto.hidden": images[item.Id] == nil,
-                            "castPlaceholder.hidden": images[item.Id] != nil]
-            if let path = images[item.Id] { card["castPhoto.image"] = ["type": "file", "src": path] }
-            return ["variables": ["activeView": "person-profile", "personProfileReturn": a[1],
-                                   "infoCopyAll": PreviewPresentation.infoCopyText(title: item.Name, fields: fields)],
-                    "update": ["relayout": true, "ids": [
-                        "heading": ["text": item.Name + " · Profile"], "postersZone": ["hidden": true],
-                        "resultsZone": ["hidden": true], "hero": ["hidden": true], "episodePanel": ["hidden": true],
-                        "catalogPanel": ["hidden": true], "infoPanel": ["hidden": false],
-                        "windowBackdrop": ["hidden": true], "windowBackdropWash": ["hidden": true],
-                        "castSection": ["hidden": false], "castHeading": ["text": "Person"],
-                        "castRows": ["data": ["type": "basic", "src": [card]]],
-                        "infoRows": ["focus": !rows.isEmpty, "data": ["type": "basic", "src": rows], "placeholder": "No profile metadata available"],
-                        "details": ["hidden": true], "desktop": ["hidden": true], "sources": ["hidden": true],
-                        "status": ["text": "Profile metadata from AIOStreams · ⌘[ Filmography"]
-                    ]]]
+            var (vars, ids) = infoReaderState(fields, cast: [], crew: [], view: "person-profile")
+            vars["personProfileReturn"] = a[1]
+            vars["infoCopyAll"] = PreviewPresentation.infoCopyText(title: item.Name, fields: fields)
+            let path = images[item.Id]
+            let facts = fields.filter { ["Born", "Died", "Birthplace"].contains($0.0) }.map { "\($0.0): \($0.1)" }.joined(separator: " · ")
+            ids.merge([
+                "heading": ["text": item.Name + " · Profile"], "postersZone": ["hidden": true],
+                "resultsZone": ["hidden": true], "hero": ["hidden": true], "episodePanel": ["hidden": true],
+                "catalogPanel": ["hidden": true], "infoPanel": ["hidden": false],
+                "windowBackdrop": ["hidden": true], "windowBackdropWash": ["hidden": true],
+                "castSection": ["hidden": true], "crewSection": ["hidden": true], "profileHeader": ["hidden": false],
+                "infoPeopleHeader": ["hidden": false, "constraints": ["region": "top", "size": ["height": 74], "insets": ["bottom": 5]]],
+                "profileName": ["text": item.Name], "profileFacts": ["text": facts.isEmpty ? "Person profile" : facts],
+                "profilePhoto": path.map { ["hidden": false, "image": ["type": "file", "src": $0]] as UI } ?? ["hidden": true],
+                "profilePlaceholder": ["hidden": path != nil],
+                "details": ["hidden": true], "desktop": ["hidden": true], "sources": ["hidden": true],
+                "status": ["text": "Profile metadata from AIOStreams · ⌘[ Filmography"]
+            ]) { _, new in new }
+            return ["variables": vars, "update": ["relayout": true, "ids": ids]]
 
         case "navigate-back":
             if a.count >= 5, a[0] == "person-profile", a[2] == "filmography" {
@@ -2401,16 +2492,22 @@ enum PreviewPrefetch {
                 vars["focusZone"] = "castRows"
                 result["variables"] = vars
                 if var changes = result["update"] as? UI, var ids = changes["ids"] as? UI {
-                    var cast = ids["castRows"] as? UI ?? [:]
-                    let rows = ((cast["data"] as? UI)?["src"] as? [UI]) ?? []
-                    if rows.contains(where: { $0["uid"] as? String == context.personID }) {
-                        cast["select"] = context.personID
-                        cast["focus"] = true
-                        ids["castRows"] = cast
-                        var info = ids["infoRows"] as? UI ?? [:]
-                        info["focus"] = false
-                        ids["infoRows"] = info
-                    } else { vars["focusZone"] = "infoRows"; result["variables"] = vars }
+                    let creditZone = ["castRows", "crewRows"].first { zone in
+                        let rows = ((ids[zone] as? UI)?["data"] as? UI)?["src"] as? [UI] ?? []
+                        return rows.contains { $0["uid"] as? String == context.personID }
+                    }
+                    if let creditZone {
+                        for zone in ["castRows", "crewRows", "infoRows", "infoReader", "search"] {
+                            var control = ids[zone] as? UI ?? [:]
+                            control["focus"] = zone == creditZone
+                            if ["castRows", "crewRows", "infoRows"].contains(zone) {
+                                control["select"] = zone == creditZone ? context.personID : ""
+                            }
+                            ids[zone] = control
+                        }
+                        vars["focusZone"] = creditZone
+                    } else { vars["focusZone"] = vars["infoFieldFirst"] as? String == "" ? "search" : "infoRows" }
+                    result["variables"] = vars
                     changes["ids"] = ids
                     result["update"] = changes
                 }
@@ -2475,44 +2572,48 @@ enum PreviewPrefetch {
             guard let id = a.first else { return [:] }
             let item = try await client.item(itemID: id)
             let people = PreviewPresentation.cast(item)
-            let portraits = await PreviewArtwork(client: client, account: account).portraits(for: people)
-            var ids: UI = [
-                "hero": ["hidden": true], "episodePanel": ["hidden": true], "infoPanel": ["hidden": false], "catalogPanel": ["hidden": true], "heading": ["text": item.Name + " · Info"],
-                "castSection": ["hidden": people.isEmpty],
-                "status": ["text": "Metadata from AIOStreams · ⌘[ Back"]
-            ]
-            let castRows: [UI] = people.enumerated().map { index, person in
-                let personID = person.Id.flatMap { try? AIOStreamsLink.normalizedID($0) } ?? ""
-                let path = person.Id.flatMap { portraits[$0] }
-                var row: UI = ["uid": personID.isEmpty ? "credit-\(index)" : personID,
-                    "personID": personID, "personName": person.Name ?? "", "castName.text": person.Name ?? "",
-                    "castRole.text": person.Role ?? "", "castPhoto.hidden": path == nil,
-                    "castPlaceholder.hidden": path != nil]
-                if let path { row["castPhoto.image"] = ["type": "file", "src": path] }
-                return row
+            let crew = PreviewPresentation.crew(item)
+            let portraits = await PreviewArtwork(client: client, account: account).portraits(for: people + crew)
+            let castRows = creditRows(people, portraits: portraits, prefix: "cast")
+            let crewRows = creditRows(crew, portraits: portraits, prefix: "crew")
+            // Synopsis first, so the reader shows useful text immediately.
+            let originalFields = PreviewPresentation.extraInfo(item)
+            let fields = originalFields.filter { $0.0 == "Synopsis" } + originalFields.filter { $0.0 != "Synopsis" }
+            var (vars, ids) = infoReaderState(fields, cast: castRows, crew: crewRows, view: "info")
+            let railCount = (people.isEmpty ? 0 : 1) + (crew.isEmpty ? 0 : 1)
+            let height = railCount == 2 ? 209 : (railCount == 1 ? 103 : 0)
+            let allCast = PreviewPresentation.credits(item, actors: true)
+            let allCrew = PreviewPresentation.credits(item, actors: false)
+            func heading(_ name: String, visible: Int, total: Int) -> String {
+                name + (total > visible ? " · \(visible)/\(total)" : "") + " · ↵ Filmography"
             }
-            ids["castHeading"] = ["text": "Cast · ↵ Filmography"]
-            ids["castRows"] = ["data": ["type": "basic", "src": castRows], "focus": false]
-            ids["postersZone"] = ["hidden": true]
-            ids["resultsZone"] = ["hidden": true]
-            ids["details"] = ["hidden": true]
-            ids["desktop"] = ["hidden": true]
-            ids["sources"] = ["hidden": true]
+            ids.merge([
+                "hero": ["hidden": true], "episodePanel": ["hidden": true], "infoPanel": ["hidden": false],
+                "catalogPanel": ["hidden": true], "heading": ["text": item.Name + " · Info"],
+                "infoPeopleHeader": ["hidden": railCount == 0, "constraints": ["region": "top", "size": ["height": height], "insets": ["bottom": 5]]],
+                "castSection": ["hidden": people.isEmpty], "crewSection": ["hidden": crew.isEmpty], "profileHeader": ["hidden": true],
+                "castHeading": ["text": heading("Cast", visible: people.count, total: allCast.count)],
+                "crewHeading": ["text": heading("Crew", visible: crew.count, total: allCrew.count)],
+                "postersZone": ["hidden": true], "resultsZone": ["hidden": true],
+                "details": ["hidden": true], "desktop": ["hidden": true], "sources": ["hidden": true],
+                "status": ["text": "Metadata from AIOStreams · ⌘[ Back"]
+            ]) { _, new in new }
             let backdrop = PreviewArtwork.cachedBackdropPath(key: PreviewArtwork.backdropCacheKey(for: item),
                 directory: PreviewArtwork.cacheDirectory(account: account))
             ids["windowBackdrop"] = backdrop.map { ["hidden": false, "image": ["type": "file", "src": $0]] as UI } ?? ["hidden": true]
             ids["windowBackdropWash"] = ["hidden": backdrop == nil]
-            let fields = PreviewPresentation.extraInfo(item)
-            let rows = PreviewPresentation.infoCopyRows(fields)
-            ids["infoRows"] = ["focus": !rows.isEmpty, "data": ["type": "basic", "src": rows], "placeholder": "No additional metadata"]
-            let credits = people.compactMap { person -> String? in
-                guard let name = person.Name else { return nil }
-                return [name, person.Role].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " — ")
+            func creditText(_ credits: [JellyfinPerson]) -> String {
+                credits.compactMap { person -> String? in
+                    guard let name = person.Name else { return nil }
+                    return [name, person.Role ?? person.Type].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " — ")
+                }.joined(separator: "\n")
             }
-            let allFields = fields + (credits.isEmpty ? [] : [("Cast", credits.joined(separator: "\n"))])
-            return ["variables": ["activeView": "info", "heroID": item.Id, "heroKind": item.Type ?? "",
-                                  "infoCopyAll": PreviewPresentation.infoCopyText(title: item.Name, fields: allFields)],
-                    "update": ["relayout": true, "ids": ids]]
+            let allFields = fields + (allCast.isEmpty ? [] : [("Cast", creditText(allCast))])
+                                   + (allCrew.isEmpty ? [] : [("Crew", creditText(allCrew))])
+            vars["heroID"] = item.Id
+            vars["heroKind"] = item.Type ?? ""
+            vars["infoCopyAll"] = PreviewPresentation.infoCopyText(title: item.Name, fields: allFields)
+            return ["variables": vars, "update": ["relayout": true, "ids": ids]]
         case "hero-season":
             guard a.count >= 2, !a[1].isEmpty else { return [:] }
             return try await heroEpisodes(seriesID: a[0], seasonID: a[1], offset: 0, account: account, client: client, preferredID: a.count > 2 ? a[2] : "", requestID: requestID)
