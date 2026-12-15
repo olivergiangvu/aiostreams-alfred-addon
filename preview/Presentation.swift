@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.0-alpha.3"
+    static let version = "2.0.0-alpha.3.1"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -517,9 +517,10 @@ enum PreviewPresentation {
         rows.removeAll { personTypes.contains($0.0) }
         let directors = (item.People ?? []).filter { $0.Type == "Director" }.compactMap(\.Name)
         if !directors.isEmpty { rows.append(("Director", Array(directors.prefix(5)).joined(separator: ", "))) }
-        // Ratings beyond the five visible in the hero remain accessible.
-        let overflow = ratingBadges(item).dropFirst(5).map(\.fullText)
-        if !overflow.isEmpty { rows.append(("Additional ratings", overflow.joined(separator: " · "))) }
+        // Keep the complete provider list copyable, even if a very long set
+        // cannot fit in the single-line hero at its actual available width.
+        let ratings = ratingBadges(item).map(\.fullText)
+        if !ratings.isEmpty { rows.append(("All ratings", ratings.joined(separator: " · "))) }
         return rows
     }
 
@@ -608,6 +609,22 @@ enum PreviewPresentation {
         let icon: String?
         let value: String
         let fullText: String
+    }
+
+    static let heroRatingSlots = 12
+    // Fit as many badges as the row actually accommodates. Reserve space for
+    // the explicit Info hint only when not every rating can be displayed.
+    static func heroRatingCount(widths: [Double], budget: Double, hintWidth: Double,
+                                spacing: Double = 6) -> Int {
+        let maximum = min(widths.count, heroRatingSlots)
+        for count in (0...maximum).reversed() {
+            let remaining = count < widths.count
+            let used = widths.prefix(count).reduce(0, +)
+                + Double(max(0, count - 1)) * spacing
+                + (remaining ? hintWidth + (count > 0 ? spacing : 0) : 0)
+            if used <= budget { return count }
+        }
+        return 0
     }
 
     static func ratingBadges(_ item: JellyfinItem) -> [RatingBadge] {
