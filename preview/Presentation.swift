@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.0-alpha.3.1"
+    static let version = "2.0.0-alpha.3.2"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -498,13 +498,44 @@ enum PreviewPresentation {
         return fields
     }
 
-    static func cast(_ item: JellyfinItem) -> [JellyfinPerson] {
+    static let creditRailLimit = 8
+
+    static func credits(_ item: JellyfinItem, actors: Bool) -> [JellyfinPerson] {
         var seen = Set<String>()
-        return Array((item.People ?? []).filter { person in
-            guard ["actor", "gueststar"].contains(person.Type?.lowercased() ?? ""),
+        return (item.People ?? []).filter { person in
+            let type = person.Type?.lowercased() ?? ""
+            let isActor = ["actor", "gueststar"].contains(type)
+            guard isActor == actors, !type.isEmpty,
                   let name = person.Name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-            return seen.insert(person.Id ?? name.lowercased()).inserted
-        }.prefix(5))
+            let identity = (person.Id ?? name.lowercased()) + (actors ? "" : "|" + type)
+            return seen.insert(identity).inserted
+        }
+    }
+
+    static func cast(_ item: JellyfinItem) -> [JellyfinPerson] {
+        Array(credits(item, actors: true).prefix(creditRailLimit))
+    }
+
+    static func crew(_ item: JellyfinItem) -> [JellyfinPerson] {
+        Array(credits(item, actors: false).prefix(creditRailLimit))
+    }
+
+    // A single ordered set of keyboard zones. Empty rails never receive focus.
+    static func infoZones(view: String, cast: String, crew: String, field: String) -> [String] {
+        var zones = ["search"]
+        if view == "info" {
+            if !cast.isEmpty { zones.append("castRows") }
+            if !crew.isEmpty { zones.append("crewRows") }
+        }
+        if !field.isEmpty { zones += ["infoRows", "infoReader"] }
+        return zones
+    }
+
+    static func infoNextZone(_ zones: [String], from: String, backwards: Bool, wrap: Bool = false) -> String {
+        guard let index = zones.firstIndex(of: from), !zones.isEmpty else { return zones.first ?? "search" }
+        let next = index + (backwards ? -1 : 1)
+        if zones.indices.contains(next) { return zones[next] }
+        return wrap ? (backwards ? zones.last! : zones.first!) : from
     }
 
     static func extraInfo(_ item: JellyfinItem) -> [(String, String)] {
@@ -524,23 +555,14 @@ enum PreviewPresentation {
         return rows
     }
 
-    // Display chunks must retain the exact original field for clipboard actions.
+    // Each logical field has one selection and one original value. The
+    // scrollable native reader wraps text without splitting or truncation.
     static func infoCopyRows(_ fields: [(String, String)]) -> [[String: String]] {
-        var rows: [[String: String]] = []
-        for (label, value) in fields {
-            var chunks: [String] = []
-            var line = ""
-            for word in value.split(whereSeparator: \.isWhitespace) {
-                if !line.isEmpty && line.count + word.count + 1 > 280 { chunks.append(line); line = "" }
-                line += (line.isEmpty ? "" : " ") + word
+        fields.filter { !$0.1.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .enumerated().map { index, field in
+                ["uid": "info-\(index)", "infoLabel.text": field.0,
+                 "copyLabel": field.0, "copyValue": field.1]
             }
-            if !line.isEmpty { chunks.append(line) }
-            for (index, chunk) in chunks.enumerated() {
-                rows.append(["uid": "info-\(rows.count)", "infoLabel.text": index == 0 ? label : "",
-                             "infoValue.text": chunk, "copyLabel": label, "copyValue": value])
-            }
-        }
-        return rows
     }
 
     static func infoCopyText(title: String, fields: [(String, String)]) -> String {
@@ -804,7 +826,7 @@ enum PreviewPresentation {
             "catalogPicker": ["catalogRows", "catalogFilter", "catalogFavorite"],
             "source": ["sourceRows", "sourceFilter", "sourceNative", "sourceRefresh", "sourceFilterClear"],
             "settings": ["settingBrowse", "settingDetail", "settingPrefetch", "clearMetadata", "clearArtwork", "settingSearch", "settingHome", "settingTimings", "settingPinOrder", "diagnosticRun", "diagnosticCopy", "settingsDone"],
-            "info": ["infoRows", "castRows", "search"], "person-profile": ["infoRows", "search"]
+            "info": ["castRows", "crewRows", "infoRows", "infoReader", "search"], "person-profile": ["infoRows", "infoReader", "search"]
         ]
         let choices = targets[view] ?? ["search"]
         return choices.contains(preferred) ? preferred : choices[0]
