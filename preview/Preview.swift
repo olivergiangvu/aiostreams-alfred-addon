@@ -1411,20 +1411,38 @@ enum PreviewPrefetch {
         let ratings = PreviewPresentation.ratingBadges(item)
         let assetRoot = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
             .appendingPathComponent("AIOStreams.alfredui/assets/ratings")
-        for index in 0..<5 {
+        let assets: [URL?] = ratings.map { rating in
+            guard let icon = rating.icon else { return nil }
+            let url = assetRoot.appendingPathComponent(icon + ".svg")
+            return FileManager.default.fileExists(atPath: url.path) ? url : nil
+        }
+        let font = NSFont.systemFont(ofSize: 12, weight: .medium)
+        let hint = "More in Info"
+        let hintFont = NSFont.systemFont(ofSize: 11)
+        let widths = ratings.enumerated().map { index, rating -> Double in
+            let hasLogo = assets[index] != nil
+            let text = hasLogo ? rating.value : rating.fullText
+            return Double(ceil((text as NSString).size(withAttributes: [.font: font]).width))
+                + (hasLogo ? 28 : 0) + 3
+        }
+        // 900pt window less foreground padding, hero insets and poster column.
+        // Leave a small safety margin for native label metrics.
+        let visible = PreviewPresentation.heroRatingCount(widths: widths, budget: 690,
+            hintWidth: Double(ceil((hint as NSString).size(withAttributes: [.font: hintFont]).width)) + 4)
+        for index in 0..<PreviewPresentation.heroRatingSlots {
             let key = "rating\(index)"
-            guard index < ratings.count else {
+            guard index < visible else {
                 ids[key] = ["hidden": true]
                 continue
             }
             let rating = ratings[index]
-            let asset = rating.icon.map { assetRoot.appendingPathComponent($0 + ".svg") }
-            let hasLogo = asset.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+            let asset = assets[index]
             ids[key] = ["hidden": false]
-            ids[key + "Value"] = ["text": hasLogo ? rating.value : rating.fullText]
-            ids[key + "Icon"] = hasLogo ? ["hidden": false, "image": ["type": "file", "src": asset!.path]] : ["hidden": true]
+            ids[key + "Value"] = ["text": asset == nil ? rating.fullText : rating.value, "tooltip": rating.fullText]
+            ids[key + "Icon"] = asset.map { ["hidden": false, "image": ["type": "file", "src": $0.path]] as UI } ?? ["hidden": true]
         }
-        ids["ratingOverflow"] = ["hidden": ratings.count <= 5, "text": "+\(max(0, ratings.count - 5))"]
+        ids["ratingOverflow"] = ["hidden": visible == ratings.count, "text": hint,
+                                 "tooltip": ratings.map(\.fullText).joined(separator: " · ")]
         ids["heroScores"] = ["hidden": ratings.isEmpty]
         var variables: UI = ["activeView": series ? "hero" : "movie", "heroID": id, "heroKind": type,
                              "heroResume": String(targetResume), "heroTargetID": targetID, "heroTargetKind": targetType,
