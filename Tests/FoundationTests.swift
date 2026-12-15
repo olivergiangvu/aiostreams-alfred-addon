@@ -67,6 +67,24 @@ private final class FavoriteTestProtocol: URLProtocol, @unchecked Sendable {
         defer { favoriteSession.invalidateAndCancel() }
         var favoriteClient = try JellyfinClient(server: "https://example.invalid/jellyfin/mount", deviceID: "test", session: favoriteSession)
         try favoriteClient.restoreSession(JellyfinLogin(User: JellyfinUser(Id: "test", Name: nil), AccessToken: "dummy"))
+        // Stream copy must preserve the exact source URL (especially signed HLS),
+        // reject item aliases and use the selected version for authenticated fallback.
+        let direct = try JSONDecoder().decode(JellyfinMediaSource.self, from: Data("""
+        {"Id":"\(id)","aiostreams":{"id":"\(source)"},"Path":"https://media.example.invalid/live/master.m3u8?sig=a%2Bb&x=1"}
+        """.utf8))
+        let copiedDirect = try favoriteClient.copyStreamLink(itemID: id, source: direct)
+        assert(copiedDirect.absoluteString == "https://media.example.invalid/live/master.m3u8?sig=a%2Bb&x=1")
+        let fallback = try JSONDecoder().decode(JellyfinMediaSource.self, from: Data("""
+        {"Id":"\(id)","aiostreams":{"id":"\(source)"},"Path":"file:///private/movie.mkv"}
+        """.utf8))
+        let copiedFallback = try favoriteClient.copyStreamLink(itemID: id, source: fallback)
+        assert(copiedFallback.path == "/jellyfin/mount/Videos/\(id)/stream")
+        let streamQuery = Dictionary(uniqueKeysWithValues: (URLComponents(url: copiedFallback, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+        assert(streamQuery == ["static": "true", "MediaSourceId": source, "ApiKey": "dummy"])
+        let alias = try JSONDecoder().decode(JellyfinMediaSource.self, from: Data("{\"Id\":\"\(id)\"}".utf8))
+        do { _ = try favoriteClient.copyStreamLink(itemID: id, source: alias); fatalError("Alias accepted") } catch AIOClientError.invalidID {}
+        let notice = try JSONDecoder().decode(JellyfinMediaSource.self, from: Data("{\"Id\":\"\(source)\",\"Type\":\"Placeholder\"}".utf8))
+        do { _ = try favoriteClient.copyStreamLink(itemID: id, source: notice); fatalError("Notice accepted") } catch AIOClientError.invalidID {}
         let favoritePage = try await favoriteClient.favorites(start: 12)
         assert(favoritePage.TotalRecordCount == 13 && favoritePage.Items.first?.UserData?.IsFavorite == true)
         let favoriteBefore = try await favoriteClient.favoriteState(itemID: id)
