@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.0-alpha.3.6"
+VERSION = "2.0.0-alpha.3.7"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -78,7 +78,7 @@ def action(*args):
             {"type": "json", "src": {"update": {"relayout": False, "ids": {"status": {"text": "Resolving stream link…"}}}}},
             {"type": "script", "src": "run", "args": ["ui", *args], "async": True},
         ]
-    if args[0] in ("init", "focus-content", "focus-filter", "help-toggle", "focus-zone", "window-tab", "info-focus", "info-selection", "copy-source-filename", "copy-info", "source-filter", "diagnostic-copy"):
+    if args[0] in ("init", "focus-content", "focus-filter", "help-toggle", "focus-zone", "window-tab", "detail-arrow", "info-focus", "info-selection", "copy-source-filename", "copy-info", "source-filter", "diagnostic-copy"):
         return {"type": "script", "src": "run", "args": ["ui", *args], "async": False}
     # Match Popped's short begin + asynchronous load pattern.
     return [
@@ -257,13 +257,31 @@ def ui():
     hero_selected = tuple("{value:heroRows.selected." + field + "}" for field in ("itemID", "kind", "resume"))
     hero_image = {"type": "imageview", "id": "heroImage", "resize": "fit", "cornerradius": 7,
                   "constraints": {"position": "centre", "size": {"width": 120, "height": 180}}}
-    hero_buttons = inline("horizontal", [
+    def arrow_action_row(controls, widths, *, episode=False):
+        names = [control["id"] for control in controls]
+        rows = []
+        for index, control in enumerate(controls):
+            identifier = names[index]
+            # Scope each arrow to the actual button, not a stale focus variable.
+            arrows = [shortcut("↑", focus("heroRows" if episode else "search")),
+                      shortcut("↓", action("focus-zone", "{var:activeView}|{var:contentFocus}|{var:sourceLoadingActive}|{var:helpOpen}|{var:infoCastFirst}|{var:infoCrewFirst}|{var:infoFieldFirst}|{var:infoFieldSelected}"))]
+            if index > 0:
+                arrows.append(shortcut("←", action("detail-arrow", "{var:activeView}", identifier, "left", "{var:heroTargetKind}")))
+            elif episode:
+                arrows.append(shortcut("←", focus("heroRows")))
+            if index + 1 < len(names):
+                arrows.append(shortcut("→", action("detail-arrow", "{var:activeView}", identifier, "right", "{var:heroTargetKind}")))
+            # Keep the original buttons and action events; only add a shortcut scope.
+            rows.append(view("stack", [control], id=identifier + "ArrowZone", shortcuts=arrows,
+                             constraints={"size": {"width": widths[index], "height": 30}}))
+        return rows
+    hero_buttons = inline("horizontal", arrow_action_row([
         icon_button("heroPlay", "Play", "play.fill", action("open", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", ""),
                     constraints={"size": {"width": 150, "height": 28}}),
         icon_button("heroSources", "Sources", "list.bullet.rectangle", action("sources", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", "", "{var:activeView}", "{var:heroSourceTitle}")),
         icon_button("heroDesktop", "Desktop", "display", action("details", "{var:heroID}", "{var:heroKind}", "{var:heroResume}", "")),
         icon_button("heroMore", "Info", "info.circle", action("hero-info", "{var:heroID}"))
-    ], spacing=6, shortcuts=[*tab_content(), *tab_focus("search", backwards=True)])
+    ], [150, 75, 75, 50]), spacing=6)
     hero_text = inline("vertical", [
         sized(view("stack", [
             label("heroTitle", size=24, weight="bold", colour="#FFFFFF",
@@ -319,17 +337,17 @@ def ui():
                          events=native_activation("heroRows", hero_activate, episode_changed), behaviour=click_selection,
                          accessibility={"label": "Episodes. Click to select; click the focused episode or press Return to play."})
     hero_rows_zone = view("stack", [hero_rows], id="heroRowsZone",
-                          shortcuts=keys("heroRows", hero_activate))
+                          shortcuts=[k for k in keys("heroRows", hero_activate) if k["shortcut"] not in ("⇥", "\t", "⇧⇥", "⇧\t")] + [shortcut("←", focus("search")), shortcut("→", focus("episodePlay"))])
     # At the 900pt default window the right pane is ~490 x 276pt.
     # Let imageview fill the allocated region, not a fixed 370pt inner box.
     episode_art = view("stack", [
         {"type": "imageview", "id": "episodeImage", "resize": "fit", "cornerradius": 8}
     ], background="#19191D", cornerradius=8, cliptobounds=True)
-    episode_controls = inline("horizontal", [
+    episode_controls = inline("horizontal", arrow_action_row([
         button("episodePlay", "Play", hero_activate, tooltip="⌘P", constraints={"size": {"width": 150, "height": 30}}),
         button("heroEpisodeSources", "Sources", action("sources", *hero_selected, "", "episode", "{value:heroRows.selected.sourceContext}"), tooltip="⌘S"),
         button("episodeDesktop", "Desktop", action("details", *hero_selected, ""), tooltip="⌘D")
-    ], spacing=7, shortcuts=[*tab_focus("search"), *tab_content(backwards=True)])
+    ], [150, 75, 75], episode=True), spacing=7)
     # Border supports one component per region. Keep title and facts in a
     # sequential vertical header, not several competing top regions.
     episode_detail_header = inline("vertical", [
@@ -373,7 +391,8 @@ def ui():
                           events=native_activation("seasonGrid", season_activate), behaviour=click_selection, accessibility={"label": "Seasons"})
     compact_focus(season_grid, "seasonCell", "seasonFrame")
     season_grid["cell"]["init"].update({"seasonCount.hidden": True, "seasonCountText.text": ""})
-    season_zone = view("stack", [season_grid], id="seasonZone", hidden=True, shortcuts=keys("seasonGrid", season_activate, grid=True))
+    season_zone = view("stack", [season_grid], id="seasonZone", hidden=True,
+                       shortcuts=[k for k in keys("seasonGrid", season_activate, grid=True) if k["shortcut"] not in ("↑", "↓", "⇥", "\t", "⇧⇥", "⇧\t")] + [shortcut("↑", focus("heroMore"))])
     movie_summary = inline("vertical", [
         sized(label("movieTagline", size=15, weight="semibold", linebreak="wordwrap"), 30),
         label("movieCreditsHeading", "Cast", size=12, secondary=True),
@@ -392,9 +411,9 @@ def ui():
         ]), "centre")
     ], id="hero", hidden=True)
     def info_focus(origin, direction):
-        return action("info-focus", "{var:activeView}", origin, direction,
+        return action("info-focus", "|".join(("{var:activeView}", origin, direction,
                       "{var:infoCastFirst}", "{var:infoCrewFirst}", "{var:infoFieldFirst}",
-                      "{value:infoRows.selected.uid}", "{var:infoFieldLast}", "{var:infoFieldSelected}")
+                      "{value:infoRows.selected.uid}", "{var:infoFieldLast}", "{var:infoFieldSelected}")))
     def credit_section(prefix, title):
         target = prefix + "Rows"
         activate = action("person-open", "{var:activeView}", "{value:" + target + ".selected.personID}",
@@ -419,8 +438,7 @@ def ui():
         zone = view("stack", [rows], id=prefix + "Zone", shortcuts=[
             shortcut("←", move(target, "left")), shortcut("→", move(target, "right")),
             shortcut("↩", activate), shortcut("↑", info_focus(target, "up")),
-            shortcut("↓", info_focus(target, "down")),
-            *tab_keys(info_focus(target, "cycle")), *tab_keys(info_focus(target, "previous"), backwards=True)])
+            shortcut("↓", info_focus(target, "down"))])
         return view("border", [
             region(label(prefix + "Heading", title, size=13, weight="semibold"), "top", {"height": 18}, bottom=2),
             region(zone, "centre")
@@ -447,8 +465,7 @@ def ui():
         accessibility={"label": "Person profile — open filmography"})
     profile_zone = view("stack", [profile_portrait], id="profilePortraitZone", shortcuts=[
         shortcut("↩", profile_activate), shortcut("↑", info_focus("profilePortrait", "up")),
-        shortcut("↓", info_focus("profilePortrait", "down")), shortcut("→", info_focus("profilePortrait", "down")),
-        *tab_keys(info_focus("profilePortrait", "cycle")), *tab_keys(info_focus("profilePortrait", "previous"), backwards=True)])
+        shortcut("↓", info_focus("profilePortrait", "down")), shortcut("→", info_focus("profilePortrait", "down"))])
     profile_header = view("stack", [profile_zone], id="profileHeader", hidden=True, padding=4)
     info_row = view("border", [
         region(label("infoLabel", size=12, weight="medium"), "centre")
@@ -463,16 +480,14 @@ def ui():
                        "{var:infoReadLabel}", "{var:infoReadValue}")
     info_zone = view("stack", [info_rows], id="infoFieldsZone", shortcuts=[
         shortcut("↑", info_focus("infoRows", "up")), shortcut("↓", info_focus("infoRows", "down")),
-        shortcut("→", info_focus("infoRows", "next")), shortcut("⌘C", info_copy), shortcut("↩", info_copy),
-        *tab_keys(info_focus("infoRows", "cycle")), *tab_keys(info_focus("infoRows", "previous"), backwards=True)])
+        shortcut("→", info_focus("infoRows", "next")), shortcut("⌘C", info_copy), shortcut("↩", info_copy)])
     reader_zone = view("border", [
         region(label("infoReaderHeading", "Details", size=13, weight="semibold"), "top", {"height": 20}),
         region({"type": "textarea", "id": "infoReader", "editable": False, "selectable": True,
                 "background": None, "font": {"size": 12}, "behaviour": {"mode": "replace", "scroll": "start"},
                 "textinsets": {"horizontal": 3, "vertical": 2}, "autoadjustcontentinsets": False}, "centre")
     ], id="infoReaderZone", shortcuts=[
-        shortcut("←", info_focus("infoReader", "previous")), shortcut("⌘C", info_copy), shortcut("↩", info_copy),
-        *tab_keys(info_focus("infoReader", "cycle")), *tab_keys(info_focus("infoReader", "previous"), backwards=True)])
+        shortcut("←", info_focus("infoReader", "previous")), shortcut("⌘C", info_copy), shortcut("↩", info_copy)])
     info_panel = view("border", [
         region(view("stack", [
             view("border", [region(cast_section, "top", {"height": CREDIT_RAIL_HEIGHT}),
@@ -782,8 +797,7 @@ def ui():
     ], id="root", cliptobounds=True,
         events=[event("preload", action("init", "{var:query}")),
                 event("launched", action("launch", "{var:query}"))],
-        shortcuts=[*tab_keys(action("window-tab", "{var:activeView}|{var:focusZone}|{var:contentFocus}|{var:sourceLoadingActive}|{var:helpOpen}|{var:infoCastFirst}|{var:infoCrewFirst}|{var:infoFieldFirst}|{var:infoFieldSelected}")),
-                   shortcut("⌘L", focus("search")),
+        shortcuts=[shortcut("⌘L", focus("search")),
                    shortcut("⌘F", action("focus-filter", "{var:activeView}", "{var:sourceLoadingActive}", "{var:helpOpen}")),
                    shortcut("⌘⇧F", source_filter_clear),
                    shortcut("⌘K", help_action(True)),
@@ -989,9 +1003,7 @@ def validate_navigation_layout(document):
         assert global_keys[key][1]["args"][2:] == ["setting-toggle", "{var:activeView}", value]
     for key, value in (("⌘⌥4", "metadata"), ("⌘⌥5", "artwork")):
         assert global_keys[key][1]["args"][2:] == ["setting-clear", "{var:activeView}", value]
-    assert set(global_keys) == ROOT_SHORTCUTS | {"⇥", "\t"}, (set(global_keys) ^ (ROOT_SHORTCUTS | {"⇥", "\t"}))
-    for key in ("⇥", "\t"):
-        assert global_keys[key]["args"][1] == "window-tab"
+    assert set(global_keys) == ROOT_SHORTCUTS, (set(global_keys) ^ ROOT_SHORTCUTS)
     rendered_buttons = {identifier for identifier, node in components.items() if node["type"] == "button"}
     assert rendered_buttons == set(BUTTON_SHORTCUTS), (rendered_buttons ^ set(BUTTON_SHORTCUTS))
     for identifier in rendered_buttons:
@@ -1023,8 +1035,10 @@ def validate_navigation_layout(document):
     for identifier, target in (("castZone", "castRows"), ("crewZone", "crewRows"),
                                ("infoFieldsZone", "infoRows"), ("infoReaderZone", "infoReader"), ("profilePortraitZone", "profilePortrait")):
         scoped = {entry["shortcut"]: entry["action"] for entry in components[identifier]["shortcuts"]}
-        for key in ("⇥", "\t"):
-            assert scoped[key]["args"][1:5] == ["info-focus", "{var:activeView}", target, "cycle"], identifier
+        assert not {"⇥", "\t", "⇧⇥"}.intersection(scoped), identifier
+        key = "←" if target == "infoReader" else "↑"
+        assert scoped[key]["args"][1] == "info-focus"
+        assert scoped[key]["args"][-1].split("|")[1] == target
     search_tab = {entry["shortcut"]: entry["action"] for entry in components["searchInputZone"]["shortcuts"]}
     assert search_tab["⇥"]["args"][1] == "focus-zone"
     assert search_tab["⇥"]["args"][-1].split("|")[-4:] == ["{var:infoCastFirst}", "{var:infoCrewFirst}", "{var:infoFieldFirst}", "{var:infoFieldSelected}"]
@@ -1069,9 +1083,15 @@ def validate_navigation_layout(document):
     assert global_keys["⌘K"]["args"][1] == "help-toggle"
     assert global_keys["⌘↓"]["args"][1] == "focus-zone"
     assert len(global_keys["⌘R"][1]["args"]) == 11
-    for identifier in ("resultsZone", "postersZone", "seasonZone", "heroRowsZone"):
+    for identifier in ("resultsZone", "postersZone"):
         scoped = {key["shortcut"] for key in components[identifier]["shortcuts"]}
         assert "⇥" in scoped and "⇧⇥" in scoped, identifier
+    for identifier in ("seasonZone", "heroRowsZone"):
+        scoped = {key["shortcut"] for key in components[identifier]["shortcuts"]}
+        assert {"↑", "←", "→"}.issubset(scoped) and "⇥" not in scoped, identifier
+    for identifier in ("heroPlay", "heroSources", "heroDesktop", "heroMore", "episodePlay", "heroEpisodeSources", "episodeDesktop"):
+        scoped = {key["shortcut"] for key in components[identifier + "ArrowZone"]["shortcuts"]}
+        assert {"↑", "↓"}.issubset(scoped), identifier
     assert components["searchScopes"]["hidden"] is True
     search_group_ids = {node.get("id") for node in walk(components["searchGroup"])}
     toolbar_ids = {node.get("id") for node in walk(components["navigationToolbar"])}
