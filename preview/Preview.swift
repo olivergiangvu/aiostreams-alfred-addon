@@ -863,17 +863,17 @@ enum PreviewPrefetch {
             case "catalogPicker":
                 legend = "↵ Open · ⌘⇧P Pin / Unpin · ⌥1–6 Category · ⌘F Filter · ⌘[ Back"
             case "season":
-                legend = "↵ Episodes · ⌘←/→ Seasons · ⌘P Play · ⌘S Sources · ⌘[ Back"
+                legend = "↑↓ Sections · ←→ Select · ↵ Episodes / Action · ⌘←/→ Seasons · ⌘[ Back"
             case "hero":
-                legend = "↵ Play · ⌘S Sources · ⌘⇧B Favorites · ⌘↑ Seasons · ⌘←/→ Page"
+                legend = "↑↓ Episodes · ←→ List / Actions · ↵ Play / Action · ⌘↑ Seasons · ⌘←/→ Page"
             case "movie":
                 legend = "⌘P Play · ⌘S Sources · ⌘⇧B Favorites · ⌘I Info · ⌘[ Back"
             case "source":
                 legend = "↵ Play · ⌘F Filter · ⌘⇧F Clear · ⌘R Refresh · ⌘C Copy Link · ⌘[ Back"
             case "info":
-                legend = "⇥ Cycle focus · ↑↓←→ Navigate · ↵ Open / Copy · ⌘C Copy · ⌘[ Back"
+                legend = "↑↓ Sections / Fields · ←→ Select / Read · ↵ Open / Copy · ⌘L Search · ⌘[ Back"
             case "person-profile":
-                legend = "↵ Profile: Filmography · ⇥ Cycle focus · ↑↓ Navigate · ⌥4 Filmography · ⌘[ Back"
+                legend = "↑↓ Sections / Fields · ←→ Read / Fields · ↵ Open / Copy · ⌥4 Filmography · ⌘[ Back"
             case "settings":
                 legend = "⌘⌥7 Home · ⌘⌥8 Timing · ⌘⌥9 Catalog order · ⌘⌥D Checks · ⌘[ Done"
             default:
@@ -1378,7 +1378,7 @@ enum PreviewPrefetch {
         return result
     }
 
-    static func detail(_ id: String, account: PreviewAccount, client: JellyfinClient, preferredSeasonID: String = "", seasonOffset: Int = 0, requestID: String? = nil) async throws -> UI {
+    static func detail(_ id: String, account: PreviewAccount, client: JellyfinClient, preferredSeasonID: String = "", seasonOffset: Int? = nil, requestID: String? = nil) async throws -> UI {
         let selected = try await client.item(itemID: id)
         let canonical = PreviewPresentation.detailID(selected)
         if selected.Type == "Episode", canonical != selected.Id,
@@ -1390,7 +1390,7 @@ enum PreviewPrefetch {
     }
 
     static func hero(_ item: JellyfinItem, account: PreviewAccount, client: JellyfinClient,
-                     episode: JellyfinItem? = nil, preferredSeasonID: String = "", seasonOffset: Int = 0, requestID: String? = nil) async throws -> UI {
+                     episode: JellyfinItem? = nil, preferredSeasonID: String = "", seasonOffset: Int? = nil, requestID: String? = nil) async throws -> UI {
         let id = try AIOStreamsLink.normalizedID(item.Id)
         let type = item.Type ?? ""
         let series = type == "Series"
@@ -1415,8 +1415,10 @@ enum PreviewPrefetch {
             playLabel = (targetResume > 0 ? "Resume " : "Play ") + code
         } else { playLabel = targetResume > 0 ? "Resume" : "Play" }
         let allSeasonItems = (seasonPage?.Items ?? []).filter { $0.Type == "Season" && (try? AIOStreamsLink.normalizedID($0.Id)) != nil }
-        let preferredIndex = allSeasonItems.firstIndex { (try? AIOStreamsLink.normalizedID($0.Id)) == preferredSeasonID }
-        let seasonStart = PreviewPresentation.seasonPageStart(total: allSeasonItems.count, requested: seasonOffset, preferredIndex: preferredIndex)
+        let preferredIndex = PreviewPresentation.preferredSeasonIndex(allSeasonItems, explicitID: preferredSeasonID,
+            episode: resolvedEpisode, manualPage: seasonOffset != nil)
+        let preferredID = preferredIndex.flatMap { index in try? AIOStreamsLink.normalizedID(allSeasonItems[index].Id) } ?? ""
+        let seasonStart = PreviewPresentation.seasonPageStart(total: allSeasonItems.count, requested: seasonOffset ?? 0, preferredIndex: preferredIndex)
         let seasonItems = Array(allSeasonItems.dropFirst(seasonStart).prefix(PreviewPresentation.seasonPageSize))
         // Only request episodes when the aired-only ratio cannot establish
         // total progress. One bounded batch for the entire show, not N seasons.
@@ -1538,7 +1540,7 @@ enum PreviewPrefetch {
                 return row
             }
             let availableSeasonIDs = seasons.compactMap { $0["uid"] as? String }
-            if let selectedID = PreviewPresentation.restoredSelection(preferred: preferredSeasonID, available: availableSeasonIDs) ?? availableSeasonIDs.first {
+            if let selectedID = PreviewPresentation.restoredSelection(preferred: preferredID, available: availableSeasonIDs) ?? availableSeasonIDs.first {
                 variables["activeView"] = "season"
                 variables["clickArm"] = PreviewPresentation.initialClickArm(target: "seasonGrid", uid: selectedID)
                 ids["seasonZone"] = ["hidden": false]
@@ -2216,6 +2218,7 @@ enum PreviewPrefetch {
                         "castRows": ["select": ""], "crewRows": ["select": ""], "profilePortrait": ["select": ""]]]]
         }
         if command == "info-focus" {
+            if a.count == 1 { a = a[0].components(separatedBy: "|") }
             guard a.count == 9, ["info", "person-profile"].contains(a[0]) else { return [:] }
             let zones = PreviewPresentation.infoZones(view: a[0], cast: a[3], crew: a[4], field: a[5])
             let origin = a[1], direction = a[2]
