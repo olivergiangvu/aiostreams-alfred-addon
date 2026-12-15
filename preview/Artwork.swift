@@ -36,7 +36,7 @@ struct PreviewArtwork {
     // Source headers reuse hashed artwork filenames, never URLs or raw metadata.
     // The index is account-scoped, bounded and lives alongside the artwork cache.
     private static func sourceDirectory(_ account: PreviewAccount) -> URL {
-        cacheDirectory(account: account).appendingPathComponent("source-context-v1", isDirectory: true)
+        cacheDirectory(account: account).appendingPathComponent("source-context-v2", isDirectory: true)
     }
 
     private static func sourceFile(_ account: PreviewAccount, itemID: String) -> URL? {
@@ -46,10 +46,8 @@ struct PreviewArtwork {
 
     static func rememberSourceContext(_ item: JellyfinItem, for itemID: String? = nil, account: PreviewAccount) {
         guard let file = sourceFile(account, itemID: itemID ?? item.Id) else { return }
-        let series = item.Type == "Episode" && item.SeriesId != nil && item.SeriesPrimaryImageTag != nil
-        let posterID = series ? (item.SeriesId ?? item.Id) : item.Id
-        let posterTag = series ? item.SeriesPrimaryImageTag : item.ImageTags?["Primary"]
-        var names = ["poster": digest(posterID + "|" + (posterTag ?? "")) + ".jpg"]
+        var names: [String: String] = [:]
+        if let key = backdropCacheKey(for: item) { names["backdrop"] = key + ".jpg" }
         if let tag = item.ImageTags?["Logo"], !tag.isEmpty {
             names["logo"] = digest(item.Id + "|" + tag + "|Logo|v1") + ".png"
         } else if let id = item.ParentLogoItemId, let tag = item.ParentLogoImageTag, !tag.isEmpty {
@@ -72,17 +70,17 @@ struct PreviewArtwork {
         } catch { /* Optional artwork context. */ }
     }
 
-    static func sourceContext(account: PreviewAccount, itemID: String) -> (paths: [String: String], needsArtwork: Bool) {
+    static func sourceContext(account: PreviewAccount, itemID: String, includeBackdrop: Bool = true) -> (paths: [String: String], needsArtwork: Bool) {
         guard let file = sourceFile(account, itemID: itemID),
               let bytes = try? Data(contentsOf: file), bytes.count <= 512,
               let names = try? JSONDecoder().decode([String: String].self, from: bytes) else { return ([:], true) }
         var paths: [String: String] = [:]
-        for (role, name) in names where ["poster", "logo"].contains(role) {
+        for (role, name) in names where role == "logo" || (role == "backdrop" && includeBackdrop) {
             guard name.range(of: "^[0-9a-f]{64}\\.(jpg|png)$", options: .regularExpression) != nil else { continue }
             let url = cacheDirectory(account: account).appendingPathComponent(name)
             if FileManager.default.fileExists(atPath: url.path) { paths[role] = url.path }
         }
-        return (paths, paths["poster"] == nil || (names["logo"] != nil && paths["logo"] == nil))
+        return (paths, (names["logo"] != nil && paths["logo"] == nil) || (includeBackdrop && names["backdrop"] != nil && paths["backdrop"] == nil))
     }
 
     init(client: JellyfinClient, account: PreviewAccount) {
@@ -173,6 +171,33 @@ struct PreviewArtwork {
         }
         if !cacheOnly { prune() }
         return result
+    }
+
+    // Source flow never downloads portrait posters. Use the same keys and
+    // bounded artwork session as the detail screen.
+    func sourceAssets(for item: JellyfinItem, includeBackdrop: Bool) async {
+        defer { session.finishTasksAndInvalidate() }
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                 attributes: [.posixPermissions: 0o700])
+        var jobs: [HeroJob] = []
+        if let tag = item.ImageTags?["Logo"], !tag.isEmpty { jobs.append(.logo(item.Id, tag)) }
+        else if let id = item.ParentLogoItemId, let tag = item.ParentLogoImageTag, !tag.isEmpty {
+            jobs.append(.logo(id, tag))
+        }
+        if includeBackdrop {
+            if let tag = item.BackdropImageTags?.first, !tag.isEmpty { jobs.append(.backdrop(item.Id, tag)) }
+            else if let id = item.ParentBackdropItemId, let tag = item.ParentBackdropImageTags?.first, !tag.isEmpty {
+                jobs.append(.backdrop(id, tag))
+            }
+        }
+        let _: [String: String] = await bounded(jobs) { job in
+            switch job {
+            case .logo(let id, let tag): return ("logo", await fetch(id: id, tag: tag, watched: false, kind: "Logo"))
+            case .backdrop(let id, let tag): return ("backdrop", await fetch(id: id, tag: tag, watched: false, kind: "Backdrop"))
+            case .poster: return ("unused", nil)
+            }
+        }
+        prune()
     }
 
     func seasonPaths(for items: [JellyfinItem], progress: [String: Int]) async -> [String: String] {
