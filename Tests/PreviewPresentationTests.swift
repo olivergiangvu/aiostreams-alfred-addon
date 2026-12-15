@@ -721,6 +721,15 @@ import Foundation
         assert(namedContext.heading == "More Like This")
         assert(PreviewPresentation.similarSearchDown(view: "grid", mode: "similar", loading: false, help: false) == "similarRefresh")
         assert(PreviewPresentation.searchFocusTarget(view: "grid", mode: "similar") == "similarSearch")
+        assert(!PreviewPresentation.progressivePosterArtwork(grid: true, currentRequest: true, mode: "similar"))
+        assert(PreviewPresentation.progressivePosterArtwork(grid: true, currentRequest: true, mode: "search"))
+        assert(PreviewPresentation.progressivePosterArtwork(grid: true, currentRequest: true, mode: "resume"))
+        assert(!PreviewPresentation.progressivePosterArtwork(grid: true, currentRequest: false, mode: "search"))
+        assert(!PreviewPresentation.progressivePosterArtwork(grid: false, currentRequest: true, mode: "search"))
+        assert(PreviewPresentation.similarInitialSelection(preferred: "b", available: ["a", "b"]) == "b")
+        assert(PreviewPresentation.similarInitialSelection(preferred: "missing", available: ["a", "b"]) == "a")
+        assert(PreviewPresentation.similarInitialSelection(preferred: "", available: ["a"]) == "a")
+        assert(PreviewPresentation.similarInitialSelection(preferred: "a", available: []) == nil)
         let topPosters = "p1|p2|p3|p4|p5|p6"
         for selected in ["p1", "p6", ""] {
             assert(PreviewPresentation.posterGridUpTarget(view: "grid", mode: "similar", selected: selected, topUIDs: topPosters, loading: false, help: false) == "similarRefresh")

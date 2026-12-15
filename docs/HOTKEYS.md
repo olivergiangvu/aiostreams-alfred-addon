@@ -55,3 +55,5 @@ Alpha.4.10: More Like This uses a native Search Down action on its local Search 
 Alpha.4.11: Similar has its own static Search scope with the same appearance as normal Search. Down targets Refresh; Refresh Up targets that Search field, Down targets posters, Return shares Cmd+R. Cmd+L and Cmd+F route to the visible Search field. No live shortcut-array changes.
 
 Alpha.4.12: More Like This poster grid Up on first row returns to Refresh; Up on second row selects above. Normal poster grids keep selectup. Search/Refresh native arrows and Cmd+R unchanged. Poster selection is retained across header focus changes.
+
+Alpha.4.13: More Like This retains 4.12 shortcuts, now renders one explicitly selected poster page with no background UI artwork replacement. Missing artwork may retain a placeholder until the next page render/refresh. Other screens unchanged in artwork policy.

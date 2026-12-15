@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.0-alpha.4.12"
+    static let version = "2.0.0-alpha.4.13"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -511,6 +511,16 @@ enum PreviewPresentation {
             return value
         }
     }
+    // Keep Similar's interactive DataView stable after its initial render.
+    // Other browse screens retain their established progressive behavior.
+    static func progressivePosterArtwork(grid: Bool, currentRequest: Bool, mode: String) -> Bool {
+        grid && currentRequest && mode != "similar"
+    }
+    static func similarInitialSelection(preferred: String, available: [String]) -> String? {
+        if !preferred.isEmpty && available.contains(preferred) { return preferred }
+        return available.first
+    }
+
     static func similarSearchDown(view: String, mode: String, loading: Bool, help: Bool) -> String? {
         view == "grid" && mode == "similar" && !loading && !help ? "similarRefresh" : nil
     }

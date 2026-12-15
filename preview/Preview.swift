@@ -1207,7 +1207,8 @@ enum PreviewPrefetch {
         if requestID.map(PreviewRequest.current) == true {
             for item in media.prefix(12) { PreviewArtwork.rememberSourceContext(item, account: account) }
         }
-        let progressive = grid && requestID.map(PreviewRequest.current) == true
+        let progressive = PreviewPresentation.progressivePosterArtwork(grid: grid,
+            currentRequest: requestID.map(PreviewRequest.current) == true, mode: mode)
         let artworkStore = PreviewArtwork(client: client, account: account)
         let artwork = grid ? await artworkStore.paths(for: media, cacheOnly: progressive) : [:]
         if !grid { artworkStore.session.finishTasksAndInvalidate() }
@@ -1310,13 +1311,14 @@ enum PreviewPrefetch {
                               account: PreviewAccount, client: JellyfinClient, requestID: String?,
                               preferred: String = "", message: String? = nil) async -> UI {
         let page = PreviewPresentation.similarPage(items, offset: offset)
-        let lookahead = PreviewPreferences.load().prefetch
-            ? PreviewPresentation.similarPage(items, offset: offset + 12).Items : []
         let heading = PreviewPresentation.SimilarContext.decode(key)?.heading ?? "More Like This"
+        // Fetch visible art using the existing bounded artwork routine, then
+        // publish one stable page. No live row replacement or lookahead pulse.
         var result = await render(page, title: heading, account: account, client: client,
             grid: true, mode: "similar", key: key, offset: offset, pageSize: 12,
-            requestID: requestID, preloadItems: lookahead)
+            requestID: requestID)
         result = restoreBrowseSelection(result, preferred: preferred)
+        result["pulse"] = ["interval": 0]
         var similarVars = result["variables"] as? UI ?? [:]
         similarVars["similarHasRows"] = page.Items.isEmpty ? "0" : "1"
         // Use the actual rendered row order, including filtering and paging.
@@ -1324,9 +1326,20 @@ enum PreviewPrefetch {
         let gridIDs = (result["update"] as? UI)?["ids"] as? UI
         let gridData = (gridIDs?["posters"] as? UI)?["data"] as? UI
         let gridRows = gridData?["src"] as? [UI] ?? []
-        similarVars["similarTopUIDs"] = gridRows.prefix(6).compactMap { $0["uid"] as? String }.joined(separator: "|")
+        let available = gridRows.compactMap { $0["uid"] as? String }
+        similarVars["similarHasRows"] = available.isEmpty ? "0" : "1"
+        similarVars["similarTopUIDs"] = available.prefix(6).joined(separator: "|")
         result["variables"] = similarVars
         if var changes = result["update"] as? UI, var ids = changes["ids"] as? UI {
+            if var posters = ids["posters"] as? UI {
+                if let selected = PreviewPresentation.similarInitialSelection(preferred: preferred, available: available) {
+                    posters["select"] = selected
+                    posters["focus"] = true
+                } else {
+                    posters["focus"] = false
+                }
+                ids["posters"] = posters
+            }
             if let message {
                 ids["status"] = ["text": message]
                 if page.Items.isEmpty {

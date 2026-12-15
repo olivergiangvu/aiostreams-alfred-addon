@@ -185,6 +185,10 @@ def binding_document(mode):
     # No scripts or server requests are needed for these four native functions.
     for k, direction in (("↑", "up"), ("↓", "down"), ("←", "left"), ("→", "right")):
         original = next(e["action"] for e in real_nodes["postersZone"]["shortcuts"] if e["shortcut"] == k)
+        # 4.12+ routes Up through a context-aware Swift handler. This offline
+        # diagnostic deliberately exercises only the native movement function.
+        if isinstance(original, dict) and original.get("type") == "script":
+            original = {"type": "function", "src": "posters", "args": "select" + direction}
         set_key("postersZone", k, copy.deepcopy(original))
     # Keep root key registrations; override only diagnostic controls. Cmd+R
     # deliberately remains a direct-focus control, not the production refresh.
