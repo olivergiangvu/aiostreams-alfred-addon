@@ -1311,14 +1311,15 @@ enum PreviewPrefetch {
                               account: PreviewAccount, client: JellyfinClient, requestID: String?,
                               preferred: String = "", message: String? = nil) async -> UI {
         let page = PreviewPresentation.similarPage(items, offset: offset)
+        let lookahead = PreviewPreferences.load().prefetch
+            ? PreviewPresentation.similarPage(items, offset: offset + 12).Items : []
         let heading = PreviewPresentation.SimilarContext.decode(key)?.heading ?? "More Like This"
-        // Fetch visible art using the existing bounded artwork routine, then
-        // publish one stable page. No live row replacement or lookahead pulse.
+        // Restore 4.12 cache-first rendering and bounded next-page warming.
+        // Keep explicit initial selection; artwork replacements do not select rows.
         var result = await render(page, title: heading, account: account, client: client,
             grid: true, mode: "similar", key: key, offset: offset, pageSize: 12,
-            requestID: requestID)
+            requestID: requestID, preloadItems: lookahead)
         result = restoreBrowseSelection(result, preferred: preferred)
-        result["pulse"] = ["interval": 0]
         var similarVars = result["variables"] as? UI ?? [:]
         similarVars["similarHasRows"] = page.Items.isEmpty ? "0" : "1"
         // Use the actual rendered row order, including filtering and paging.

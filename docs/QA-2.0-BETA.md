@@ -1,14 +1,15 @@
 # 2.0 integration QA — beta entry and release gates
 
-Status: planning only, 2026-12-15. Stable v0.1.2 unchanged. No beta tag, release or promotion.
+Status: integration entry candidate Alpha.4.14, 2026-12-15. Stable v0.1.2 unchanged. No beta tag, release or promotion.
 
 ## Baseline and candidate
 
 - Runtime navigation reference: Alpha.4.12, 86df90074955a9a775b01f50c8a91d57794aaf91, owner 11/11 PASS. CI 49557753598 cancelled; no CI claim.
-- Current candidate: Alpha.4.13, 11e05599b17423d0cf731302f96fe8d9b998cc61. Artwork policy changes only for Similar, with explicit initial selection. Owner 4.12 QA is not acceptance of 4.13.
+- Rejected artwork experiment: Alpha.4.13, 11e05599b17423d0cf731302f96fe8d9b998cc61. Owner 5/7: both cold/warm latency failed; artwork, navigation, refresh selection, paging/Back and normal screens passed.
+- Current candidate: Alpha.4.14 restores 4.12 progressive artwork policy and retains explicit initial selection. Combined behavior requires fresh runtime QA.
 - Prior functional owner acceptance: Alpha.1.4/2 source and playback; Alpha.3/3.7 people discovery; Alpha.4.3 recommendations and refresh. These are historical checks, not a fresh integration result.
 
-## Gate A — Alpha.4.13 delta
+## Gate A — Alpha.4.14 performance restoration
 
 Use the same titles, account, server and connection for 4.12 and 4.13 where possible. Cold artwork means an uncached title/page, not a destructive clearing of unrelated data. Record end-to-end time from More Like This to interactive grid separately from artwork readiness. Compare at least two cold and two warm opens; note missing artwork and server variability. No fixed performance threshold was agreed.
 
@@ -20,7 +21,7 @@ Use the same titles, account, server and connection for 4.12 and 4.13 where poss
 - [ ] Missing art, empty recommendations, failed refresh and Back behave correctly.
 - [ ] Normal Search, Continue Watching and Series Details remain unchanged.
 
-If latency or artwork completeness regresses without a demonstrated stability improvement, return to 4.12 artwork policy; evaluate explicit selection separately. No new feature development until this choice is accepted.
+The 4.13 artwork policy has been rejected based on owner latency QA. 4.14 restores the 4.12 policy while retaining explicit selection; verify the combined change. If it fails, isolate the explicit-selection delta against 4.12 rather than adding new features. Gate B can be tested on the same candidate, but promotion requires both gates.
 
 ## Gate B — Integration runtime matrix (pending)
 

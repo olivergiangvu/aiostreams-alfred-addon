@@ -57,3 +57,5 @@ Alpha.4.11: Similar has its own static Search scope with the same appearance as 
 Alpha.4.12: More Like This poster grid Up on first row returns to Refresh; Up on second row selects above. Normal poster grids keep selectup. Search/Refresh native arrows and Cmd+R unchanged. Poster selection is retained across header focus changes.
 
 Alpha.4.13: More Like This retains 4.12 shortcuts, now renders one explicitly selected poster page with no background UI artwork replacement. Missing artwork may retain a placeholder until the next page render/refresh. Other screens unchanged in artwork policy.
+
+Alpha.4.14: same navigation as 4.12/4.13. Restore progressive Similar artwork and preference-controlled next-page warming; explicit selected UID retained. No new hotkeys.
