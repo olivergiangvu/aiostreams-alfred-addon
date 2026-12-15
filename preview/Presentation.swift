@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.0-alpha.4.9"
+    static let version = "2.0.0-alpha.4.10"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -513,6 +513,23 @@ enum PreviewPresentation {
     }
     static func similarSearchDown(view: String, mode: String, loading: Bool, help: Bool) -> String? {
         view == "grid" && mode == "similar" && !loading && !help ? "similarRefresh" : nil
+    }
+    // The exact same local scope as the native-only probe, installed on the
+    // existing Search view. Other screens retain the Alpha.4.3 script binding.
+    static func searchInputShortcuts(similar: Bool) -> [[String: Any]] {
+        let context = "{var:activeView}|{var:contentFocus}|{var:sourceLoadingActive}|{var:helpOpen}|{var:infoCastFirst}|{var:infoCrewFirst}|{var:infoFieldFirst}|{var:infoFieldSelected}"
+        let down: [String: Any]
+        if similar {
+            down = ["type": "json", "variables": ["focusZone": "similarRefresh"],
+                "src": ["update": ["relayout": false, "ids": ["similarRefresh": ["focus": true]]]]]
+        } else {
+            down = ["type": "script", "src": "run", "async": false,
+                    "args": ["ui", "search-down", "{var:heroTargetKind}", context]]
+        }
+        let tab: [String: Any] = ["type": "script", "src": "run", "async": false,
+                                  "args": ["ui", "focus-zone", context]]
+        return [["shortcut": "↓", "action": down]] +
+            ["⇥", "\t", "⇧⇥", "⇧\t", "\u{0019}"].map { ["shortcut": $0, "action": tab] }
     }
     static func similarFocus(view: String, mode: String, direction: String, hasRows: Bool, loading: Bool, help: Bool) -> String? {
         guard similarSearchDown(view: view, mode: mode, loading: loading, help: help) != nil else { return nil }

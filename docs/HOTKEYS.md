@@ -49,3 +49,5 @@ Alpha.4.7 supersedes prior Refresh bindings: Cmd+R refreshes Sources or More Lik
 Alpha.4.8: Refresh button itself is the single focus target; Search Down and Refresh Up/Down use local scopes. Cmd+R remains contextual, unchanged from Alpha.4.7.
 
 Alpha.4.9: Cmd+R unchanged. Restore earlier Search Down payload; native JSON focus for Refresh Up/Down. Temporary fixed native navigation markers in Alfred Workflow Debugger, prefixed AIO-NAV. No additional global shortcut.
+
+Alpha.4.10: More Like This uses a native Search Down action on its local Search scope. Other screens restore the Alpha.4.3 Search shortcut. Refresh Up/Down native actions; Return and Cmd+R use the same refresh route. Temporary native log action chains removed.

@@ -720,6 +720,25 @@ import Foundation
         namedContext.originName = "https://invalid.example"
         assert(namedContext.heading == "More Like This")
         assert(PreviewPresentation.similarSearchDown(view: "grid", mode: "similar", loading: false, help: false) == "similarRefresh")
+        let nativeSearchKeys = PreviewPresentation.searchInputShortcuts(similar: true)
+        let regularSearchKeys = PreviewPresentation.searchInputShortcuts(similar: false)
+        assert(nativeSearchKeys.count == 6 && regularSearchKeys.count == 6)
+        assert(nativeSearchKeys[0]["shortcut"] as? String == "↓")
+        let nativeDown = nativeSearchKeys[0]["action"] as? [String: Any] ?? [:]
+        let nativeSrc = nativeDown["src"] as? [String: Any] ?? [:]
+        let nativeUpdate = nativeSrc["update"] as? [String: Any] ?? [:]
+        let nativeIDs = nativeUpdate["ids"] as? [String: Any] ?? [:]
+        let nativeTarget = nativeIDs["similarRefresh"] as? [String: Bool] ?? [:]
+        assert(nativeDown["type"] as? String == "json" && nativeTarget["focus"] == true)
+        assert(nativeIDs.count == 1 && nativeDown["args"] == nil)
+        let regularDown = regularSearchKeys[0]["action"] as? [String: Any] ?? [:]
+        assert(regularDown["type"] as? String == "script")
+        assert((regularDown["args"] as? [String])?.prefix(3).elementsEqual(["ui", "search-down", "{var:heroTargetKind}"]) == true)
+        assert((regularDown["args"] as? [String])?.count == 4)
+        for index in 1..<6 {
+            assert(nativeSearchKeys[index]["shortcut"] as? String == regularSearchKeys[index]["shortcut"] as? String)
+            assert((nativeSearchKeys[index]["action"] as? [String: Any])?["type"] as? String == "script")
+        }
         assert(PreviewPresentation.similarSearchDown(view: "grid", mode: "search", loading: false, help: false) == nil)
         assert(PreviewPresentation.similarSearchDown(view: "grid", mode: "similar", loading: true, help: false) == nil)
         assert(PreviewPresentation.similarSearchDown(view: "grid", mode: "similar", loading: false, help: true) == nil)

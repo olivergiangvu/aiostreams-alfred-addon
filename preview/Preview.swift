@@ -938,6 +938,9 @@ enum PreviewPrefetch {
             let filmographyVisible = view == "grid" && variables["browseMode"] as? String == "filmography"
             let similarVisible = view == "grid" && variables["browseMode"] as? String == "similar"
             ids["similarRefresh"] = ["hidden": !similarVisible]
+            // Update the actual local shortcut array, not a global key handler.
+            // The Similar Search Down action contains a literal target and no script.
+            ids["searchInputZone"] = ["shortcuts": PreviewPresentation.searchInputShortcuts(similar: similarVisible)]
             let profileVisible = view == "person-profile"
             ids["searchScopes"] = ["hidden": !(searchVisible || filmographyVisible)]
             ids["personProfile"] = ["hidden": !filmographyVisible, "text": "Profile"]
@@ -985,7 +988,6 @@ enum PreviewPrefetch {
             ids["keyboardLegend"] = ["text": legend + " · ⌘K Shortcuts"]
             var vars = variables
             let refreshDown = similarVisible && (variables["similarHasRows"] as? String == "1") ? "posters" : "similarRefresh"
-            vars["similarSearchNativeIDs"] = similarVisible ? ["similarRefresh": ["focus": true]] as UI : [:] as UI
             vars["similarRefreshDownTarget"] = refreshDown
             vars["similarRefreshDownIDs"] = [refreshDown: ["focus": true]] as UI
             if searchVisible {
