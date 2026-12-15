@@ -836,9 +836,8 @@ enum PreviewPrefetch {
             let searchVisible = view == "grid" && variables["browseMode"] as? String == "search"
             let filmographyVisible = view == "grid" && variables["browseMode"] as? String == "filmography"
             let profileVisible = view == "person-profile"
-            ids["searchScopes"] = ["hidden": !(searchVisible || filmographyVisible || profileVisible)]
-            ids["personProfile"] = ["hidden": !(filmographyVisible || profileVisible),
-                                    "text": profileVisible ? "Filmography" : "Profile"]
+            ids["searchScopes"] = ["hidden": !(searchVisible || filmographyVisible)]
+            ids["personProfile"] = ["hidden": !filmographyVisible, "text": "Profile"]
             for identifier in ["searchAll", "searchMovies", "searchShows"] {
                 ids[identifier] = ["hidden": profileVisible]
             }
@@ -874,7 +873,7 @@ enum PreviewPrefetch {
             case "info":
                 legend = "⇥ Cycle focus · ↑↓←→ Navigate · ↵ Open / Copy · ⌘C Copy · ⌘[ Back"
             case "person-profile":
-                legend = "↵ Portrait: Filmography · ⇥ Cycle focus · ↑↓ Navigate · ⌥4 Filmography · ⌘[ Back"
+                legend = "↵ Profile: Filmography · ⇥ Cycle focus · ↑↓ Navigate · ⌥4 Filmography · ⌘[ Back"
             case "settings":
                 legend = "⌘⌥7 Home · ⌘⌥8 Timing · ⌘⌥9 Catalog order · ⌘⌥D Checks · ⌘[ Done"
             default:
@@ -2214,7 +2213,7 @@ enum PreviewPrefetch {
                   a[1].hasPrefix("info-"), !a[2].isEmpty else { return [:] }
             return ["variables": ["infoFieldSelected": a[1], "infoReadLabel": a[2], "infoReadValue": a[3], "focusZone": "infoRows"],
                     "update": ["relayout": false, "ids": ["infoReaderHeading": ["text": a[2]], "infoReader": ["text": a[3]],
-                        "castRows": ["select": ""], "crewRows": ["select": ""]]]]
+                        "castRows": ["select": ""], "crewRows": ["select": ""], "profilePortrait": ["select": ""]]]]
         }
         if command == "info-focus" {
             guard a.count == 9, ["info", "person-profile"].contains(a[0]) else { return [:] }
@@ -2239,6 +2238,18 @@ enum PreviewPrefetch {
                     backwards: ["up", "previous"].contains(direction), wrap: direction == "previous")
             }
             return infoFocusUpdate(target: target, cast: a[3], crew: a[4], field: field)
+        }
+        if command == "window-tab" {
+            guard a.count == 1 else { return [:] }
+            let parts = a[0].components(separatedBy: "|")
+            guard parts.count == 9 else { return [:] }
+            let field = parts[8].hasPrefix("info-") ? parts[8] : parts[7]
+            let target = PreviewPresentation.windowTabTarget(view: parts[0], current: parts[1], content: parts[2],
+                loading: parts[3] == "1", help: parts[4] == "1", cast: parts[5], crew: parts[6], field: parts[7])
+            if ["info", "person-profile"].contains(parts[0]), parts[3] != "1", parts[4] != "1" {
+                return infoFocusUpdate(target: target, cast: parts[5], crew: parts[6], field: field)
+            }
+            return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
         }
         if command == "focus-zone" {
             if a.count == 1 { a = a[0].components(separatedBy: "|") }
@@ -2501,8 +2512,10 @@ enum PreviewPrefetch {
             let path = images[context.personID]
             var portraitRow: UI = ["uid": "profile", "profilePhoto.hidden": path == nil, "profilePlaceholder.hidden": path != nil]
             if let path { portraitRow["profilePhoto.image"] = ["type": "file", "src": path] }
-            ids["profilePortrait"] = ["data": ["type": "basic", "src": [portraitRow]], "select": "profile", "focus": true]
             let facts = fields.filter { ["Born", "Died", "Birthplace"].contains($0.0) }.map { "\($0.0): \($0.1)" }.joined(separator: " · ")
+            portraitRow["profileName.text"] = name
+            portraitRow["profileFacts.text"] = facts.isEmpty ? "Person profile" : facts
+            ids["profilePortrait"] = ["data": ["type": "basic", "src": [portraitRow]], "select": "profile", "focus": true]
             ids.merge([
                 "heading": ["text": name + " · Profile"], "postersZone": ["hidden": true],
                 "resultsZone": ["hidden": true], "hero": ["hidden": true], "episodePanel": ["hidden": true],
@@ -2510,7 +2523,6 @@ enum PreviewPrefetch {
                 "windowBackdrop": ["hidden": true], "windowBackdropWash": ["hidden": true],
                 "infoCreditHeader": ["hidden": true], "castSection": ["hidden": true], "crewSection": ["hidden": true], "profileHeader": ["hidden": false],
                 "infoPeopleHeader": ["hidden": false, "constraints": ["region": "top", "size": ["height": 74], "insets": ["bottom": 5]]],
-                "profileName": ["text": name], "profileFacts": ["text": facts.isEmpty ? "Person profile" : facts],
                 "details": ["hidden": true], "desktop": ["hidden": true], "sources": ["hidden": true],
                 "status": ["text": item == nil ? "Profile metadata unavailable · ⌥4 Filmography" : "Profile metadata from AIOStreams · ⌥4 Filmography"]
             ]) { _, new in new }
