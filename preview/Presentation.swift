@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.0-alpha.1.4"
+    static let version = "2.0.0-alpha.2"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -306,8 +306,17 @@ enum PreviewPresentation {
     // A browse activation is not the same as an explicit Play action.
     // Movies outside Continue Watching must open the native add-on detail.
     static func browseActivation(kind: String, mode: String) -> String {
-        if kind == "Movie", !["resume", "next"].contains(mode) { return "hero" }
+        if ["Movie", "Episode"].contains(kind), ["resume", "next"].contains(mode) { return "smart-resume" }
+        if kind == "Movie" { return "hero" }
         return "open"
+    }
+
+    // Resume position alone does not identify a previous stream. Never
+    // substitute the first or a similarly named version for a missing one.
+    static func rememberedPlayableVersion(_ remembered: String?, itemID: String, sources: [JellyfinMediaSource]) -> String? {
+        guard let remembered, let version = try? AIOStreamsLink.normalizedID(remembered),
+              sources.contains(where: { $0.explicitVersionID(itemID: itemID) == version }) else { return nil }
+        return version
     }
 
     // Identity and playback targets are deliberately separate.
@@ -784,6 +793,9 @@ enum PreviewPresentation {
             return clean.isEmpty ? (kind == "Episode" ? "Selected episode" : "Selected movie") : clean
         }
         switch command.first {
+        case "browse-open":
+            guard command.count == 7, browseActivation(kind: command[2], mode: command[5]) == "smart-resume" else { return nil }
+            return title(command[1], command[2], command[6])
         case "sources":
             guard command.count == 7 else { return nil }
             return title(command[1], command[2], command[6])
@@ -813,7 +825,7 @@ enum PreviewPresentation {
         guard sourceLoadingTitle(command) != nil else { return nil }
         let raw: String
         switch command.first {
-        case "sources": raw = command[1]
+        case "sources", "browse-open": raw = command[1]
         case "source-refresh": raw = command[2]
         case "dispatch": raw = command[2] == "grid" ? command[7] : command[3]
         case "context-key":
