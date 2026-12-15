@@ -834,7 +834,15 @@ enum PreviewPrefetch {
             if view != "source" { ids["sourcePanel"] = ["hidden": true] }
             if view != "settings" { ids["settingsPanel"] = ["hidden": true] }
             let searchVisible = view == "grid" && variables["browseMode"] as? String == "search"
-            ids["searchScopes"] = ["hidden": !searchVisible]
+            let filmographyVisible = view == "grid" && variables["browseMode"] as? String == "filmography"
+            ids["searchScopes"] = ["hidden": !(searchVisible || filmographyVisible)]
+            ids["personProfile"] = ["hidden": !filmographyVisible]
+            if filmographyVisible, let key = variables["browseKey"] as? String,
+               let context = PreviewPresentation.FilmographyContext.decode(key) {
+                for (identifier, group, title) in [("searchAll", "all", "All"), ("searchMovies", "movies", "Movies"), ("searchShows", "series", "Shows")] {
+                    ids[identifier] = ["text": (context.filter == group ? "✓ " : "") + title]
+                }
+            }
             if searchVisible {
                 let key = variables["browseKey"] as? String ?? ""
                 let parsed = key.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
@@ -847,7 +855,7 @@ enum PreviewPrefetch {
             let legend: String
             switch view {
             case "grid", "list":
-                legend = searchVisible ? "⌥1 All · ⌥2 Shows · ⌥3 Movies · ↵ Open · ⌘S Sources · ⌘←/→ Page" : "⌘1 Search results · ⌘2 Continue Watching · ⌘3 Catalogs · ⌘4 Favorites · ⌘5 Pinned · ↵ Open"
+                legend = filmographyVisible ? "↵ Details · ⌥1 All · ⌥2 Shows · ⌥3 Movies · ⌥4 Profile · ⌘←/→ Page · ⌘[ Back" : (searchVisible ? "⌥1 All · ⌥2 Shows · ⌥3 Movies · ↵ Open · ⌘S Sources · ⌘←/→ Page" : "⌘1 Search results · ⌘2 Continue Watching · ⌘3 Catalogs · ⌘4 Favorites · ⌘5 Pinned · ↵ Open")
             case "catalogPicker":
                 legend = "↵ Open · ⌘⇧P Pin / Unpin · ⌥1–6 Category · ⌘F Filter · ⌘[ Back"
             case "season":
@@ -859,7 +867,9 @@ enum PreviewPrefetch {
             case "source":
                 legend = "↵ Play · ⌘F Filter · ⌘⇧F Clear · ⌘R Refresh · ⌘C Copy Link · ⌘[ Back"
             case "info":
-                legend = "↵ / ⌘C Copy field · ⌘⇧C Copy all · ⌘[ Back"
+                legend = "⇥ Cast / Info · ↵ Open cast or copy field · ⌘C Copy field · ⌘[ Back"
+            case "person-profile":
+                legend = "↵ / ⌘C Copy field · ⌘⇧C Copy all · ⌘[ Filmography"
             case "settings":
                 legend = "⌘⌥7 Home · ⌘⌥8 Timing · ⌘⌥9 Catalog order · ⌘⌥D Checks · ⌘[ Done"
             default:
@@ -890,6 +900,9 @@ enum PreviewPrefetch {
                 var control = ids[target] as? UI ?? [:]
                 control["focus"] = true
                 ids[target] = control
+            }
+            if view == "info", vars["focusZone"] as? String == "castRows" {
+                target = "castRows"
             }
             if view == "settings" {
                 target = PreviewPresentation.contentFocusTarget(view: view, preferred: vars["focusZone"] as? String ?? "")
@@ -1053,16 +1066,18 @@ enum PreviewPrefetch {
         }
         // Visible rows are queued first. Lookahead jobs warm only disk artwork;
         // without a row payload they can never replace a visible UI row.
-        if progressive, mode == "resume" {
+        if progressive, ["resume", "filmography"].contains(mode) {
             jobs += preloadItems.prefix(24).map { ["item": posterArtworkDescriptor($0)] as UI }
         }
         let prefetch = PreviewPreferences.load().prefetch && progressive && ["search", "catalog"].contains(mode) && !rows.isEmpty
         let total = page.TotalRecordCount.map { "/\($0)" } ?? ""
-        let countLabel = ["resume", "search", "watchlist"].contains(mode) && !rows.isEmpty ? "\(offset + 1)–\(offset + rows.count)\(total)" : "\(rows.count)\(total)"
+        let countLabel = ["resume", "search", "watchlist", "filmography"].contains(mode) && !rows.isEmpty ? "\(offset + 1)–\(offset + rows.count)\(total)" : "\(rows.count)\(total)"
         let notice = diagnostics > 0 ? " · \(diagnostics) notice(s) hidden" : ""
         let watchedSummary = watchedCount > 0 ? " · \(watchedCount) watched" : ""
-        let more = pageSize > 0 && page.Items.count >= pageSize &&
-            (page.TotalRecordCount.map { offset + page.Items.count < $0 } ?? true)
+        let more = mode == "filmography"
+            ? PreviewPresentation.filmographyHasNext(offset: offset, total: page.TotalRecordCount, returned: page.Items.count, limit: pageSize)
+            : (pageSize > 0 && page.Items.count >= pageSize &&
+               (page.TotalRecordCount.map { offset + page.Items.count < $0 } ?? true))
         let data: UI = ["data": ["type": "basic", "src": rows], "placeholder": "No items"]
         var result: UI = ["variables": ["activeView": grid ? "grid" : "list", "browseMode": mode, "browseKey": key,
                               "browseOffset": String(offset), "browsePageSize": String(pageSize),
@@ -1900,7 +1915,15 @@ enum PreviewPrefetch {
             return try await handle(["open", a[1], "Source", a[2], ""], requestID: requestID)
         }
         if command == "category-key" {
-            guard a.count == 5 else { return [:] }
+            guard [5, 7].contains(a.count) else { return [:] }
+            if a.count == 7, a[0] == "grid", a[1] == "filmography",
+               var context = PreviewPresentation.FilmographyContext.decode(a[5]) {
+                if a[2] == "collections" { return try await handle(["person-profile", a[5], a[6]], requestID: requestID) }
+                guard ["all", "movies", "series"].contains(a[2]) else { return [:] }
+                context.filter = a[2]
+                guard let key = context.encoded() else { return [:] }
+                return try await handle(["filmography", key], requestID: requestID)
+            }
             if a[0] == "catalogPicker" {
                 return try await handle(["catalog-filter", a[2], a[3]], requestID: requestID)
             }
@@ -1964,7 +1987,7 @@ enum PreviewPrefetch {
         }
         var offset = 0
         if command == "back" {
-            guard a.count == 3, ["search", "catalog", "catalogs", "resume", "next", "watchlist"].contains(a[0]) else {
+            guard a.count == 3, ["search", "catalog", "catalogs", "resume", "next", "watchlist", "filmography"].contains(a[0]) else {
                 return try await handle(["search", ""], requestID: requestID)
             }
             command = a[0]
@@ -1975,7 +1998,7 @@ enum PreviewPrefetch {
             guard a.count == 4, let old = Int(a[2]), let size = Int(a[3]), size > 0, old >= 0, old < 100_000 else { return [:] }
             let direction = a[0]
             let modeAndKey = a[1].split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
-            guard modeAndKey.count == 2, ["search", "catalog", "resume", "watchlist"].contains(String(modeAndKey[0])) else { return [:] }
+            guard modeAndKey.count == 2, ["search", "catalog", "resume", "watchlist", "filmography"].contains(String(modeAndKey[0])) else { return [:] }
             command = String(modeAndKey[0])
             a = [String(modeAndKey[1])]
             offset = max(0, old + (direction == "next" ? size : -size))
@@ -2019,7 +2042,7 @@ enum PreviewPrefetch {
                     "update": ["relayout": false, "ids": ids]]
         }
         if command == "copy-info" {
-            guard a.count == 5, a[0] == "info", a[1] != "1", a[2] != "1" else { return [:] }
+            guard a.count == 5, ["info", "person-profile"].contains(a[0]), a[1] != "1", a[2] != "1" else { return [:] }
             let label = a[3]
             let value = a[4]
             guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -2109,7 +2132,7 @@ enum PreviewPrefetch {
         }
         if PreviewPresentation.isSourceLoadingBack(args) {
             // The content below the loading overlay has not changed.
-            let result = try await handle(["focus-content", a[0], a.count == 19 ? a[17] : ""], requestID: requestID)
+            let result = try await handle(["focus-content", a[0], a.count >= 19 ? a[17] : ""], requestID: requestID)
             var changes = result["update"] as? UI ?? [:]
             var ids = changes["ids"] as? UI ?? [:]
             ids["status"] = ["text": "Source search cancelled."]
@@ -2123,7 +2146,7 @@ enum PreviewPrefetch {
         guard let account = try PreviewKeychain.active() else {
             return update(["status": ["text": "No matching session. Configure Workflow, then run aiop-connect in Alfred."]])
         }
-        if restoringBack, command != "watchlist", let key = a.first,
+        if restoringBack, !["watchlist", "filmography"].contains(command), let key = a.first,
            let cached = PreviewBrowseCache.restore(account: account, mode: command, key: key, offset: offset, requestID: requestID) {
             return cached
         }
@@ -2280,7 +2303,101 @@ enum PreviewPrefetch {
                 return update(["status": ["text": "Choose a movie, series or episode first."]])
             }
             return try await detail(a[0], account: account, client: client, requestID: requestID)
+        case "person-open":
+            guard a.count == 8, a[0] == "info",
+                  let person = try? AIOStreamsLink.normalizedID(a[1]),
+                  let title = try? AIOStreamsLink.normalizedID(a[3]) else {
+                return update(["status": ["text": "Filmography unavailable for this cast credit."]])
+            }
+            let origin = (try? AIOStreamsLink.normalizedID(a[4])) ?? title
+            let depth = a[5] == "filmography" ? (PreviewPresentation.FilmographyContext.decode(a[6])?.depth ?? 6) + 1 : 1
+            guard depth <= 6 else { return update(["status": ["text": "Discovery depth limit reached. Use Back."]]) }
+            let context = PreviewPresentation.FilmographyContext(personID: person, name: String(a[2].prefix(256)),
+                originTitle: title, originItem: origin, parentMode: a[5], parentKey: a[6],
+                parentOffset: max(0, min(100_000, Int(a[7]) ?? 0)), filter: "all", depth: depth)
+            guard let key = context.encoded(), PreviewPresentation.FilmographyContext.decode(key) != nil else {
+                return update(["status": ["text": "Filmography navigation unavailable."]])
+            }
+            return try await handle(["filmography", key], requestID: requestID)
+
+        case "filmography":
+            guard let key = a.first, let context = PreviewPresentation.FilmographyContext.decode(key) else { return [:] }
+            let page = try await client.filmography(personID: context.personID, types: context.types, start: offset)
+            guard requestID.map(PreviewRequest.current) ?? true else { return [:] }
+            let visible = JellyfinPage(Items: page.Items.filter { ["Movie", "Series"].contains($0.Type ?? "") },
+                                       TotalRecordCount: page.TotalRecordCount)
+            var result = await render(visible, title: context.name + " · Filmography", account: account,
+                client: client, grid: true, mode: "filmography", key: key, offset: offset, pageSize: 12, requestID: requestID)
+            if var changes = result["update"] as? UI, var ids = changes["ids"] as? UI {
+                let total = page.TotalRecordCount.map { " of \($0) credits" } ?? ""
+                ids["status"] = ["text": "\(visible.Items.count) resolved · Credit offset \(offset)\(total)"]
+                if visible.Items.isEmpty {
+                    var posters = ids["posters"] as? UI ?? [:]
+                    posters["placeholder"] = "No resolved titles on this page. Try another page or filter."
+                    ids["posters"] = posters
+                }
+                changes["ids"] = ids
+                result["update"] = changes
+            }
+            return result
+
+        case "person-profile":
+            guard a.count == 2, let context = PreviewPresentation.FilmographyContext.decode(a[0]) else { return [:] }
+            let item = try await client.person(itemID: context.personID)
+            let fields = PreviewPresentation.personFields(item)
+            let rows = PreviewPresentation.infoCopyRows(fields)
+            let portrait = JellyfinPerson(Name: item.Name, Role: nil, Type: "Actor", Id: item.Id, PrimaryImageTag: item.ImageTags?["Primary"])
+            let images = await PreviewArtwork(client: client, account: account).portraits(for: [portrait])
+            var card: UI = ["uid": item.Id, "personID": "", "personName": item.Name, "castName.text": item.Name,
+                            "castRole.text": "Person profile", "castPhoto.hidden": images[item.Id] == nil,
+                            "castPlaceholder.hidden": images[item.Id] != nil]
+            if let path = images[item.Id] { card["castPhoto.image"] = ["type": "file", "src": path] }
+            return ["variables": ["activeView": "person-profile", "personProfileReturn": a[1],
+                                   "infoCopyAll": PreviewPresentation.infoCopyText(title: item.Name, fields: fields)],
+                    "update": ["relayout": true, "ids": [
+                        "heading": ["text": item.Name + " · Profile"], "postersZone": ["hidden": true],
+                        "resultsZone": ["hidden": true], "hero": ["hidden": true], "episodePanel": ["hidden": true],
+                        "catalogPanel": ["hidden": true], "infoPanel": ["hidden": false],
+                        "windowBackdrop": ["hidden": true], "windowBackdropWash": ["hidden": true],
+                        "castSection": ["hidden": false], "castHeading": ["text": "Person"],
+                        "castRows": ["data": ["type": "basic", "src": [card]]],
+                        "infoRows": ["focus": !rows.isEmpty, "data": ["type": "basic", "src": rows], "placeholder": "No profile metadata available"],
+                        "details": ["hidden": true], "desktop": ["hidden": true], "sources": ["hidden": true],
+                        "status": ["text": "Profile metadata from AIOStreams · ⌘[ Filmography"]
+                    ]]]
+
         case "navigate-back":
+            if a.count >= 5, a[0] == "person-profile", a[2] == "filmography" {
+                let result = try await handle(["back", a[2], a[3], a[4]], requestID: requestID)
+                return restoreBrowseSelection(result, preferred: a.count >= 20 ? a[19] : "")
+            }
+            if a.count >= 5, ["grid", "list"].contains(a[0]), a[2] == "filmography",
+               let context = PreviewPresentation.FilmographyContext.decode(a[3]) {
+                var result = try await handle(["hero-info", context.originTitle], requestID: requestID)
+                var vars = result["variables"] as? UI ?? [:]
+                vars["browseMode"] = context.parentMode
+                vars["browseKey"] = context.parentKey
+                vars["browseOffset"] = String(context.parentOffset)
+                vars["heroID"] = context.originTitle
+                vars["heroOriginID"] = context.originItem
+                vars["focusZone"] = "castRows"
+                result["variables"] = vars
+                if var changes = result["update"] as? UI, var ids = changes["ids"] as? UI {
+                    var cast = ids["castRows"] as? UI ?? [:]
+                    let rows = ((cast["data"] as? UI)?["src"] as? [UI]) ?? []
+                    if rows.contains(where: { $0["uid"] as? String == context.personID }) {
+                        cast["select"] = context.personID
+                        cast["focus"] = true
+                        ids["castRows"] = cast
+                        var info = ids["infoRows"] as? UI ?? [:]
+                        info["focus"] = false
+                        ids["infoRows"] = info
+                    } else { vars["focusZone"] = "infoRows"; result["variables"] = vars }
+                    changes["ids"] = ids
+                    result["update"] = changes
+                }
+                return result
+            }
             if a.count >= 17, a[0] == "settings" {
                 let originView = a[12], selected = a[13]
                 switch originView {
@@ -2346,17 +2463,27 @@ enum PreviewPrefetch {
                 "castSection": ["hidden": people.isEmpty],
                 "status": ["text": "Metadata from AIOStreams · ⌘[ Back"]
             ]
-            for i in 0..<5 {
-                let key = "cast\(i)"
-                guard i < people.count else { ids[key] = ["hidden": true]; continue }
-                let person = people[i]
+            let castRows: [UI] = people.enumerated().map { index, person in
+                let personID = person.Id.flatMap { try? AIOStreamsLink.normalizedID($0) } ?? ""
                 let path = person.Id.flatMap { portraits[$0] }
-                ids[key] = ["hidden": false]
-                ids[key + "Name"] = ["text": person.Name ?? ""]
-                ids[key + "Role"] = ["text": person.Role ?? ""]
-                ids[key + "Photo"] = path.map { ["hidden": false, "image": ["type": "file", "src": $0]] } ?? ["hidden": true]
-                ids[key + "Placeholder"] = ["hidden": path != nil]
+                var row: UI = ["uid": personID.isEmpty ? "credit-\(index)" : personID,
+                    "personID": personID, "personName": person.Name ?? "", "castName.text": person.Name ?? "",
+                    "castRole.text": person.Role ?? "", "castPhoto.hidden": path == nil,
+                    "castPlaceholder.hidden": path != nil]
+                if let path { row["castPhoto.image"] = ["type": "file", "src": path] }
+                return row
             }
+            ids["castHeading"] = ["text": "Cast · ↵ Filmography"]
+            ids["castRows"] = ["data": ["type": "basic", "src": castRows], "focus": false]
+            ids["postersZone"] = ["hidden": true]
+            ids["resultsZone"] = ["hidden": true]
+            ids["details"] = ["hidden": true]
+            ids["desktop"] = ["hidden": true]
+            ids["sources"] = ["hidden": true]
+            let backdrop = PreviewArtwork.cachedBackdropPath(key: PreviewArtwork.backdropCacheKey(for: item),
+                directory: PreviewArtwork.cacheDirectory(account: account))
+            ids["windowBackdrop"] = backdrop.map { ["hidden": false, "image": ["type": "file", "src": $0]] as UI } ?? ["hidden": true]
+            ids["windowBackdropWash"] = ["hidden": backdrop == nil]
             let fields = PreviewPresentation.extraInfo(item)
             let rows = PreviewPresentation.infoCopyRows(fields)
             ids["infoRows"] = ["focus": !rows.isEmpty, "data": ["type": "basic", "src": rows], "placeholder": "No additional metadata"]
@@ -2365,7 +2492,8 @@ enum PreviewPrefetch {
                 return [name, person.Role].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " — ")
             }
             let allFields = fields + (credits.isEmpty ? [] : [("Cast", credits.joined(separator: "\n"))])
-            return ["variables": ["activeView": "info", "infoCopyAll": PreviewPresentation.infoCopyText(title: item.Name, fields: allFields)],
+            return ["variables": ["activeView": "info", "heroID": item.Id, "heroKind": item.Type ?? "",
+                                  "infoCopyAll": PreviewPresentation.infoCopyText(title: item.Name, fields: allFields)],
                     "update": ["relayout": true, "ids": ids]]
         case "hero-season":
             guard a.count >= 2, !a[1].isEmpty else { return [:] }
