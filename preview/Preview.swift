@@ -798,7 +798,7 @@ enum PreviewPrefetch {
             case "movie":
                 legend = "⌘P Play · ⌘S Sources · ⌘⇧B Favorites · ⌘I Info · ⌘[ Back"
             case "source":
-                legend = "↵ Play · ⌘F Filter · ⌘⇧F Clear · ⌘R Refresh · ⌘⇧C Copy Link · ⌘[ Back"
+                legend = "↵ Play · ⌘F Filter · ⌘⇧F Clear · ⌘R Refresh · ⌘C Copy Link · ⌘[ Back"
             case "info":
                 legend = "↵ / ⌘C Copy field · ⌘⇧C Copy all · ⌘[ Back"
             case "settings":
@@ -1921,7 +1921,6 @@ enum PreviewPrefetch {
             let ids: UI = ["sourceRows": rowUpdate,
                            "sourceFilter": ["text": query, "focus": matches.isEmpty],
                            "sourceSummary": ["text": summary, "tooltip": summary],
-                           "sourceCopyLink": ["enabled": !matches.isEmpty],
                            "status": ["text": PreviewPreferences.load().timingVisible ? "Local filter · " + elapsed : "Local filter"]]
             guard PreviewRequest.current(a[3]) else { return [:] }
             PreviewProfileStore.append(.init(kind: .filter, seconds: seconds, sourceSeconds: nil,
@@ -1930,11 +1929,10 @@ enum PreviewPrefetch {
                                   "clickArm": "", "clickBefore": ""],
                     "update": ["relayout": false, "ids": ids]]
         }
-        if command == "copy-info" || (command == "copy-context" && a.first == "info") {
-            guard a.count == (command == "copy-info" ? 5 : 8), a[0] == "info", a[1] != "1", a[2] != "1" else { return [:] }
-            if command == "copy-context" && !PreviewRequest.current(a[3]) { return [:] }
-            let label = command == "copy-info" ? a[3] : "metadata"
-            let value = a.last ?? ""
+        if command == "copy-info" {
+            guard a.count == 5, a[0] == "info", a[1] != "1", a[2] != "1" else { return [:] }
+            let label = a[3]
+            let value = a[4]
             guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 return update(["status": ["text": "Select a metadata field first."]])
             }
@@ -2384,7 +2382,6 @@ enum PreviewPrefetch {
                     "heading": ["text": "Select Source · \(context)"],
                     "sourceFilter": ["text": query, "enabled": !snapshotID.isEmpty, "focus": !rows.isEmpty && visible.isEmpty],
                     "sourceFilterClear": ["enabled": !snapshotID.isEmpty],
-                    "sourceCopyLink": ["enabled": !snapshotID.isEmpty && !visible.isEmpty],
                     "sourceSummary": ["text": status, "tooltip": status], "status": ["text": (sourceFailed ? "Source request failed" : "Choose a version") + (PreviewPreferences.load().timingVisible ? " · API " + PreviewPresentation.latencyLabel(sourceElapsed) : "")],
                     "postersZone": ["hidden": true], "resultsZone": ["hidden": true],
                     "posters": ["hidden": true], "results": ["hidden": true],
