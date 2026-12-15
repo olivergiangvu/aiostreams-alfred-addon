@@ -433,6 +433,13 @@ import Foundation
         let badges = PreviewPresentation.ratingBadges(rich)
         assert(badges.map(\.icon) == ["imdb", "trakt"])
         assert(badges.map(\.value) == ["7.8", "75%"])
+        // Six ratings must not collapse to +1; all nine usual providers fit.
+        assert(PreviewPresentation.heroRatingCount(widths: Array(repeating: 62, count: 6), budget: 690, hintWidth: 80) == 6)
+        assert(PreviewPresentation.heroRatingCount(widths: Array(repeating: 65, count: 9), budget: 690, hintWidth: 80) == 9)
+        assert(PreviewPresentation.heroRatingCount(widths: [100, 100, 100], budget: 250, hintWidth: 80) == 1)
+        assert(PreviewPresentation.heroRatingCount(widths: [], budget: 690, hintWidth: 80) == 0)
+        assert(PreviewPresentation.heroRatingCount(widths: Array(repeating: 20, count: 13), budget: 690, hintWidth: 80) == PreviewPresentation.heroRatingSlots)
+        assert(PreviewPresentation.extraInfo(rich).contains { $0.0 == "All ratings" && $0.1.contains("IMDb 7.8") && $0.1.contains("Trakt 75%") })
         assert(PreviewPresentation.compactPosterSubtitle(watched, hasArtwork: true) == "2026 · Series")
         assert(PreviewPresentation.compactPosterSubtitle(watched, hasArtwork: false).contains("Watched"))
         assert(PreviewPresentation.episodeFacts(complete, hasArtwork: true).isEmpty)
