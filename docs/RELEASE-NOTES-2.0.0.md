@@ -13,6 +13,10 @@ Stable release — owner approval 2026-12-15.
 
 - Complete physical keyboard navigation across toolbar, content, filters, settings and footer, including empty states and valid focus restoration.
 
+## Feature screenshots
+
+[View the six original Beta.5 QA screenshots](screenshots/README.md#20-feature-gallery), covering discovery, source selection and loading, cast/metadata, person profiles and filmography. Original version labels are retained.
+
 ## Baseline and verification
 
 Owner accepted Alpha.4.14 integration (16/16), Beta.1 smoke (6/6), Beta.2 navigation (19/19), Beta.4 navigation (24/24), and final Beta.5 submitted QA (all passed). Exact Beta.5 CI 49569722077 passed; stable package is separately validated by macOS release CI. No numerical latency benchmark claim.

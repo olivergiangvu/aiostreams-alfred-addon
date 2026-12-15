@@ -10,7 +10,7 @@ Existing users import as an update; no source build is necessary. Run aiop-conne
 
 ## 2. Browse and play (2.0)
 
-Use Right from global Search to enter the toolbar; Left from its first button returns to Search. Use Up/Down to move between headers, content and footer. Cmd+Shift+Up/Down jump to the current header/footer. Cmd+Shift+M opens More Like This from title details; Cmd+R refreshes the active recommendation or source screen. Historical screenshots below do not show the final 2.0 layout.
+Use Right from global Search to enter the toolbar; Left from its first button returns to Search. Use Up/Down to move between headers, content and footer. Cmd+Shift+Up/Down jump to the current header/footer. Cmd+Shift+M opens More Like This from title details; Cmd+R refreshes the active recommendation or source screen. New illustrations are from the accepted 2.0.0-beta.5 QA build; older search and episode captures are historical. See the [full gallery](screenshots/README.md).
 
 ![Search results from earlier UI](screenshots/rc1.2-search.webp)
 
@@ -29,6 +29,12 @@ Run aiop for the home screen or aiop followed by a title. Enter at least two cha
 ![Episode list from RC2](screenshots/rc2-episode-list.webp)
 
 Continue Watching reuses the last source handed off by Alfred only if that version is still offered, preserving the resume position. Otherwise choose a source. This is not Desktop source-history synchronization. Info supports copying the selected field (Cmd+C) or all metadata (Cmd+Shift+C); Cast/Crew opens a person profile, with Filmography available via Option+4. Source links may be private or expire; do not share them.
+
+![Cinematic source loading — 2.0 Beta.5](screenshots/2.0.0-beta.5-searching.webp)
+
+![Source selection — 2.0 Beta.5](screenshots/2.0.0-beta.5-sources.webp)
+
+![Cast and metadata — 2.0 Beta.5](screenshots/2.0.0-beta.5-info.webp)
 
 Favorites are stored on the server; Pinned Catalogs are local. Favorite the parent movie/show rather than an episode or catalog.
 

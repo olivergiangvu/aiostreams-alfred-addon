@@ -8,9 +8,9 @@ Find your next movie or episode, browse catalogs and choose a stream from a keyb
 
 **[Download Alfred workflow](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v2.0.0/AIOStreams-Addon-2.0.0.alfredworkflow)** · [User guide](docs/USER-GUIDE.md) · [Keyboard shortcuts](docs/HOTKEYS.md)
 
-![Continue Watching](docs/screenshots/rc2-continue-watching.webp)
+![More Like This recommendations](docs/screenshots/2.0.0-beta.5-similar.webp)
 
-*Historical RC2 capture; not a v2.0.0 screenshot.*
+*Actual 2.0.0-beta.5 acceptance-test capture, from the build approved for Stable 2.0.0. [Full screenshot gallery](docs/screenshots/README.md). *
 
 ## Features
 
@@ -52,9 +52,11 @@ No Terminal or compiler is needed for the prebuilt package. Use the same server 
 | ⌘⇧↑ / ⌘⇧↓ | Focus header / footer |
 | ⌘K | Keyboard directory |
 
-![Series details](docs/screenshots/preview3.15.1-series-details.webp)
+![Source selection](docs/screenshots/2.0.0-beta.5-sources.webp)
 
-*Earlier interface capture showing title and season details.*
+*2.0.0-beta.5 — source selection with technical metadata and Copy Link.*
+
+Explore [cinematic loading](docs/screenshots/README.md#cinematic-source-loading), [cast and metadata](docs/screenshots/README.md#cast-crew-and-metadata), [person profiles](docs/screenshots/README.md#person-profile) and [filmography](docs/screenshots/README.md#filmography).
 
 ## Help and privacy
 

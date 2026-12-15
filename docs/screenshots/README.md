@@ -1,6 +1,50 @@
 # Product screenshots
 
-Real captures from the installed workflow. Stable v2.0.0 is published. All captures currently committed below are historical and retain their original version labels. Additional authentic 2.0 development captures have been identified in owner QA uploads; original binary transfer is pending. They must retain their actual Alpha/Beta version labels and must not be presented as final stable screenshots.
+[Stable v2.0.0](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.0.0) · [User guide](../USER-GUIDE.md) · [Keyboard shortcuts](../HOTKEYS.md)
+
+## 2.0 feature gallery
+
+Six original owner-provided CleanShot WebP captures from the accepted **2.0.0-beta.5** build (15 December 2026). These illustrate features promoted to Stable 2.0.0; the original version labels are preserved. No AI-generated or reconstructed UI is used. Availability, timing and watch progress are examples, not guaranteed results.
+
+### More Like This
+
+![More Like This — 2.0.0-beta.5](2.0.0-beta.5-similar.webp)
+
+Browse related titles with contextual Refresh and paging.
+
+### Cinematic source loading
+
+![Cinematic source loading — 2.0.0-beta.5](2.0.0-beta.5-searching.webp)
+
+Continue Watching shows artwork, episode context and Cancel while finding sources.
+
+### Source selection
+
+![Source selection — 2.0.0-beta.5](2.0.0-beta.5-sources.webp)
+
+Filter available versions, inspect video/audio/subtitle metadata and copy the exact source link.
+
+### Cast, crew and metadata
+
+![Cast, crew and metadata — 2.0.0-beta.5](2.0.0-beta.5-info.webp)
+
+Browse cast and crew, open profiles and read additional title metadata.
+
+### Person profile
+
+![Person profile — 2.0.0-beta.5](2.0.0-beta.5-profile.webp)
+
+Read biography and other metadata, then open Filmography.
+
+### Filmography
+
+![Filmography — 2.0.0-beta.5](2.0.0-beta.5-filmography.webp)
+
+Browse credits with All, Movies and Shows filters, paging and watched indicators.
+
+## Historical screenshots (0.1.x)
+
+These earlier captures are retained for reference; UI and shortcuts may differ from 2.0.
 
 ## Continue Watching
 
@@ -55,6 +99,6 @@ Real captures from the installed workflow. Stable v2.0.0 is published. All captu
 
 No generated mockups or Desktop reference screenshots are included. Review personal viewing history and provider details before public distribution.
 
-## Importing reviewed 2.0 QA illustrations
+## Future screenshot captures
 
-The [import script](../../scripts/import-2.0-qa-screenshots.py) maps eight original CleanShot files to versioned names and updates this gallery and the main README. Run it with the folder of original images first (dry run), then with `--apply` after reviewing privacy and artwork rights. It does not commit or push. No placeholder links are added before the files exist.
+Use [capture-screenshot.sh](../../scripts/capture-screenshot.sh) for future captures, preserving the actual installed version. Review private data and artwork rights before publication.
