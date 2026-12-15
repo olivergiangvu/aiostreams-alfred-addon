@@ -901,7 +901,7 @@ enum PreviewPresentation {
     }
 
     static func isSourceLoadingBack(_ command: [String]) -> Bool {
-        [19, 20].contains(command.count) && command[0] == "navigate-back" && command.last == "1"
+        [19, 20, 21].contains(command.count) && command[0] == "navigate-back" && (command.count == 21 ? command[19] : command.last) == "1"
     }
 
     // The logo replaces the title, not the episode or release-year context.
