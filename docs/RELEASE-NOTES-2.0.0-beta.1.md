@@ -13,7 +13,7 @@ Development candidate — 2026-12-15. Not a published stable release.
 
 ## Baseline and verification
 
-Alpha.4.14 (a6c29b7254078c0e166ca0fd384a596aba7e5368) accepted by owner 16/16 integration runtime; macOS CI 49559815603 passed. Beta.1 changes only version identifiers in executable source. Exact Beta.1 CI and runtime smoke pending. Qualitative performance restored; no numerical benchmark claim.
+Alpha.4.14 (a6c29b7254078c0e166ca0fd384a596aba7e5368) accepted by owner 16/16 integration runtime; macOS CI 49559815603 passed. Beta.1 changes only version identifiers in executable source. Exact Beta.1 CI 49561868687 succeeded; owner smoke 6/6 PASS on d8451de. Daily-use stability and residual edge-case verification remain pending. Qualitative performance restored; no numerical benchmark claim.
 
 ## Installation and scope
 

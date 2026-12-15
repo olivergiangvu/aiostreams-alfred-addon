@@ -1,13 +1,13 @@
 # 2.0 integration QA — beta entry and release gates
 
-Status: Alpha.4.14 integration accepted; 2.0.0-beta.1 development candidate, 2026-12-15. Stable v0.1.2 unchanged. No public beta tag or release.
+Status: Beta.1 smoke accepted and exact-commit CI green, 2026-12-15. Daily-use stability phase. Stable v0.1.2 unchanged. No public beta tag or release.
 
 ## Baseline and candidate
 
 - Runtime navigation reference: Alpha.4.12, 86df90074955a9a775b01f50c8a91d57794aaf91, owner 11/11 PASS. CI 49557753598 cancelled; no CI claim.
 - Rejected artwork experiment: Alpha.4.13, 11e05599b17423d0cf731302f96fe8d9b998cc61. Owner 5/7: both cold/warm latency failed; artwork, navigation, refresh selection, paging/Back and normal screens passed.
 - Accepted integration baseline: Alpha.4.14, a6c29b7254078c0e166ca0fd384a596aba7e5368; owner 16/16 and [macOS CI 49559815603](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/49559815603) success.
-- Current development candidate: 2.0.0-beta.1, version-only source change relative to Alpha.4.14. Exact-commit CI and owner smoke test pending.
+- Accepted smoke/daily-use baseline: 2.0.0-beta.1, d8451deecfc8ea759588c43f0a591a8af3082a8b, version-only executable change relative to Alpha.4.14. Owner 6/6; exact [macOS CI 49561868687](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/49561868687) success.
 - Prior functional owner acceptance: Alpha.1.4/2 source and playback; Alpha.3/3.7 people discovery; Alpha.4.3 recommendations and refresh. These are historical checks, not a fresh integration result.
 
 ## Gate A — Alpha.4.14 performance restoration
@@ -24,7 +24,7 @@ Use the same titles, account, server and connection for 4.12 and 4.13 where poss
 
 The 4.13 artwork policy has been rejected based on owner latency QA. 4.14 restores the 4.12 policy while retaining explicit selection; verify the combined change. If it fails, isolate the explicit-selection delta against 4.12 rather than adding new features. Gate B can be tested on the same candidate, but promotion requires both gates.
 
-## Gate B — Integration runtime matrix (pending)
+## Gate B — Integration runtime matrix (consolidated owner acceptance; residual edge cases open)
 
 | Workstream | Checks |
 | --- | --- |
@@ -60,12 +60,18 @@ Exact baseline CI: 49559815603 success. Gate A/B accepted for the consolidated t
 
 ## Beta.1 smoke and extended stability QA
 
-- [ ] Exact Beta.1 commit CI passes; installer SHA256 and BUILD-INFO verified.
-- [ ] Upgrade imports with same configuration/Keychain and correct Beta.1 version.
-- [ ] Search, Continue Watching and playback smoke.
-- [ ] More Like This cold/warm, complete arrows, refresh, page and Back smoke.
-- [ ] Sources/copy, Info/Filmography smoke.
+- [x] Exact Beta.1 commit CI passes, including artifact checksum generation/verification. Local download checksum and BUILD-INFO review not separately reported by owner.
+- [x] Upgrade imports with same configuration/Keychain and correct Beta.1 version.
+- [x] Search, Continue Watching and playback smoke.
+- [x] More Like This speed, navigation and refresh smoke (detailed cold/warm/page/Back covered by Alpha.4.14 integration).
+- [x] Sources/copy, Info/Profile/Filmography/Back smoke.
 - [ ] Extended daily use: rapid navigation, repeated playback, cancellation and error recovery; no regression. Record duration and issues actually observed.
 - [ ] Edge cases not individually verified in Alpha acceptance: empty/expired Similar, failed refresh retaining snapshot, missing artwork, account isolation, clean setup and Intel runtime where available.
 
 No automatic RC or stable release. Public distribution requires privacy, licensing, and clean-install review separately.
+
+## Beta.1 owner smoke acceptance — 2026-12-15
+
+Owner 6/6 PASS: import and exact version, configuration/Keychain, Search/Continue Watching/playback, Similar speed/navigation/refresh, Sources/Copy Link/Info, Profile/Filmography/Back. Exact CI 49561868687 succeeded. Development artifact ID 16892945470 is available at verification time; expiry 2026-12-29 14:24:58 UTC. Preserve a local copy before expiry. Artifact-service digest is not the installer checksum; use the included SHA256SUMS.txt to verify the installer.
+
+Hold Beta.1 for normal daily use (suggested 3–5 days, not a completed test). No rebuild or Beta.2 unless a specific issue is found. RC preparation may proceed in documentation only; see docs/QA-2.0-RC.md. Do not infer exceptional-state, clean-install or Intel runtime success from smoke/CI.
