@@ -44,7 +44,7 @@ struct PreviewArtwork {
         return sourceDirectory(account).appendingPathComponent(digest(id) + ".json")
     }
 
-    static func rememberSourceContext(_ item: JellyfinItem, for itemID: String? = nil, account: PreviewAccount) {
+    static func rememberSourceContext(_ item: JellyfinItem, for itemID: String? = nil, account: PreviewAccount, metadataResolved: Bool = false) {
         guard let file = sourceFile(account, itemID: itemID ?? item.Id) else { return }
         var names: [String: String] = [:]
         if let key = backdropCacheKey(for: item) { names["backdrop"] = key + ".jpg" }
@@ -52,6 +52,14 @@ struct PreviewArtwork {
             names["logo"] = digest(item.Id + "|" + tag + "|Logo|v1") + ".png"
         } else if let id = item.ParentLogoItemId, let tag = item.ParentLogoImageTag, !tag.isEmpty {
             names["logo"] = digest(id + "|" + tag + "|Logo|v1") + ".png"
+        }
+        // Avoid repeated metadata probes for an item known to have no logo/backdrop.
+        if metadataResolved { names["resolved"] = "1" }
+        else if let data = try? Data(contentsOf: file), data.count <= 512,
+                let old = try? JSONDecoder().decode([String: String].self, from: data), old["resolved"] == "1" {
+            // Browse snapshots may omit inherited artwork fields; keep the richer
+            // previously resolved mapping unless a supplied tag has changed.
+            if names.allSatisfy({ old[$0.key] == $0.value }) { names = old }
         }
         do {
             let dir = sourceDirectory(account)
@@ -80,7 +88,11 @@ struct PreviewArtwork {
             let url = cacheDirectory(account: account).appendingPathComponent(name)
             if FileManager.default.fileExists(atPath: url.path) { paths[role] = url.path }
         }
-        return (paths, (names["logo"] != nil && paths["logo"] == nil) || (includeBackdrop && names["backdrop"] != nil && paths["backdrop"] == nil))
+        let missingKnown = (names["logo"] != nil && paths["logo"] == nil) ||
+            (includeBackdrop && names["backdrop"] != nil && paths["backdrop"] == nil)
+        let incompleteMetadata = names["resolved"] != "1" &&
+            (names["logo"] == nil || (includeBackdrop && names["backdrop"] == nil))
+        return (paths, missingKnown || incompleteMetadata)
     }
 
     init(client: JellyfinClient, account: PreviewAccount) {
