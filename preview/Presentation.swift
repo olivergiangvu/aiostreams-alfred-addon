@@ -808,7 +808,13 @@ enum PreviewPresentation {
             if command[2] == "list" { return title(command[3], command[4], command[11]) }
             return nil
         case "context-key":
-            guard command.count == 29, command[1] == "sources" else { return nil }
+            guard [29, 30].contains(command.count) else { return nil }
+            if command[1] == "play", command.count == 30, ["resume", "next"].contains(command[29]) {
+                if command[2] == "grid" { return title(command[8], command[9], command[12]) }
+                if command[2] == "list" { return title(command[3], command[4], command[7]) }
+                return nil
+            }
+            guard command[1] == "sources" else { return nil }
             switch command[2] {
             case "grid": return title(command[8], command[9], command[12])
             case "list": return title(command[3], command[4], command[7])
