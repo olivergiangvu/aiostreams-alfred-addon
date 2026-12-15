@@ -1,12 +1,13 @@
 # 2.0 integration QA — beta entry and release gates
 
-Status: integration entry candidate Alpha.4.14, 2026-12-15. Stable v0.1.2 unchanged. No beta tag, release or promotion.
+Status: Alpha.4.14 integration accepted; 2.0.0-beta.1 development candidate, 2026-12-15. Stable v0.1.2 unchanged. No public beta tag or release.
 
 ## Baseline and candidate
 
 - Runtime navigation reference: Alpha.4.12, 86df90074955a9a775b01f50c8a91d57794aaf91, owner 11/11 PASS. CI 49557753598 cancelled; no CI claim.
 - Rejected artwork experiment: Alpha.4.13, 11e05599b17423d0cf731302f96fe8d9b998cc61. Owner 5/7: both cold/warm latency failed; artwork, navigation, refresh selection, paging/Back and normal screens passed.
-- Current candidate: Alpha.4.14 restores 4.12 progressive artwork policy and retains explicit initial selection. Combined behavior requires fresh runtime QA.
+- Accepted integration baseline: Alpha.4.14, a6c29b7254078c0e166ca0fd384a596aba7e5368; owner 16/16 and [macOS CI 49559815603](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/49559815603) success.
+- Current development candidate: 2.0.0-beta.1, version-only source change relative to Alpha.4.14. Exact-commit CI and owner smoke test pending.
 - Prior functional owner acceptance: Alpha.1.4/2 source and playback; Alpha.3/3.7 people discovery; Alpha.4.3 recommendations and refresh. These are historical checks, not a fresh integration result.
 
 ## Gate A — Alpha.4.14 performance restoration
@@ -43,3 +44,28 @@ Record PASS/FAIL/not tested against the exact installed version. Do not infer ru
 Only after Gate A decision and Gate B integration acceptance: bump beta version on development branch, green exact-commit CI, owner import/runtime confirmation, checksums and release notes. Keep stable main/tags/releases untouched. Public distribution also requires separate privacy, third-party rights and clean-install review; see RELEASE-CHECKLIST.md. No automatic promotion.
 
 Deferred, not part of integration acceptance: Desktop source-history interoperability and Resume/From Start UX unless explicitly approved.
+
+## Owner acceptance record — Alpha.4.14 (2026-12-15)
+
+All 16 submitted checks passed. No additional notes. This is the owner-reported result, not a measured timing benchmark or exhaustive certification of the larger matrix above.
+
+| Group | Passed checks | Result |
+| --- | --- | --- |
+| A | Cold and warm Similar speed restored; artwork loading preserves focus; full Search/Refresh/Grid cycle | 4/4 |
+| B | Remembered source/resume; missing or stale source picker; loading/refresh/filter/cancel; icon and Cmd+C copy without playback | 4/4 |
+| C | Details/current season; Info/Cast/Crew/Profile/Filmography; Copy Field/All; Similar pagination/refresh/nested Back | 4/4 |
+| D | Search/Catalogs/Favorites/Pinned; hotkeys/settings/cache; rapid navigation without stuck loading/focus loss; configuration/Keychain preserved | 4/4 |
+
+Exact baseline CI: 49559815603 success. Gate A/B accepted for the consolidated tested scope. The earlier granular checklist remains a reference for edge cases, not a claim that every individual item was separately tested. Numerical benchmarks, missing artwork/empty/expired/failure edge cases, clean-install, Intel runtime and public distribution gates remain unverified unless independently recorded.
+
+## Beta.1 smoke and extended stability QA
+
+- [ ] Exact Beta.1 commit CI passes; installer SHA256 and BUILD-INFO verified.
+- [ ] Upgrade imports with same configuration/Keychain and correct Beta.1 version.
+- [ ] Search, Continue Watching and playback smoke.
+- [ ] More Like This cold/warm, complete arrows, refresh, page and Back smoke.
+- [ ] Sources/copy, Info/Filmography smoke.
+- [ ] Extended daily use: rapid navigation, repeated playback, cancellation and error recovery; no regression. Record duration and issues actually observed.
+- [ ] Edge cases not individually verified in Alpha acceptance: empty/expired Similar, failed refresh retaining snapshot, missing artwork, account isolation, clean setup and Intel runtime where available.
+
+No automatic RC or stable release. Public distribution requires privacy, licensing, and clean-install review separately.
