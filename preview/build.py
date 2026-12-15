@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.0-alpha.4.11"
+VERSION = "2.0.0-alpha.4.12"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -79,7 +79,7 @@ def action(*args):
             {"type": "json", "src": {"update": {"relayout": False, "ids": {"status": {"text": "Resolving stream link…"}}}}},
             {"type": "script", "src": "run", "args": ["ui", *args], "async": True},
         ]
-    if args[0] in ("init", "focus-content", "focus-filter", "help-toggle", "focus-zone", "window-tab", "detail-arrow", "search-down", "similar-focus", "search-focus", "info-focus", "info-selection", "copy-source-filename", "copy-info", "source-filter", "diagnostic-copy"):
+    if args[0] in ("init", "focus-content", "focus-filter", "help-toggle", "focus-zone", "window-tab", "detail-arrow", "search-down", "similar-focus", "search-focus", "poster-grid-up", "info-focus", "info-selection", "copy-source-filename", "copy-info", "source-filter", "diagnostic-copy"):
         return {"type": "script", "src": "run", "args": ["ui", *args], "async": False}
     # Match Popped's short begin + asynchronous load pattern.
     return [
@@ -110,7 +110,12 @@ def ui():
             }, "src": {}})
         return steps
     def keys(target, activate, grid=False):
-        return [shortcut("↑", move(target, "up")), shortcut("↓", move(target, "down")),
+        # At the top of Similar, Up leaves the grid rather than clamping.
+        # Other directions and all non-poster controls retain native functions.
+        up = action("poster-grid-up", "{var:activeView}", "{var:browseMode}",
+                    "{value:posters.selected.uid}", "{var:similarTopUIDs}",
+                    "{var:sourceLoadingActive}", "{var:helpOpen}") if target == "posters" else move(target, "up")
+        return [shortcut("↑", up), shortcut("↓", move(target, "down")),
                 *([shortcut("←", move(target, "left")), shortcut("→", move(target, "right"))] if grid else []),
                 shortcut("↩", activate), shortcut("⌘L", search_focus() if target == "posters" else focus("search")),
                 *(tab_keys(search_focus()) if target == "posters" else tab_focus({"catalogRows": "catalogFilter", "sourceRows": "sourceFilter",
@@ -903,7 +908,7 @@ def ui():
             "sourceLoadingActive": {"default": "0"}, "helpOpen": {"default": "0"}, "infoCopyAll": {"default": ""},
             "focusZone": {"default": "search"}, "contentFocus": {"default": "results"},
             "helpOriginFocus": {"default": ""},
-            "heroSourceTitle": {"default": ""}, "heroName": {"default": ""}, "similarHasRows": {"default": "0"}, "canPrevious": {"default": "0"}, "canNext": {"default": "0"},
+            "heroSourceTitle": {"default": ""}, "heroName": {"default": ""}, "similarHasRows": {"default": "0"}, "similarTopUIDs": {"default": ""}, "canPrevious": {"default": "0"}, "canNext": {"default": "0"},
             "settingsOriginView": {"default": ""}, "settingsOriginUID": {"default": ""},
             "lastHandlerSeconds": {"default": ""}, "lastSourceSeconds": {"default": ""},
             "diagnosticReport": {"default": ""}},
@@ -1160,6 +1165,12 @@ def validate_navigation_layout(document):
     assert components["similarSearch"]["events"][0]["action"][1]["args"] == ["search-action-similar", "submit", "{value:self.text}"]
     assert components["similarFind"]["events"][0]["action"][1]["args"] == ["search-action-similar", "submit", "{value:similarSearch.text}"]
     assert global_keys["⌘L"]["args"][1] == "search-focus"
+    poster_keys = {entry["shortcut"]: entry["action"] for entry in components["postersZone"]["shortcuts"]}
+    assert poster_keys["↑"]["type"] == "script" and poster_keys["↑"]["async"] is False
+    assert poster_keys["↑"]["args"] == ["ui", "poster-grid-up", "{var:activeView}", "{var:browseMode}",
+        "{value:posters.selected.uid}", "{var:similarTopUIDs}", "{var:sourceLoadingActive}", "{var:helpOpen}"]
+    for arrow, direction in (("↓", "down"), ("←", "left"), ("→", "right")):
+        assert poster_keys[arrow][-1] == {"type": "function", "src": "posters", "args": "select" + direction}
     refresh_arrows = {entry["shortcut"]: entry["action"] for entry in components["similarRefreshZone"]["shortcuts"]}
     assert refresh_arrows["↩"] == global_keys["⌘R"]
     assert refresh_arrows["↓"]["type"] == refresh_arrows["↑"]["type"] == "json"

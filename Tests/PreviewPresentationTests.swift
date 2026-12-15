@@ -721,6 +721,19 @@ import Foundation
         assert(namedContext.heading == "More Like This")
         assert(PreviewPresentation.similarSearchDown(view: "grid", mode: "similar", loading: false, help: false) == "similarRefresh")
         assert(PreviewPresentation.searchFocusTarget(view: "grid", mode: "similar") == "similarSearch")
+        let topPosters = "p1|p2|p3|p4|p5|p6"
+        for selected in ["p1", "p6", ""] {
+            assert(PreviewPresentation.posterGridUpTarget(view: "grid", mode: "similar", selected: selected, topUIDs: topPosters, loading: false, help: false) == "similarRefresh")
+        }
+        for selected in ["p7", "p12", "p10"] {
+            assert(PreviewPresentation.posterGridUpTarget(view: "grid", mode: "similar", selected: selected, topUIDs: topPosters, loading: false, help: false) == "posters")
+        }
+        for mode in ["resume", "search", "catalog", "watchlist", "filmography"] {
+            assert(PreviewPresentation.posterGridUpTarget(view: "grid", mode: mode, selected: "p1", topUIDs: topPosters, loading: false, help: false) == "posters")
+        }
+        assert(PreviewPresentation.posterGridUpTarget(view: "grid", mode: "similar", selected: "p1", topUIDs: topPosters, loading: true, help: false) == nil)
+        assert(PreviewPresentation.posterGridUpTarget(view: "grid", mode: "similar", selected: "p1", topUIDs: topPosters, loading: false, help: true) == nil)
+        assert(PreviewPresentation.posterGridUpTarget(view: "season", mode: "similar", selected: "p1", topUIDs: topPosters, loading: false, help: false) == nil)
         assert(PreviewPresentation.searchFocusTarget(view: "grid", mode: "search") == "search")
         assert(PreviewPresentation.searchFocusTarget(view: "season", mode: "similar") == "search")
         assert(PreviewPresentation.searchFocusTarget(view: "grid", mode: "similar", loading: true) == "sourceCancel")

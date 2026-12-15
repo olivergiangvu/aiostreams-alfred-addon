@@ -1319,6 +1319,12 @@ enum PreviewPrefetch {
         result = restoreBrowseSelection(result, preferred: preferred)
         var similarVars = result["variables"] as? UI ?? [:]
         similarVars["similarHasRows"] = page.Items.isEmpty ? "0" : "1"
+        // Use the actual rendered row order, including filtering and paging.
+        // Artwork replacement retains UIDs, so this boundary stays stable.
+        let gridIDs = (result["update"] as? UI)?["ids"] as? UI
+        let gridData = (gridIDs?["posters"] as? UI)?["data"] as? UI
+        let gridRows = gridData?["src"] as? [UI] ?? []
+        similarVars["similarTopUIDs"] = gridRows.prefix(6).compactMap { $0["uid"] as? String }.joined(separator: "|")
         result["variables"] = similarVars
         if var changes = result["update"] as? UI, var ids = changes["ids"] as? UI {
             if let message {
@@ -2432,6 +2438,17 @@ enum PreviewPrefetch {
             }
             similarTrace(target == "search" ? "refresh arrow to search" : (target == "posters" ? "refresh arrow to posters" : "refresh arrow stays"))
             return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
+        }
+        if command == "poster-grid-up" {
+            guard a.count == 6, let target = PreviewPresentation.posterGridUpTarget(view: a[0], mode: a[1],
+                selected: a[2], topUIDs: a[3], loading: a[4] == "1", help: a[5] == "1") else { return [:] }
+            let variables: UI = ["focusZone": target, "clickArm": "", "clickBefore": ""]
+            if target == "similarRefresh" {
+                // Do not deselect posters: returning Down restores the same selection.
+                return ["variables": variables, "update": ["relayout": false, "ids": [target: ["focus": true]]]]
+            }
+            // Alfred JSON functions preserve the native grid's selectup behavior.
+            return ["variables": variables, "functions": ["ids": ["posters": "selectup"]]]
         }
         if command == "search-focus" {
             guard a.count == 4 else { return [:] }

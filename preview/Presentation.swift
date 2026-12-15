@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.0-alpha.4.11"
+    static let version = "2.0.0-alpha.4.12"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -518,6 +518,17 @@ enum PreviewPresentation {
         if loading { return "sourceCancel" }
         if help { return "shortcutDone" }
         return view == "grid" && mode == "similar" ? "similarSearch" : "search"
+    }
+    // Native selection is independent of focus. At the first displayed row
+    // of Similar, Up exits to Refresh; all other poster grids keep selectup.
+    static func posterGridUpTarget(view: String, mode: String, selected: String,
+                                   topUIDs: String, loading: Bool, help: Bool) -> String? {
+        guard view == "grid", !loading, !help else { return nil }
+        if mode == "similar" && (selected.isEmpty ||
+            topUIDs.split(separator: "|").contains(where: { String($0) == selected })) {
+            return "similarRefresh"
+        }
+        return "posters"
     }
     static func similarFocus(view: String, mode: String, direction: String, hasRows: Bool, loading: Bool, help: Bool) -> String? {
         guard similarSearchDown(view: view, mode: mode, loading: loading, help: help) != nil else { return nil }
