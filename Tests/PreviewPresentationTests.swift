@@ -298,6 +298,25 @@ import Foundation
         assert(PreviewPresentation.continueShouldExpand(complete: false, refresh: false, lastAttempt: cwNow.addingTimeInterval(-30), now: cwNow))
         assert(PreviewPresentation.continueShouldExpand(complete: true, refresh: true, lastAttempt: cwNow.addingTimeInterval(-31), now: cwNow))
 
+        // Copy a whole original field even when its on-screen representation is split.
+        let longSynopsis = String(repeating: "A title with spacing. ", count: 30) + "\n\n第二段"
+        let copyFields = [("Synopsis", longSynopsis), ("Country", "South Korea")]
+        let copyRows = PreviewPresentation.infoCopyRows(copyFields)
+        let synopsisRows = copyRows.filter { $0["copyLabel"] == "Synopsis" }
+        assert(synopsisRows.count > 1 && synopsisRows.allSatisfy { $0["copyValue"] == longSynopsis })
+        assert(synopsisRows.first?["infoLabel.text"] == "Synopsis")
+        assert(synopsisRows.dropFirst().allSatisfy { $0["infoLabel.text"] == "" })
+        assert(copyRows.last?["copyValue"] == "South Korea")
+        assert(PreviewPresentation.infoCopyRows([("Empty", "")]).isEmpty)
+        assert(PreviewPresentation.infoCopyText(title: "Example", fields: copyFields) ==
+               "Example\n\nSynopsis: \(longSynopsis)\n\nCountry: South Korea")
+        let artID = "000000000000000000000000000000ab"
+        assert(PreviewPresentation.sourceLoadingItemID(["sources", artID, "Episode", "0", "", "grid", "Title"]) == artID)
+        assert(PreviewPresentation.sourceLoadingItemID(["source-refresh", "source", artID, "Movie", "0", "grid", "Title"]) == artID)
+        assert(PreviewPresentation.sourceLoadingItemID(["sources", "bad", "Episode", "0", "", "grid", "Title"]) == nil)
+        assert(PreviewPresentation.sourceLoadingItemID(["sources", artID, "Series", "0", "", "grid", "Title"]) == nil)
+        assert(PreviewPresentation.sourceLoadingItemID(["context-key", "sources"]) == nil)
+
         // Local filtering preserves the full source row and provider ordering.
         let sourceList: [[String: String]] = [
             ["uid": "a", "filename": "Battlestar.Galactica.1978.1080p.BluRay.x264.DTS-FGT.mkv", "sourceName.text": "Comet 1080p", "sourceAudio.tooltip": "DTS", "sourceCached": "0"],
