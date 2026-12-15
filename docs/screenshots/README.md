@@ -1,6 +1,6 @@
 # Product screenshots
 
-Real captures from the installed workflow. The 2.0.0 candidate is owner-approved. All captures below are historical and retain their original version labels. Authentic 2.0 captures have not yet been supplied; do not treat these as current UI.
+Real captures from the installed workflow. Stable v2.0.0 is published. All captures currently committed below are historical and retain their original version labels. Additional authentic 2.0 development captures have been identified in owner QA uploads; original binary transfer is pending. They must retain their actual Alpha/Beta version labels and must not be presented as final stable screenshots.
 
 ## Continue Watching
 

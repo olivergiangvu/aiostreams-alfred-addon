@@ -33,3 +33,6 @@ Current scripts/build-release.py intentionally rejects versions other than 0.1.2
 
 ## Final promotion decision — 2026-12-15
 Supersedes the earlier hold: owner approved Beta.5 for 2.0.0 stable; exact candidate CI 49569722077 passed. Promote directly, version-only runtime changes, use the versioned macOS release builder and checksum gate. No separate RC runtime certification is claimed.
+
+## Publication confirmed — 2026-12-15
+[v2.0.0](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.0.0) is the latest non-draft, non-prerelease release with five assets. [Stable CI and publish](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/49571817949) succeeded; main was fast-forwarded to `cb883cf49e13cecc0ce1a3d39f33384898528fe3`. Outstanding screenshot/privacy/rights/clean-machine gates remain independently unverified.

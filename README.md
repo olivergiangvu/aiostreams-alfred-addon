@@ -47,7 +47,9 @@ No Terminal or compiler is needed for the prebuilt package. Use the same server 
 | ⌘2 | Continue Watching |
 | ⌘3 | Catalogs |
 | ⌘4 / ⌘5 | Favorites / Pinned Catalogs |
-| ⌘R | Refresh sources |
+| ⌘R | Refresh Sources / More Like This |
+| ⌘⇧M | More Like This from title details |
+| ⌘⇧↑ / ⌘⇧↓ | Focus header / footer |
 | ⌘K | Keyboard directory |
 
 ![Series details](docs/screenshots/preview3.15.1-series-details.webp)

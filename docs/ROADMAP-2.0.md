@@ -167,3 +167,6 @@ Owner Beta.4 physical navigation 24/24 PASS across twelve screens (Search/Toolba
 
 ## Stable decision — 2026-12-15
 Owner accepted Beta.5 and approved stable 2.0.0. Development scope frozen; release build/publication gates handled on release/2.0.0. Deferred Desktop source-history interoperability and Resume/From Start remain outside 2.0.
+
+## Publication confirmed — 2026-12-15
+[v2.0.0](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.0.0) is the latest non-draft, non-prerelease release with five assets. [Stable CI and publish](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/49571817949) succeeded; main was fast-forwarded to `cb883cf49e13cecc0ce1a3d39f33384898528fe3`. Outstanding screenshot/privacy/rights/clean-machine gates remain independently unverified.
