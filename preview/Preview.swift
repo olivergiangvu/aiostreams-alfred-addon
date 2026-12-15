@@ -867,9 +867,9 @@ enum PreviewPrefetch {
             case "source":
                 legend = "↵ Play · ⌘F Filter · ⌘⇧F Clear · ⌘R Refresh · ⌘C Copy Link · ⌘[ Back"
             case "info":
-                legend = "↑↓ Cast / Crew / Details · ←→ Navigate · ↵ Open / Copy · ⌘C Copy · ⌘[ Back"
+                legend = "⇥ Cycle focus · ↑↓←→ Navigate · ↵ Open / Copy · ⌘C Copy · ⌘[ Back"
             case "person-profile":
-                legend = "↑↓ Fields · → Read · ← Fields · ⌘C Copy field · ⌘⇧C Copy all · ⌘[ Filmography"
+                legend = "⇥ Cycle focus · ↑↓ Fields / Scroll · ←→ Read / Fields · ⌘C Copy · ⌘[ Filmography"
             case "settings":
                 legend = "⌘⌥7 Home · ⌘⌥8 Timing · ⌘⌥9 Catalog order · ⌘⌥D Checks · ⌘[ Done"
             default:
@@ -2207,8 +2207,15 @@ enum PreviewPrefetch {
                 }
                 if direction == "down" { return [:] }
             }
-            let target = direction == "home" ? "search" : PreviewPresentation.infoNextZone(zones, from: origin,
-                backwards: ["up", "previous"].contains(direction), wrap: ["next", "previous"].contains(direction))
+            let target: String
+            if direction == "cycle" {
+                target = PreviewPresentation.infoTabCycle(zones, from: origin)
+            } else if direction == "home" {
+                target = "search"
+            } else {
+                target = PreviewPresentation.infoNextZone(zones, from: origin,
+                    backwards: ["up", "previous"].contains(direction), wrap: direction == "previous")
+            }
             return infoFocusUpdate(target: target, cast: a[3], crew: a[4], field: field)
         }
         if command == "focus-zone" {
@@ -2216,7 +2223,7 @@ enum PreviewPrefetch {
             let target = a[2] == "1" ? "sourceCancel" : (a[3] == "1" ? "shortcutDone" : PreviewPresentation.contentFocusTarget(view: a[0], preferred: a[1]))
             if a.count == 8, ["info", "person-profile"].contains(a[0]), a[2] != "1", a[3] != "1" {
                 let zones = PreviewPresentation.infoZones(view: a[0], cast: a[4], crew: a[5], field: a[6])
-                return infoFocusUpdate(target: zones.dropFirst().first ?? "search", cast: a[4], crew: a[5],
+                return infoFocusUpdate(target: PreviewPresentation.infoTabCycle(zones, from: "search"), cast: a[4], crew: a[5],
                                        field: a[7].hasPrefix("info-") ? a[7] : a[6])
             }
             return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
