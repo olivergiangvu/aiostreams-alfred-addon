@@ -4,7 +4,7 @@ Production baseline: v0.1.2; development branch created from main at ec6039ce719
 
 | Workstream | Milestone | Scope | Acceptance |
 | --- | --- | --- | --- |
-| WS20-02 | alpha.1 | Source loading and selection poster/logo, cache-first and text fallback | No extra blocking API calls; cancel and source selection unchanged |
+| WS20-02 | alpha.1 | Source loading and selection poster/logo, cache-first and text fallback; dedicated Copy Link (alpha.1.1) | No extra blocking API calls; cancel and source selection unchanged |
 | WS20-03 | alpha.1 | Copy selected Info field and full metadata; preserve original synopsis across display chunks | Keyboard shortcuts, exact text, clipboard feedback, no window close |
 | WS20-01 | alpha.2 | Intelligent Continue Watching routing | Remembered valid version resumes; missing/invalid version opens picker; preserve offset; investigate Desktop history before cross-client claims |
 | WS20-04 | alpha.3 | Clickable cast, person details, movie/series filmography | Person ID, keyboard/mouse, offset-based pagination, exact Back restoration |
@@ -21,3 +21,9 @@ Preserve bundle ID, Keychain, hotkeys, source selection single click, resume tim
 
 ## Workflow
 Incremental commits on development-2.0; macOS CI validates each push. Owner tests alpha installer, then the next milestone can proceed. Stable main and tags remain unchanged until explicit release approval.
+
+### Alpha.1.1 — Copy stream link
+- Copy Link button and ⌘⇧C in Source Selection copy the highlighted version's HTTP(S) stream address (not a Desktop deep link or filename). Info retains copy-all.
+- Resolve the exact selected version on demand via PlaybackInfo; use its direct Path where available, else the authenticated Videos stream route. Never silently substitute another version. Copy runs asynchronously and does not start playback.
+- Raw paths, headers and tokens never enter the UI payload, display snapshot or logs. Clipboard is marked concealed on a best-effort basis. Links may be private, expire, or require HTTP headers; do not share them publicly.
+- QA: test IPTV/HLS and VOD in an external player, copy after filtering, no-result state, stale version, navigation during copy, and Info shortcuts. The toolbar button operates on the highlighted row; arrow keys select without playback.
