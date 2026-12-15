@@ -251,13 +251,14 @@ struct PreviewArtwork {
     private func path(for item: JellyfinItem, preferSeriesPoster: Bool, decorated: Bool = true, cacheOnly: Bool = false, watchedOverride: Bool? = nil) async -> String? {
         let seriesPoster = preferSeriesPoster && item.Type == "Episode" && item.SeriesId != nil && item.SeriesPrimaryImageTag != nil
         let ownTag = item.ImageTags?["Primary"]
-        let seasonFallback = item.Type == "Season" && item.SeriesId != nil &&
-            item.SeriesPrimaryImageTag != nil && (ownTag == nil || ownTag == item.SeriesPrimaryImageTag)
-        let useSeries = seriesPoster || seasonFallback
-        let id = useSeries ? (item.SeriesId ?? item.Id) : item.Id
-        let tag = useSeries ? item.SeriesPrimaryImageTag : ownTag
+        // Tags can be identical across different item IDs. Always try the
+        // season's own image endpoint, even when its tag is absent or shared.
+        let id = seriesPoster ? (item.SeriesId ?? item.Id) : item.Id
+        let tag = seriesPoster ? item.SeriesPrimaryImageTag : ownTag
         if let path = await fetch(id: id, tag: tag, watched: decorated && (watchedOverride ?? PreviewPresentation.artworkComplete(item)), cacheOnly: cacheOnly) { return path }
-        if item.Type == "Season", !useSeries, let sid = item.SeriesId, let stag = item.SeriesPrimaryImageTag {
+        // A cold own-image cache must queue hydration rather than masking
+        // a real season poster with a cached series image.
+        if item.Type == "Season", !cacheOnly, !Task.isCancelled, let sid = item.SeriesId, let stag = item.SeriesPrimaryImageTag {
             return await fetch(id: sid, tag: stag, watched: decorated && (watchedOverride ?? PreviewPresentation.artworkComplete(item)), cacheOnly: cacheOnly)
         }
         return nil
