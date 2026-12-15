@@ -892,7 +892,17 @@ def validate_navigation_layout(document):
     assert global_keys["⌘←"]["args"][0] == "page-key"
     assert global_keys["⌘→"]["args"][0] == "page-key"
     assert global_keys["⌘["][1]["args"][2] == "navigate-back"
-    assert len(global_keys["⌘S"][1]["args"]) == 31
+    # All context-key actions share the same Swift command payload. Verify
+    # both begin/load forms and the new trailing browse mode, not just Sources.
+    for shortcut_key, context_command in (("⌘I", "info"), ("⌘D", "desktop"),
+                                          ("⌘S", "sources"), ("⌘P", "play"),
+                                          ("⌘↑", "seasons")):
+        begin, load = global_keys[shortcut_key]
+        assert begin["args"][:3] == ["begin", "context-key", context_command]
+        assert load["args"][:4] == ["load", "{var:requestID}", "context-key", context_command]
+        assert len(begin["args"]) == 31 and len(load["args"]) == 32
+        assert begin["args"][1:] == load["args"][2:]
+        assert load["args"][-1] == "{var:browseMode}"
     assert components["sourcePanel"]["hidden"] and components["sourceLoading"]["hidden"]
     source_events = components["sourceRows"]["events"]
     assert len(source_events) == 1
