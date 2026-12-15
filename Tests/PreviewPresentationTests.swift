@@ -675,6 +675,25 @@ import Foundation
         """)
         let target = PreviewPresentation.seriesPlaybackTarget(seriesID: showID, candidates: [wrongShow, finished, special, scoped])
         assert(target?.Id == episodeID && PreviewPresentation.resumeMS(target!) == 42000)
+        let focusSeasons = try (1...13).map { number in
+            try item("""
+                {"Id":"\(String(format: "%032x", number))","Name":"Season \(number)","Type":"Season","IndexNumber":\(number)}
+                """)
+        }
+        assert(PreviewPresentation.preferredSeasonIndex(focusSeasons, explicitID: "", episode: scoped, manualPage: false) == 1)
+        assert(PreviewPresentation.preferredSeasonIndex(focusSeasons, explicitID: "", episode: scoped, manualPage: true) == nil)
+        assert(PreviewPresentation.preferredSeasonIndex(focusSeasons, explicitID: focusSeasons[7].Id, episode: scoped, manualPage: false) == 7)
+        let lateEpisode = try item("""
+            {"Id":"\(episodeID)","Name":"Later","Type":"Episode","ParentIndexNumber":8,"IndexNumber":2}
+            """)
+        let lateIndex = PreviewPresentation.preferredSeasonIndex(focusSeasons, explicitID: "", episode: lateEpisode, manualPage: false)
+        assert(lateIndex == 7 && PreviewPresentation.seasonPageStart(total: 13, requested: 0, preferredIndex: lateIndex) == 6)
+        assert(PreviewPresentation.preferredSeasonIndex(focusSeasons, explicitID: "", episode: nil, manualPage: false) == nil)
+        assert(PreviewPresentation.detailActionNeighbor(view: "season", current: "heroMore", direction: "left", playable: true) == "heroDesktop")
+        assert(PreviewPresentation.detailActionNeighbor(view: "season", current: "heroDesktop", direction: "left", playable: false) == nil)
+        assert(PreviewPresentation.detailActionNeighbor(view: "season", current: "heroPlay", direction: "right", playable: true) == "heroSources")
+        assert(PreviewPresentation.detailActionNeighbor(view: "hero", current: "episodePlay", direction: "right", playable: true) == "heroEpisodeSources")
+        assert(PreviewPresentation.detailActionNeighbor(view: "hero", current: "episodeDesktop", direction: "left", playable: true) == "heroEpisodeSources")
         assert(PreviewPresentation.seriesPlaybackTarget(seriesID: showID, candidates: [wrongShow, finished, special]) == nil)
         assert(PreviewPresentation.seriesPlaybackTarget(seriesID: showID, candidates: []) == nil)
         assert(PreviewPresentation.restoredSelection(preferred: "s2", available: ["s1", "s2"]) == "s2")
