@@ -35,6 +35,48 @@ enum PreviewRequest {
     }
 }
 
+// Local, account-scoped playback choice history. Store only hashed item keys,
+// normalized version IDs and dates, never stream URLs or authentication.
+// A record means Desktop accepted an explicit handoff, not that playback succeeded.
+enum PreviewRememberedSource {
+    struct Entry: Codable {
+        let version: String
+        let date: Date
+    }
+    static let lifetime: TimeInterval = 30 * 24 * 60 * 60
+    static func file(_ account: PreviewAccount) -> URL {
+        let accountKey = PreviewArtwork.digest(account.server + "|" + account.login.User.Id + "|" + account.deviceID)
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("local.alfred.aiostreams-addon.preview/source-memory-v1", isDirectory: true)
+            .appendingPathComponent(accountKey + ".json")
+    }
+    static func read(_ account: PreviewAccount) -> [String: Entry] {
+        let url = file(account)
+        guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 128_000,
+              let bytes = try? Data(contentsOf: url), let entries = try? JSONDecoder().decode([String: Entry].self, from: bytes) else { return [:] }
+        return entries.filter { (0...lifetime).contains(Date().timeIntervalSince($0.value.date)) }
+    }
+    static func version(_ account: PreviewAccount, itemID: String) -> String? {
+        guard let id = try? AIOStreamsLink.normalizedID(itemID) else { return nil }
+        return read(account)[PreviewArtwork.digest(id)]?.version
+    }
+    static func remember(_ account: PreviewAccount, itemID: String, version: String) {
+        guard let id = try? AIOStreamsLink.normalizedID(itemID),
+              let v = try? AIOStreamsLink.normalizedID(version), id != v else { return }
+        var entries = read(account)
+        entries[PreviewArtwork.digest(id)] = Entry(version: v, date: Date())
+        let ranked = entries.sorted { $0.value.date > $1.value.date }.prefix(500)
+        let bounded = Dictionary(uniqueKeysWithValues: ranked.map { ($0.key, $0.value) })
+        let url = file(account)
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+            try JSONEncoder().encode(bounded).write(to: url, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        } catch { /* Optional preference, never block playback. */ }
+    }
+}
+
 // Ephemeral source display state, not a PlaybackInfo cache. Each UI
 // action runs in a new process; retain only the sanitized rendered fields.
 enum PreviewSourceSnapshot {
@@ -1900,9 +1942,11 @@ enum PreviewPrefetch {
             if command == "sources" { a += [view, title] }
         }
         if command == "browse-open" {
-            guard a.count == 5 else { return [:] }
+            guard [5, 6].contains(a.count) else { return [:] }
             command = PreviewPresentation.browseActivation(kind: a[1], mode: a[4])
+            let title = a.count == 6 ? a[5] : ""
             a = Array(a.prefix(4))
+            if command == "smart-resume" { a += ["grid", title] }
         }
         var offset = 0
         if command == "back" {
@@ -2327,7 +2371,7 @@ enum PreviewPrefetch {
             if a[2] == "Unaired" { return update(["status": ["text": "This episode has not aired yet."]]) }
             if a[2] == "Episode" { return try await handle(["open", a[1], "Episode", a[3], ""], requestID: requestID) }
             return [:]
-        case "open", "details", "sources":
+        case "open", "details", "sources", "smart-resume":
             guard a.count >= 2, let id = try? AIOStreamsLink.normalizedID(a[0]) else { return [:] }
             let kind = a[1]
             if kind == "Unaired" {
@@ -2349,7 +2393,7 @@ enum PreviewPrefetch {
                 return try await detail(id, account: account, client: client, requestID: requestID)
             }
             let resume = max(0, Int64(a.count > 2 ? a[2] : "") ?? 0)
-            if command == "sources" && ["Movie", "Episode"].contains(kind) {
+            if ["sources", "smart-resume"].contains(command) && ["Movie", "Episode"].contains(kind) {
                 let hint = a.count > 5 ? a[5].trimmingCharacters(in: .whitespacesAndNewlines) : ""
                 let context: String
                 if !hint.isEmpty { context = hint }
@@ -2365,6 +2409,24 @@ enum PreviewPrefetch {
                     else { sourceFailed = true }
                 } catch { sourceFailed = true }
                 let sourceElapsed = ProcessInfo.processInfo.systemUptime - sourceStarted
+                if let requestID, !PreviewRequest.current(requestID) { return [:] }
+                // One source query serves both the validation and picker.
+                // A missing/stale remembered version never silently falls back to another stream.
+                if command == "smart-resume", !sourceFailed,
+                   let version = PreviewPresentation.rememberedPlayableVersion(
+                       PreviewRememberedSource.version(account, itemID: id), itemID: id, sources: availableSources) {
+                    let link = try AIOStreamsLink.play(id, sourceID: version, startMS: resume)
+                    let opened = await MainActor.run {
+                        if let requestID, !PreviewRequest.current(requestID) { return false }
+                        return NSWorkspace.shared.open(link)
+                    }
+                    if opened {
+                        PreviewRememberedSource.remember(account, itemID: id, version: version)
+                        PreviewDetailCache.clear()
+                        PreviewBrowseCache.clear()
+                        return ["finish": [:] as UI]
+                    }
+                }
                 if let requestID, !PreviewRequest.current(requestID) { return [:] }
                 var rows: [[String: String]] = []
                 var seenVersions = Set<String>()
@@ -2444,10 +2506,14 @@ enum PreviewPrefetch {
                     if let requestID, !PreviewRequest.current(requestID) { return false }
                     return NSWorkspace.shared.open(link)
                 }
-                if opened { PreviewDetailCache.clear(); PreviewBrowseCache.clear() }
-            return opened ? ["finish": [:] as UI] : update(["status": ["text": "Could not open AIOStreams Desktop."]])
+                if opened {
+                    if let version { PreviewRememberedSource.remember(account, itemID: id, version: version) }
+                    PreviewDetailCache.clear()
+                    PreviewBrowseCache.clear()
+                }
+                return opened ? ["finish": [:] as UI] : update(["status": ["text": "Could not open AIOStreams Desktop."]])
             }
-            guard ["Movie", "Episode", "Series"].contains(kind), command != "sources" else {
+            guard ["Movie", "Episode", "Series"].contains(kind), !["sources", "smart-resume"].contains(command) else {
                 return update(["status": ["text": "This item is not a supported movie or episode."]])
             }
             let url: URL
