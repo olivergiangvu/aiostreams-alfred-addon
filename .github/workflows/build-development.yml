@@ -1,0 +1,39 @@
+name: Build 2.0 development candidate
+on:
+  push:
+    branches: ['development-2.0']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: development-2.0-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate UI
+        run: python3 build.py --validate-only
+      - name: Build and test universal installer
+        run: python3 build.py
+      - name: Prepare alpha artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(python3 -c 'from preview.build import VERSION; print(VERSION)')
+          mkdir -p alpha-artifact
+          cp .build/aio-preview/AIOStreams-Addon-Preview.alfredworkflow "alpha-artifact/AIOStreams-Addon-${version}.alfredworkflow"
+          cd alpha-artifact
+          shasum -a 256 *.alfredworkflow > SHA256SUMS.txt
+          shasum -a 256 -c SHA256SUMS.txt
+          printf 'Source commit: %s\nVersion: %s\n' "$GITHUB_SHA" "$version" > BUILD-INFO.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: aiostreams-addon-development
+          path: alpha-artifact/
+          if-no-files-found: error
+          retention-days: 14
