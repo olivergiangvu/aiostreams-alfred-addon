@@ -1,4 +1,4 @@
-# Current architecture — 0.1.2
+# Current architecture — 2.0.0
 
 The active product is the native Alfred 6 companion, not the inherited Popped runtime.
 
@@ -30,6 +30,10 @@ The installed identifier remains `local.alfred.aiostreams-addon.preview`; keywor
 Alfred Workflow Configuration provides optional non-secret server and username fields. `aiop-connect` invokes a native secure password dialog via a separate keyword action; the password is not an argument, workflow variable or persisted setting. A verified session replaces the previous one only after authentication and UserViews succeed. Runtime account reads check configured values when present. Blank fields support legacy sessions and private endpoint paths. Pinned catalog IDs are stored separately from caches in an Application Support favorites-v1 directory, partitioned by a hash of the normalized endpoint and authenticated user ID (not a device ID). Only catalogs returned for the active account are displayed. Preferences store the selected startup view (Continue Watching, Catalogs, Favorites or Pinned Catalogs), with Continue Watching as the backward-compatible default. Existing homeView=favorites retains the pinned-catalog route; the server Favorites route uses watchlist internally. Server favorites are separate from local catalog pins: `GET Items?IsFavorite=true` lists movies/series for the active authenticated user, `GET UserItems/{id}/UserData` reads the current favorite flag, and `POST`/`DELETE UserFavoriteItems/{id}` sets the desired state. The server response must confirm the flag; metadata and prefetch caches are invalidated after a mutation, and Favorites is always read live. No second local media watchlist or direct tracker integration is introduced. AIOStreams may propagate favorite changes to configured trackers itself.
 
 A temporary session performance file contains only bounded numeric timings, coarse action categories and optional cache/poster counts. It resets on launch and account change, and is not transmitted. The timing preference controls footer presentation only, not profiling. Server UserData is the watch-state authority; there is no direct local Trakt client. The Desktop session must use the same server and profile. Provider-specific metadata availability and tracker synchronization are separate server-side concerns.
+
+## 2.0 navigation
+
+Presentation owns secondary focus routing and restoration for the active view/mode, respecting blocked controls and enabled paging. Empty collections route to the footer rather than a nonexistent row. More Like This uses its own search scope and contextual refresh; artwork warming and selected UID retention remain local presentation concerns. No new direct tracker or playback engine is introduced.
 
 ## Scope and cleanup
 

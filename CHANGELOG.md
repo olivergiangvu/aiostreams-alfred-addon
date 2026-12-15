@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.0 — owner-approved stable candidate (2026-12-15)
+
+- Add More Like This recommendations and refine filmography, artwork warming and selection retention.
+- Complete physical keyboard navigation across toolbar, content, catalog/source filters, settings and footer; restore valid focus after Help and empty states.
+- Preserve workflow identity, playback handoff and existing account preferences.
+- Owner reports all acceptance checks passed on Beta.5; candidate CI run 49569722077 passed on 5a80f0f. Final versioned build and publication remain pending.
+
 ## 0.1.2 — Continue Watching expansion and performance
 
 - Expand the Resume/Next Up index to up to 150 candidates before deduplication, retaining 12 posters per page.

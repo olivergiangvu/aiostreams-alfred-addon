@@ -1,6 +1,6 @@
 # User guide — AIOStreams Add-on
 
-[Home](../README.md) · [Download](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v0.1.2) · [Full shortcuts](HOTKEYS.md)
+[Home](../README.md) · [Previous stable download](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v0.1.2) · [Full shortcuts](HOTKEYS.md)
 
 ## 1. Install and connect
 
@@ -8,7 +8,9 @@ Import the released .alfredworkflow by double-clicking it. In Alfred Preferences
 
 Existing users import as an update; no source build is necessary. Run aiop-connect again when switching profiles or to disconnect. A changed ad-hoc-signed executable can request Keychain access; clean-machine compatibility is not certified.
 
-## 2. Browse and play
+## 2. Browse and play (2.0)
+
+Use Right from global Search to enter the toolbar; Left from its first button returns to Search. Use Up/Down to move between headers, content and footer. Cmd+Shift+Up/Down jump to the current header/footer. Cmd+Shift+M opens More Like This from title details; Cmd+R refreshes the active recommendation or source screen. Historical screenshots below do not show the final 2.0 layout.
 
 ![Search results from earlier UI](screenshots/rc1.2-search.webp)
 

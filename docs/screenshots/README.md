@@ -1,6 +1,6 @@
 # Product screenshots
 
-Real captures from the installed workflow. The current stable release is 0.1.0; earlier captures retain their original version labels and may show older navigation.
+Real captures from the installed workflow. The 2.0.0 candidate is owner-approved. All captures below are historical and retain their original version labels. Authentic 2.0 captures have not yet been supplied; do not treat these as current UI.
 
 ## Continue Watching
 
