@@ -216,7 +216,8 @@ enum PreviewSimilarSnapshot {
         guard let requestID, PreviewRequest.current(requestID) else { return }
         let keys: Set<String> = ["Id", "Name", "Type", "ProductionYear", "UserData", "RunTimeTicks",
             "ImageTags", "BackdropImageTags", "ParentBackdropItemId", "ParentBackdropImageTags",
-            "ParentLogoItemId", "ParentLogoImageTag", "ChildCount", "IsFolder", "CommunityRating"]
+            "ParentLogoItemId", "ParentLogoImageTag", "ChildCount", "IsFolder", "CommunityRating",
+            "CriticRating", "aiostreams", "SeriesPrimaryImageTag", "SeriesId", "CollectionType"]
         let safe = try items.prefix(50).map { item -> UI in
             guard let fields = try JSONSerialization.jsonObject(with: JSONEncoder().encode(item)) as? UI else { throw AIOClientError.invalidResponse }
             return fields.filter { keys.contains($0.key) }
@@ -619,7 +620,7 @@ enum PreviewPrefetch {
                     emit(["update": ["ids": ["status": ["text": "Choose a movie or series to add or remove."]]]]); return
                 }
                 if command.first == "similar-open",
-                   (command.count != 12 || !["season", "movie"].contains(command[1]) ||
+                   (command.count != 13 || !["season", "movie"].contains(command[1]) ||
                     !["Movie", "Series"].contains(command[3]) || command[10] == "1" || command[11] == "1") { emit([:]); return }
                 if command.first == "similar-refresh",
                    (command.count != 8 || command[1] != "grid" || command[2] != "similar" ||
@@ -893,6 +894,7 @@ enum PreviewPrefetch {
             let filmographyVisible = view == "grid" && variables["browseMode"] as? String == "filmography"
             let similarVisible = view == "grid" && variables["browseMode"] as? String == "similar"
             ids["similarRefresh"] = ["hidden": !similarVisible]
+            ids["similarRefreshZone"] = ["hidden": !similarVisible]
             let profileVisible = view == "person-profile"
             ids["searchScopes"] = ["hidden": !(searchVisible || filmographyVisible)]
             ids["personProfile"] = ["hidden": !filmographyVisible, "text": "Profile"]
@@ -962,6 +964,13 @@ enum PreviewPrefetch {
                 var control = ids[target] as? UI ?? [:]
                 control["focus"] = true
                 ids[target] = control
+            }
+            if similarVisible, (ids["posters"] as? UI)?["focus"] as? Bool == false {
+                target = "similarRefresh"
+                var searchControl = ids["search"] as? UI ?? [:]
+                searchControl.removeValue(forKey: "focus")
+                ids["search"] = searchControl
+                ids["similarRefresh"] = ["hidden": false, "focus": true]
             }
             if ["info", "person-profile"].contains(view) {
                 let zones = PreviewPresentation.infoZones(view: view, cast: vars["infoCastFirst"] as? String ?? "",
@@ -1254,7 +1263,8 @@ enum PreviewPrefetch {
         let page = PreviewPresentation.similarPage(items, offset: offset)
         let lookahead = PreviewPreferences.load().prefetch
             ? PreviewPresentation.similarPage(items, offset: offset + 12).Items : []
-        var result = await render(page, title: "More Like This", account: account, client: client,
+        let heading = PreviewPresentation.SimilarContext.decode(key)?.heading ?? "More Like This"
+        var result = await render(page, title: heading, account: account, client: client,
             grid: true, mode: "similar", key: key, offset: offset, pageSize: 12,
             requestID: requestID, preloadItems: lookahead)
         result = restoreBrowseSelection(result, preferred: preferred)
@@ -1620,6 +1630,7 @@ enum PreviewPrefetch {
         var variables: UI = ["activeView": series ? "hero" : "movie", "heroID": id, "heroKind": type,
                              "heroResume": String(targetResume), "heroTargetID": targetID, "heroTargetKind": targetType,
                              "heroOriginID": originID, "heroSourceTitle": PreviewPresentation.sourceContext(target),
+                             "heroName": PreviewPresentation.sourceText(item.Name) ?? "",
                              "heroSeasonID": "", "heroOffset": "0"]
         if series {
             let seasonArt = images
@@ -2363,8 +2374,12 @@ enum PreviewPrefetch {
             return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
         }
         if command == "search-down" {
-            guard a.count == 2 else { return [:] }
+            guard [2, 3].contains(a.count) else { return [:] }
             let parts = a[1].components(separatedBy: "|")
+            if parts.count == 8, a.count == 3,
+               let target = PreviewPresentation.similarSearchDown(view: parts[0], mode: a[2], loading: parts[2] == "1", help: parts[3] == "1") {
+                return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": [target: ["focus": true]]]]
+            }
             if parts.count == 8, parts[2] != "1", parts[3] != "1",
                let target = PreviewPresentation.detailActionNeighbor(view: parts[0], current: "search",
                    direction: "down", playable: ["Movie", "Episode"].contains(a[0])) {
@@ -2591,7 +2606,7 @@ enum PreviewPrefetch {
             return try await handle(["person-profile", key, "", "0"], requestID: requestID)
 
         case "similar-open":
-            guard a.count == 11, ["season", "movie"].contains(a[0]), ["Movie", "Series"].contains(a[2]),
+            guard a.count == 12, ["season", "movie"].contains(a[0]), ["Movie", "Series"].contains(a[2]),
                   a[9] != "1", a[10] != "1", let title = try? AIOStreamsLink.normalizedID(a[1]) else { return [:] }
             let origin = (try? AIOStreamsLink.normalizedID(a[3])) ?? title
             let depth = PreviewPresentation.discoveryDepth(mode: a[6], key: a[7]) + 1
@@ -2599,7 +2614,8 @@ enum PreviewPrefetch {
             let context = PreviewPresentation.SimilarContext(snapshot: UUID().uuidString, originTitle: title, originItem: origin,
                 season: a[0] == "season" ? ((try? AIOStreamsLink.normalizedID(a[4])) ?? "") : "",
                 seasonOffset: max(0, min(100_000, Int(a[5]) ?? 0)),
-                parentMode: a[6], parentKey: a[7], parentOffset: max(0, min(100_000, Int(a[8]) ?? 0)), depth: depth)
+                parentMode: a[6], parentKey: a[7], parentOffset: max(0, min(100_000, Int(a[8]) ?? 0)), depth: depth,
+                originName: PreviewPresentation.sourceText(a[11]))
             guard let key = context.encoded(), PreviewPresentation.SimilarContext.decode(key) != nil else {
                 return update(["status": ["text": "Recommendation navigation unavailable."]])
             }

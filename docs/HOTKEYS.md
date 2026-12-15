@@ -37,3 +37,5 @@ In Series Details and Episodes, Cmd+P uses the existing contextual Play / Resume
 Alpha.4.2: Cmd+Shift+M opens More Like This from Movie/Series Details. Use arrows and Return to open a recommendation, Cmd+Left/Right for local pages, Cmd+[ to return. Search Down in title details focuses the first available action before the season grid.
 
 Alpha.4.3: Return on focused More Like This opens the recommendation browser; Cmd+Shift+R or Refresh reloads recommendations and retains selection when possible. Cmd+R continues to refresh Sources only.
+
+Alpha.4.4: More Like This includes the origin title in its heading. Search Down focuses Refresh on this screen only; Down again reaches the poster grid when populated. Empty and unavailable recommendations focus Refresh directly. Existing playback and Sources keys are unchanged.

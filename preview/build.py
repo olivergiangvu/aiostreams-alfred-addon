@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.0-alpha.4.3"
+VERSION = "2.0.0-alpha.4.4"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -283,7 +283,7 @@ def ui():
     similar_action = action("similar-open", "{var:activeView}", "{var:heroID}", "{var:heroKind}",
                             "{var:heroOriginID}", "{value:seasonGrid.selected.itemID}", "{var:heroOffset}",
                             "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}",
-                            "{var:sourceLoadingActive}", "{var:helpOpen}")
+                            "{var:sourceLoadingActive}", "{var:helpOpen}", "{var:heroName}")
     similar_refresh = action("similar-refresh", "{var:activeView}", "{var:browseMode}", "{var:browseKey}",
                              "{var:browseOffset}", "{value:posters.selected.uid}",
                              "{var:sourceLoadingActive}", "{var:helpOpen}")
@@ -791,7 +791,7 @@ def ui():
             region(view("border", [
                 region(icon_button("find", "Submit search", "magnifyingglass", submit_search), "right", {"width": 36}, left=4),
                 region(view("stack", [search],
-                            id="searchInputZone", shortcuts=[shortcut("↓", action("search-down", "{var:heroTargetKind}", "{var:activeView}|{var:contentFocus}|{var:sourceLoadingActive}|{var:helpOpen}|{var:infoCastFirst}|{var:infoCrewFirst}|{var:infoFieldFirst}|{var:infoFieldSelected}")),
+                            id="searchInputZone", shortcuts=[shortcut("↓", action("search-down", "{var:heroTargetKind}", "{var:activeView}|{var:contentFocus}|{var:sourceLoadingActive}|{var:helpOpen}|{var:infoCastFirst}|{var:infoCrewFirst}|{var:infoFieldFirst}|{var:infoFieldSelected}", "{var:browseMode}")),
                                        *tab_content(), *tab_content(backwards=True)]), "centre")
             ], id="searchGroup"), "centre")
         ], constraints={"size": {"height": 36}}),
@@ -799,7 +799,8 @@ def ui():
                              region(view("stack", [search_scopes,
                                  view("stack", [button("similarRefresh", "Refresh", similar_refresh, hidden=True,
                                      constraints={"position": "right", "size": {"width": 100, "height": 24}})],
-                                     shortcuts=[shortcut("↩", similar_refresh), shortcut("↓", focus("posters")),
+                                     id="similarRefreshZone", hidden=True,
+                                     shortcuts=[shortcut("↩", similar_refresh), shortcut("↓", action("focus-zone", "{var:activeView}|{var:contentFocus}|{var:sourceLoadingActive}|{var:helpOpen}|{var:infoCastFirst}|{var:infoCrewFirst}|{var:infoFieldFirst}|{var:infoFieldSelected}")),
                                                 shortcut("↑", focus("search"))])
                              ]), "right", {"width": 308}, left=8)]), 24),
         content, pager
@@ -873,7 +874,7 @@ def ui():
             "sourceLoadingActive": {"default": "0"}, "helpOpen": {"default": "0"}, "infoCopyAll": {"default": ""},
             "focusZone": {"default": "search"}, "contentFocus": {"default": "results"},
             "helpOriginFocus": {"default": ""},
-            "heroSourceTitle": {"default": ""}, "canPrevious": {"default": "0"}, "canNext": {"default": "0"},
+            "heroSourceTitle": {"default": ""}, "heroName": {"default": ""}, "canPrevious": {"default": "0"}, "canNext": {"default": "0"},
             "settingsOriginView": {"default": ""}, "settingsOriginUID": {"default": ""},
             "lastHandlerSeconds": {"default": ""}, "lastSourceSeconds": {"default": ""},
             "diagnosticReport": {"default": ""}},
@@ -1120,6 +1121,10 @@ def validate_navigation_layout(document):
     assert components["heroSimilar"]["events"][0]["action"] == global_keys["⌘⇧M"]
     assert next(entry["action"] for entry in components["heroSimilarArrowZone"]["shortcuts"] if entry["shortcut"] == "↩") == global_keys["⌘⇧M"]
     assert components["similarRefresh"]["hidden"] is True
+    assert components["similarRefreshZone"]["hidden"] is True
+    assert next(entry["action"] for entry in components["similarRefreshZone"]["shortcuts"] if entry["shortcut"] == "↩") == global_keys["⌘⇧R"]
+    assert next(entry["action"] for entry in components["similarRefreshZone"]["shortcuts"] if entry["shortcut"] == "↓")["args"][1] == "focus-zone"
+    assert global_keys["⌘⇧M"][0]["args"][-1] == "{var:heroName}"
     assert components["similarRefresh"]["events"][0]["action"] == global_keys["⌘⇧R"]
     assert global_keys["⌘⇧R"][0]["args"][:2] == ["begin", "similar-refresh"]
     assert global_keys["⌘⇧M"][0]["args"][:2] == ["begin", "similar-open"]

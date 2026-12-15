@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.0-alpha.4.3"
+    static let version = "2.0.0-alpha.4.4"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -487,6 +487,12 @@ enum PreviewPresentation {
         let parentKey: String
         let parentOffset: Int
         let depth: Int
+        var originName: String? = nil
+
+        var heading: String {
+            guard let name = PreviewPresentation.sourceText(originName) else { return "More Like This" }
+            return "More Like This · " + String(name.prefix(100))
+        }
 
         func encoded() -> String? {
             guard let data = try? JSONEncoder().encode(self), data.count <= 24_000 else { return nil }
@@ -504,6 +510,9 @@ enum PreviewPresentation {
                   value.season.isEmpty || (try? AIOStreamsLink.normalizedID(value.season)) == value.season else { return nil }
             return value
         }
+    }
+    static func similarSearchDown(view: String, mode: String, loading: Bool, help: Bool) -> String? {
+        view == "grid" && mode == "similar" && !loading && !help ? "similarRefresh" : nil
     }
     static func discoveryDepth(mode: String, key: String) -> Int {
         if mode == "similar" { return SimilarContext.decode(key)?.depth ?? 6 }
@@ -918,7 +927,7 @@ enum PreviewPresentation {
     // No server access or navigation occurs just to change keyboard focus.
     static func contentFocusTarget(view: String, preferred: String = "") -> String {
         let targets = [
-            "grid": ["posters", "search"], "list": ["results", "search"],
+            "grid": ["posters", "search", "similarRefresh"], "list": ["results", "search"],
             "hero": ["heroRows", "episodePlay", "search"],
             "season": ["seasonGrid", "heroPlay", "heroSources", "heroDesktop", "heroMore", "heroSimilar", "search"],
             "movie": ["heroPlay", "heroSources", "heroDesktop", "heroMore", "heroSimilar", "search"],

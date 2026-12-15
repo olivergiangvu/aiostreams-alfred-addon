@@ -713,6 +713,18 @@ import Foundation
             originItem: episodeID, season: "", seasonOffset: 0, parentMode: "search", parentKey: "all|test", parentOffset: 12, depth: 1)
         assert(PreviewPresentation.SimilarContext.decode(similarContext.encoded() ?? "")?.parentOffset == 12)
         assert(PreviewPresentation.discoveryDepth(mode: "similar", key: similarContext.encoded() ?? "") == 1)
+        assert(similarContext.heading == "More Like This")
+        var namedContext = similarContext
+        namedContext.originName = "  Example\nSeries "
+        assert(PreviewPresentation.SimilarContext.decode(namedContext.encoded() ?? "")?.heading == "More Like This · Example Series")
+        namedContext.originName = "https://invalid.example"
+        assert(namedContext.heading == "More Like This")
+        assert(PreviewPresentation.similarSearchDown(view: "grid", mode: "similar", loading: false, help: false) == "similarRefresh")
+        assert(PreviewPresentation.similarSearchDown(view: "grid", mode: "search", loading: false, help: false) == nil)
+        assert(PreviewPresentation.similarSearchDown(view: "grid", mode: "similar", loading: true, help: false) == nil)
+        assert(PreviewPresentation.similarSearchDown(view: "grid", mode: "similar", loading: false, help: true) == nil)
+        assert(PreviewPresentation.contentFocusTarget(view: "grid", preferred: "similarRefresh") == "similarRefresh")
+        assert(PreviewPresentation.similarPage(similarFixtures + [selectedRecommendation], offset: 12).Items.count == 2)
         assert(PreviewPresentation.detailActionNeighbor(view: "season", current: "seasonGrid", direction: "up", playable: true) == "heroPlay")
         assert(PreviewPresentation.detailActionNeighbor(view: "season", current: "seasonGrid", direction: "up", playable: false) == "heroDesktop")
         assert(PreviewPresentation.detailActionNeighbor(view: "season", current: "heroPlay", direction: "down", playable: true) == "seasonGrid")
