@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.0-alpha.3.6"
+    static let version = "2.0.0-alpha.3.7"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -982,6 +982,17 @@ enum PreviewPresentation {
             return [item.SeriesName, episodeCode(item), item.Name].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         }
         return [item.Name, item.ProductionYear.map(String.init)].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    // Explicit Back selection wins; an initial visit follows the same
+    // episode used by Play/Resume. Manual page navigation must not snap back.
+    static func preferredSeasonIndex(_ seasons: [JellyfinItem], explicitID: String,
+                                     episode: JellyfinItem?, manualPage: Bool) -> Int? {
+        if !explicitID.isEmpty, let index = seasons.firstIndex(where: {
+            (try? AIOStreamsLink.normalizedID($0.Id)) == explicitID
+        }) { return index }
+        guard !manualPage, let number = episode?.ParentIndexNumber else { return nil }
+        return seasons.firstIndex { $0.IndexNumber == number }
     }
 
     static let seasonPageSize = 6
