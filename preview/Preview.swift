@@ -347,7 +347,7 @@ enum PreviewDetailCache {
     static func session(account: PreviewAccount, command: String, arguments: [String], requestID: String?) -> JellyfinNavigationCache? {
         guard let requestID, PreviewRequest.current(requestID) else { return nil }
         let fresh = command == "hero" || (command == "open" && arguments.count >= 2 && arguments[1] == "Series")
-        let internalNavigation = ["hero-info", "hero-season", "hero-episode-page", "hero-seasons", "hero-row", "navigate-back"].contains(command)
+        let internalNavigation = ["hero-info", "hero-season", "hero-season-page", "hero-episode-page", "hero-seasons", "hero-row", "navigate-back"].contains(command)
         guard fresh || internalNavigation else { return nil }
         let dir = directory(account)
         if fresh { try? FileManager.default.removeItem(at: dir) }
@@ -651,11 +651,11 @@ enum PreviewPrefetch {
                                     "ids": ["search": ["focus": true], "status": ["text": message]]]]))
                 }
             case "page-key":
-                guard args.count == 11, PreviewRequest.current(args[1]),
+                guard [11, 12].contains(args.count), PreviewRequest.current(args[1]),
                       let command = PreviewPresentation.pageCommand(direction: args[2], view: args[3], allowed: args[4],
                           mode: args[5], key: args[6], offset: args[7], size: args[8], series: args[9],
                           season: args[10].components(separatedBy: "|").first ?? "",
-                          episodeOffset: args[10].components(separatedBy: "|").last ?? "") else { emit([:]); return }
+                          episodeOffset: args[10].components(separatedBy: "|").last ?? "", origin: args.count == 12 ? args[11] : "") else { emit([:]); return }
                 let id = try PreviewRequest.begin()
                 let started = ProcessInfo.processInfo.systemUptime
                 do {
@@ -864,7 +864,7 @@ enum PreviewPrefetch {
             case "catalogPicker":
                 legend = "↵ Open · ⌘⇧P Pin / Unpin · ⌥1–6 Category · ⌘F Filter · ⌘[ Back"
             case "season":
-                legend = "↵ Episodes · ⌘P Play · ⌘S Sources · ⌘⇧B Favorites · ⌘[ Back"
+                legend = "↵ Episodes · ⌘←/→ Seasons · ⌘P Play · ⌘S Sources · ⌘[ Back"
             case "hero":
                 legend = "↵ Play · ⌘S Sources · ⌘⇧B Favorites · ⌘↑ Seasons · ⌘←/→ Page"
             case "movie":
@@ -874,7 +874,7 @@ enum PreviewPrefetch {
             case "info":
                 legend = "⇥ Cycle focus · ↑↓←→ Navigate · ↵ Open / Copy · ⌘C Copy · ⌘[ Back"
             case "person-profile":
-                legend = "⇥ Cycle focus · ↑↓ Fields / Scroll · ⌥4 Filmography · ⌘C Copy · ⌘[ Back"
+                legend = "↵ Portrait: Filmography · ⇥ Cycle focus · ↑↓ Navigate · ⌥4 Filmography · ⌘[ Back"
             case "settings":
                 legend = "⌘⌥7 Home · ⌘⌥8 Timing · ⌘⌥9 Catalog order · ⌘⌥D Checks · ⌘[ Done"
             default:
@@ -911,9 +911,10 @@ enum PreviewPrefetch {
                     crew: vars["infoCrewFirst"] as? String ?? "", field: vars["infoFieldFirst"] as? String ?? "")
                 let preferred = vars["focusZone"] as? String ?? ""
                 target = zones.contains(preferred) ? preferred : (zones.dropFirst().first ?? "search")
-                for zone in ["castRows", "crewRows", "infoRows", "infoReader", "search"] {
+                for zone in ["castRows", "crewRows", "infoRows", "infoReader", "search", "profilePortrait"] {
                     var control = ids[zone] as? UI ?? [:]
-                    control["focus"] = zone == target
+                    control.removeValue(forKey: "focus")
+                    if zone == target { control["focus"] = true }
                     ids[zone] = control
                 }
             }
@@ -932,13 +933,13 @@ enum PreviewPrefetch {
             ids["watchToggle"] = watchControl
             for pager in ["previousPage", "nextPage"] {
                 var control = ids[pager] as? UI ?? [:]
-                control["hidden"] = !browse
+                control["hidden"] = !(browse || view == "season")
                 ids[pager] = control
             }
             let previous = view == "hero" ? "heroPrevious" : "previousPage"
             let next = view == "hero" ? "heroNext" : "nextPage"
-            vars["canPrevious"] = (browse || view == "hero") && ((ids[previous] as? UI)?["enabled"] as? Bool == true) ? "1" : "0"
-            vars["canNext"] = (browse || view == "hero") && ((ids[next] as? UI)?["enabled"] as? Bool == true) ? "1" : "0"
+            vars["canPrevious"] = (browse || view == "hero" || view == "season") && ((ids[previous] as? UI)?["enabled"] as? Bool == true) ? "1" : "0"
+            vars["canNext"] = (browse || view == "hero" || view == "season") && ((ids[next] as? UI)?["enabled"] as? Bool == true) ? "1" : "0"
             output["variables"] = vars
             changes["ids"] = ids
             output["update"] = changes
@@ -952,13 +953,13 @@ enum PreviewPrefetch {
     // This prevents a stale Cast highlight competing with metadata selection.
     static func infoFocusUpdate(target: String, cast: String, crew: String, field: String) -> UI {
         var ids: UI = [:]
-        for zone in ["castRows", "crewRows", "infoRows", "infoReader", "search"] {
-            var control: UI = ["focus": zone == target]
-            if ["castRows", "crewRows", "infoRows"].contains(zone) {
-                control["select"] = zone == target ? (zone == "castRows" ? cast : zone == "crewRows" ? crew : field) : ""
-            }
-            ids[zone] = control
+        for zone in ["castRows", "crewRows", "infoRows", "profilePortrait"] {
+            let uid = zone == "castRows" ? cast : zone == "crewRows" ? crew : zone == "profilePortrait" ? "profile" : field
+            ids[zone] = ["select": zone == target ? uid : ""]
         }
+        var focused = ids[target] as? UI ?? [:]
+        focused["focus"] = true
+        ids[target] = focused
         return ["variables": ["focusZone": target], "update": ["relayout": false, "ids": ids]]
     }
 
@@ -1378,19 +1379,19 @@ enum PreviewPrefetch {
         return result
     }
 
-    static func detail(_ id: String, account: PreviewAccount, client: JellyfinClient, preferredSeasonID: String = "", requestID: String? = nil) async throws -> UI {
+    static func detail(_ id: String, account: PreviewAccount, client: JellyfinClient, preferredSeasonID: String = "", seasonOffset: Int = 0, requestID: String? = nil) async throws -> UI {
         let selected = try await client.item(itemID: id)
         let canonical = PreviewPresentation.detailID(selected)
         if selected.Type == "Episode", canonical != selected.Id,
            let parent = try? await client.item(itemID: canonical), parent.Type == "Series" {
-            return try await hero(parent, account: account, client: client, episode: selected, preferredSeasonID: preferredSeasonID, requestID: requestID)
+            return try await hero(parent, account: account, client: client, episode: selected, preferredSeasonID: preferredSeasonID, seasonOffset: seasonOffset, requestID: requestID)
         }
         // Preserve access to the selected episode if parent is unavailable.
-        return try await hero(selected, account: account, client: client, preferredSeasonID: preferredSeasonID, requestID: requestID)
+        return try await hero(selected, account: account, client: client, preferredSeasonID: preferredSeasonID, seasonOffset: seasonOffset, requestID: requestID)
     }
 
     static func hero(_ item: JellyfinItem, account: PreviewAccount, client: JellyfinClient,
-                     episode: JellyfinItem? = nil, preferredSeasonID: String = "", requestID: String? = nil) async throws -> UI {
+                     episode: JellyfinItem? = nil, preferredSeasonID: String = "", seasonOffset: Int = 0, requestID: String? = nil) async throws -> UI {
         let id = try AIOStreamsLink.normalizedID(item.Id)
         let type = item.Type ?? ""
         let series = type == "Series"
@@ -1414,7 +1415,10 @@ enum PreviewPrefetch {
         if let code = PreviewPresentation.episodeCode(target) {
             playLabel = (targetResume > 0 ? "Resume " : "Play ") + code
         } else { playLabel = targetResume > 0 ? "Resume" : "Play" }
-        let seasonItems = (seasonPage?.Items ?? []).filter { $0.Type == "Season" }
+        let allSeasonItems = (seasonPage?.Items ?? []).filter { $0.Type == "Season" && (try? AIOStreamsLink.normalizedID($0.Id)) != nil }
+        let preferredIndex = allSeasonItems.firstIndex { (try? AIOStreamsLink.normalizedID($0.Id)) == preferredSeasonID }
+        let seasonStart = PreviewPresentation.seasonPageStart(total: allSeasonItems.count, requested: seasonOffset, preferredIndex: preferredIndex)
+        let seasonItems = Array(allSeasonItems.dropFirst(seasonStart).prefix(PreviewPresentation.seasonPageSize))
         // Only request episodes when the aired-only ratio cannot establish
         // total progress. One bounded batch for the entire show, not N seasons.
         let needsCounts = seasonItems.contains {
@@ -1543,7 +1547,13 @@ enum PreviewPrefetch {
                                      "data": ["type": "basic", "src": seasons]]
                 let context = resolvedEpisode.flatMap(PreviewPresentation.episodeCode).map { " · " + (targetResume > 0 ? "Resume " : "Next ") + $0 }
                     ?? (episode == nil && nextPage == nil ? " · Next Up unavailable" : "")
-                ids["status"] = ["text": "\(seasons.count) \(seasons.count == 1 ? "season" : "seasons") · ↵ Episodes" + context]
+                variables["heroOffset"] = String(seasonStart)
+                let end = seasonStart + seasons.count
+                let total = allSeasonItems.count
+                ids["heroSection"] = ["hidden": false, "text": "Seasons · \(seasonStart + 1)–\(end)/\(total)"]
+                ids["previousPage"] = ["enabled": seasonStart > 0]
+                ids["nextPage"] = ["enabled": end < total]
+                ids["status"] = ["text": "\(total) \(total == 1 ? "season" : "seasons") · Page \(seasonStart / PreviewPresentation.seasonPageSize + 1)/\((total + PreviewPresentation.seasonPageSize - 1) / PreviewPresentation.seasonPageSize) · ↵ Episodes" + context]
             } else {
                 // Some providers do not expose explicit seasons. Preserve the working
                 // all-episodes route instead of making those series inaccessible.
@@ -2231,6 +2241,7 @@ enum PreviewPrefetch {
             return infoFocusUpdate(target: target, cast: a[3], crew: a[4], field: field)
         }
         if command == "focus-zone" {
+            if a.count == 1 { a = a[0].components(separatedBy: "|") }
             guard [4, 8].contains(a.count) else { return [:] }
             let target = a[2] == "1" ? "sourceCancel" : (a[3] == "1" ? "shortcutDone" : PreviewPresentation.contentFocusTarget(view: a[0], preferred: a[1]))
             if a.count == 8, ["info", "person-profile"].contains(a[0]), a[2] != "1", a[3] != "1" {
@@ -2468,6 +2479,10 @@ enum PreviewPrefetch {
             }
             return result
 
+        case "profile-filmography":
+            guard a.count >= 3, a[0] == "person-profile", PreviewPresentation.FilmographyContext.decode(a[1]) != nil else { return [:] }
+            let result = try await handle(["back", "filmography", a[1], a[2]], requestID: requestID)
+            return restoreBrowseSelection(result, preferred: a.count > 3 ? a[3] : "")
         case "person-profile":
             guard [2, 3].contains(a.count), let context = PreviewPresentation.FilmographyContext.decode(a[0]) else { return [:] }
             // Missing person metadata must not block discovery. Keep the profile
@@ -2484,6 +2499,9 @@ enum PreviewPrefetch {
             vars["personProfileOffset"] = a.count == 3 ? a[2] : "0"
             vars["infoCopyAll"] = PreviewPresentation.infoCopyText(title: name, fields: fields)
             let path = images[context.personID]
+            var portraitRow: UI = ["uid": "profile", "profilePhoto.hidden": path == nil, "profilePlaceholder.hidden": path != nil]
+            if let path { portraitRow["profilePhoto.image"] = ["type": "file", "src": path] }
+            ids["profilePortrait"] = ["data": ["type": "basic", "src": [portraitRow]], "select": "profile", "focus": true]
             let facts = fields.filter { ["Born", "Died", "Birthplace"].contains($0.0) }.map { "\($0.0): \($0.1)" }.joined(separator: " · ")
             ids.merge([
                 "heading": ["text": name + " · Profile"], "postersZone": ["hidden": true],
@@ -2493,8 +2511,6 @@ enum PreviewPrefetch {
                 "infoCreditHeader": ["hidden": true], "castSection": ["hidden": true], "crewSection": ["hidden": true], "profileHeader": ["hidden": false],
                 "infoPeopleHeader": ["hidden": false, "constraints": ["region": "top", "size": ["height": 74], "insets": ["bottom": 5]]],
                 "profileName": ["text": name], "profileFacts": ["text": facts.isEmpty ? "Person profile" : facts],
-                "profilePhoto": path.map { ["hidden": false, "image": ["type": "file", "src": $0]] as UI } ?? ["hidden": true],
-                "profilePlaceholder": ["hidden": path != nil],
                 "details": ["hidden": true], "desktop": ["hidden": true], "sources": ["hidden": true],
                 "status": ["text": item == nil ? "Profile metadata unavailable · ⌥4 Filmography" : "Profile metadata from AIOStreams · ⌥4 Filmography"]
             ]) { _, new in new }
@@ -2644,6 +2660,10 @@ enum PreviewPrefetch {
         case "hero-season":
             guard a.count >= 2, !a[1].isEmpty else { return [:] }
             return try await heroEpisodes(seriesID: a[0], seasonID: a[1], offset: 0, account: account, client: client, preferredID: a.count > 2 ? a[2] : "", requestID: requestID)
+        case "hero-season-page":
+            guard a.count == 3, let old = Int(a[1]), (0..<100_000).contains(old), ["next", "previous"].contains(a[2]) else { return [:] }
+            let next = max(0, old + (a[2] == "next" ? PreviewPresentation.seasonPageSize : -PreviewPresentation.seasonPageSize))
+            return try await detail(a[0], account: account, client: client, seasonOffset: next, requestID: requestID)
         case "hero-episode-page":
             guard a.count == 4, let old = Int(a[2]), old >= 0, old < 100_000 else { return [:] }
             let next = max(0, old + (a[3] == "next" ? 12 : -12))
