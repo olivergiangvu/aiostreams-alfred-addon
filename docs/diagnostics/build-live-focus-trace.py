@@ -169,22 +169,43 @@ def main():
         assert not used.intersection(extra)
         root["shortcuts"] += [{"shortcut": k, "action": a} for k, a in extra.items()]
         OUT.parent.mkdir(parents=True, exist_ok=True)
-        with ZipFile(OUT, "w", ZIP_DEFLATED) as target:
-            for entry in source.infolist():
-                if entry.filename == UI:
-                    target.writestr(entry, json.dumps(doc, ensure_ascii=False))
-                elif entry.filename == RUN:
-                    original = copy.copy(entry)
-                    original.filename = REAL
-                    target.writestr(original, source.read(entry))
-                    target.writestr(entry, WRAPPER)
-                else:
-                    target.writestr(entry, source.read(entry))
-        with ZipFile(OUT) as target:
-            assert target.testzip() is None
-            assert target.read("aio-preview") == source.read("aio-preview")
-            assert target.read("info.plist") == source.read("info.plist")
-            assert target.read(REAL) == source.read(RUN)
+        pending = OUT.with_suffix(".tmp")
+        OUT.unlink(missing_ok=True)
+        pending.unlink(missing_ok=True)
+        try:
+            # writestr mutates ZipInfo (including header_offset). Never hand it
+            # an object belonging to the source archive. Read before writing.
+            with ZipFile(pending, "w", ZIP_DEFLATED) as target:
+                for entry in source.infolist():
+                    payload = source.read(entry)
+                    if entry.filename == UI:
+                        target.writestr(copy.copy(entry), json.dumps(doc, ensure_ascii=False))
+                    elif entry.filename == RUN:
+                        original = copy.copy(entry)
+                        original.filename = REAL
+                        target.writestr(original, payload)
+                        target.writestr(copy.copy(entry), WRAPPER)
+                    else:
+                        target.writestr(copy.copy(entry), payload)
+            # Reopen both files independently and verify every untouched entry,
+            # launcher bytes and executable permissions before publishing.
+            with ZipFile(SOURCE) as original, ZipFile(pending) as target:
+                assert original.testzip() is None
+                assert target.testzip() is None
+                expected = set(original.namelist()) | {REAL}
+                assert set(target.namelist()) == expected
+                assert len(target.namelist()) == len(expected)
+                for name in original.namelist():
+                    if name not in (UI, RUN):
+                        assert target.read(name) == original.read(name), name
+                assert target.read(REAL) == original.read(RUN)
+                assert target.read(RUN) == WRAPPER.encode()
+                assert json.loads(target.read(UI)) == doc
+                for name in (RUN, REAL):
+                    assert target.getinfo(name).external_attr == original.getinfo(RUN).external_attr
+            pending.replace(OUT)
+        finally:
+            pending.unlink(missing_ok=True)
     print(OUT)
     print("Install only for diagnosis; original archive and binary unchanged.")
     print("Reinstall original archive to restore the uninstrumented workflow.")

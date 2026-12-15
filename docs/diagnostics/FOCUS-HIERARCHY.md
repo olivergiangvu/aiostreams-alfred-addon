@@ -35,3 +35,5 @@ Owner confirmed Round 2 A/B/C 15/15 PASS. Mock binding inventory, render and pul
 
 ### Additional owner findings after Round 2
 After Cmd+2 the mock render loses active focus until Cmd+L. After entering the grid, arrows do not move. Round 2 had replaced the production poster movement actions with no-ops; restore them in diagnostic 1.1.1 (does not explain production focus failure). Production grid Up only selects up, with no top-row route to Refresh; this is a separate UX gap. The live trace now marks the original four grid arrows and includes Cmd+Option+G direct Grid focus. First test immediate navigation after opening More Like This, then direct focus controls, then stop pulse without refreshing. Observe whether footer marker changes and selected poster moves. Runtime result remains unverified.
+
+Live trace packaging correction: owner build failed at source.read(RUN) with BadZipFile after writing borrowed ZipInfo entries. Python writestr mutates ZipInfo.header_offset. Copy every entry, reopen archives independently, verify untouched bytes and launcher modes, publish atomically only after verification. No product version change.
