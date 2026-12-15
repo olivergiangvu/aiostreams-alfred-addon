@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.0-alpha.3.1"
+VERSION = "2.0.0-alpha.3.2"
 HERO_RATING_SLOTS = 12
 
 # Shared inventory for button hints, shortcut help and binding validation.
@@ -76,7 +76,7 @@ def action(*args):
             {"type": "json", "src": {"update": {"relayout": False, "ids": {"status": {"text": "Resolving stream link…"}}}}},
             {"type": "script", "src": "run", "args": ["ui", *args], "async": True},
         ]
-    if args[0] in ("init", "focus-content", "focus-filter", "help-toggle", "focus-zone", "copy-source-filename", "copy-info", "source-filter", "diagnostic-copy"):
+    if args[0] in ("init", "focus-content", "focus-filter", "help-toggle", "focus-zone", "info-focus", "info-selection", "copy-source-filename", "copy-info", "source-filter", "diagnostic-copy"):
         return {"type": "script", "src": "run", "args": ["ui", *args], "async": False}
     # Match Popped's short begin + asynchronous load pattern.
     return [
@@ -91,7 +91,7 @@ def ui():
     def tab_focus(target, backwards=False):
         return tab_keys(focus(target), backwards=backwards)
     def tab_content(backwards=False):
-        return tab_keys(action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}"), backwards=backwards)
+        return tab_keys(action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}", "{var:infoCastFirst}", "{var:infoCrewFirst}", "{var:infoFieldFirst}", "{var:infoFieldSelected}"), backwards=backwards)
     def disarm():
         return {"type": "json", "variables": {"clickArm": "", "clickBefore": ""}, "src": {}}
     def move(target, direction):
@@ -389,49 +389,83 @@ def ui():
             region(hero_content, "centre")
         ]), "centre")
     ], id="hero", hidden=True)
-    cast_open = action("person-open", "{var:activeView}", "{value:castRows.selected.personID}",
-                       "{value:castRows.selected.personName}", "{var:heroID}", "{var:heroOriginID}",
-                       "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}")
-    cast_cell = inline("vertical", [
-        view("stack", [
-            {"type": "imageview", "id": "castPlaceholder", "resize": "centre",
-             "image": {"type": "symbol", "src": "person.crop.rectangle", "size": {"width": 34}}},
-            {"type": "imageview", "id": "castPhoto", "resize": "fit", "cornerradius": 6,
-             "constraints": {"position": "centre", "size": {"width": 70, "height": 96}}}
-        ], constraints={"size": {"height": 96}}),
-        sized(label("castName", size=12, weight="semibold", textalign="centre"), 18),
-        sized(label("castRole", size=11, secondary=True, textalign="centre"), 17)
-    ], id="castCell", spacing=2, padding=3, cornerradius=6)
-    cast_rows = dataview("castRows", cast_cell, 142, cols=5, spacing=5,
-                         events=[event("actioned", cast_open)], behaviour=click_selection,
-                         accessibility={"label": "Cast — open filmography"})
-    cast_rows["cell"]["init"].update({"castPhoto.hidden": True, "castPlaceholder.hidden": False})
-    cast_zone = view("stack", [cast_rows], shortcuts=[
-        shortcut("←", move("castRows", "left")), shortcut("→", move("castRows", "right")),
-        shortcut("↩", cast_open), shortcut("↓", focus("infoRows")),
-        *tab_focus("infoRows"), *tab_focus("search", backwards=True)])
-    cast_section = view("border", [
-        region(label("castHeading", "Cast · ↵ Filmography", size=15, weight="semibold"), "top", {"height": 24}),
-        region(cast_zone, "centre")
-    ], id="castSection")
+    def info_focus(origin, direction):
+        return action("info-focus", "{var:activeView}", origin, direction,
+                      "{var:infoCastFirst}", "{var:infoCrewFirst}", "{var:infoFieldFirst}",
+                      "{value:infoRows.selected.uid}", "{var:infoFieldLast}", "{var:infoFieldSelected}")
+    def credit_section(prefix, title):
+        target = prefix + "Rows"
+        activate = action("person-open", "{var:activeView}", "{value:" + target + ".selected.personID}",
+                          "{value:" + target + ".selected.personName}", "{var:heroID}", "{var:heroOriginID}",
+                          "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}")
+        cell = inline("vertical", [
+            view("stack", [
+                {"type": "imageview", "id": prefix + "Placeholder", "resize": "centre",
+                 "image": {"type": "symbol", "src": "person.crop.circle", "size": {"width": 38}}},
+                {"type": "imageview", "id": prefix + "Photo", "resize": "fill", "hidden": True}
+            ], cornerradius=25, cliptobounds=True,
+               constraints={"position": "centre", "size": {"width": 50, "height": 50}}),
+            sized(label(prefix + "Name", size=11, weight="semibold", textalign="centre"), 15),
+            sized(label(prefix + "Role", size=10, secondary=True, textalign="centre"), 14)
+        ], id=prefix + "Cell", spacing=1, padding=2, cornerradius=5)
+        rows = dataview(target, cell, 84, cols=8, spacing=3, events=[event("actioned", activate)],
+                        behaviour={"selection": {"allowempty": True, "hover": False}},
+                        accessibility={"label": title + " — open filmography"})
+        rows["cell"]["init"].update({prefix + "Photo.hidden": True, prefix + "Placeholder.hidden": False})
+        zone = view("stack", [rows], id=prefix + "Zone", shortcuts=[
+            shortcut("←", move(target, "left")), shortcut("→", move(target, "right")),
+            shortcut("↩", activate), shortcut("↑", info_focus(target, "up")),
+            shortcut("↓", info_focus(target, "down")),
+            *tab_keys(info_focus(target, "next")), *tab_keys(info_focus(target, "previous"), backwards=True)])
+        return view("border", [
+            region(label(prefix + "Heading", title, size=13, weight="semibold"), "top", {"height": 17}),
+            region(zone, "centre")
+        ], id=prefix + "Section", hidden=True, constraints={"size": {"height": 103}})
+    cast_section = credit_section("cast", "Cast")
+    crew_section = credit_section("crew", "Crew")
+    profile_header = view("border", [
+        region(view("stack", [
+            {"type": "imageview", "id": "profilePlaceholder", "resize": "centre",
+             "image": {"type": "symbol", "src": "person.crop.circle", "size": {"width": 42}}},
+            {"type": "imageview", "id": "profilePhoto", "resize": "fill", "hidden": True}
+        ], cornerradius=30, cliptobounds=True), "left", {"width": 60}, right=12),
+        region(inline("vertical", [
+            sized(label("profileName", size=20, weight="semibold"), 26),
+            label("profileFacts", size=12, secondary=True, linebreak="wordwrap")
+        ], spacing=3), "centre")
+    ], id="profileHeader", hidden=True, padding=4, constraints={"size": {"height": 70}})
     info_row = view("border", [
-        region(label("infoLabel", size=12, weight="medium", secondary=True), "left", {"width": 96}, right=8),
-        region(label("infoValue", size=12, linebreak="wordwrap"), "centre")
+        region(label("infoLabel", size=12, weight="medium"), "centre")
     ], id="infoRow", padding=5, cornerradius=5)
-    info_rows = dataview("infoRows", info_row, 49, accessibility={"label": "Additional title information"})
+    info_selection = action("info-selection", "{var:activeView}", "{value:infoRows.selected.uid}",
+                            "{value:infoRows.selected.copyLabel}", "{value:infoRows.selected.copyValue}")
+    info_rows = dataview("infoRows", info_row, 28,
+                        behaviour={"selection": {"allowempty": True, "hover": False}},
+                        events=[event("changed", info_selection)],
+                        accessibility={"label": "Metadata fields"})
     info_copy = action("copy-info", "{var:activeView}", "{var:sourceLoadingActive}", "{var:helpOpen}",
-                       "{value:infoRows.selected.copyLabel}", "{value:infoRows.selected.copyValue}")
-    info_zone = view("stack", [info_rows], shortcuts=[
-        shortcut("↑", move("infoRows", "up")), shortcut("↓", move("infoRows", "down")),
-        shortcut("⌘C", info_copy), shortcut("↩", info_copy),
-        *tab_focus("search"), *tab_focus("castRows", backwards=True)])
+                       "{var:infoReadLabel}", "{var:infoReadValue}")
+    info_zone = view("stack", [info_rows], id="infoFieldsZone", shortcuts=[
+        shortcut("↑", info_focus("infoRows", "up")), shortcut("↓", info_focus("infoRows", "down")),
+        shortcut("→", info_focus("infoRows", "next")), shortcut("⌘C", info_copy), shortcut("↩", info_copy),
+        *tab_keys(info_focus("infoRows", "next")), *tab_keys(info_focus("infoRows", "previous"), backwards=True)])
+    reader_zone = view("border", [
+        region(label("infoReaderHeading", "Details", size=13, weight="semibold"), "top", {"height": 20}),
+        region({"type": "textarea", "id": "infoReader", "editable": False, "selectable": True,
+                "background": None, "font": {"size": 12}, "behaviour": {"mode": "replace", "scroll": "start"},
+                "textinsets": {"horizontal": 3, "vertical": 2}, "autoadjustcontentinsets": False}, "centre")
+    ], id="infoReaderZone", shortcuts=[
+        shortcut("←", info_focus("infoReader", "previous")), shortcut("⌘C", info_copy), shortcut("↩", info_copy),
+        *tab_keys(info_focus("infoReader", "next")), *tab_keys(info_focus("infoReader", "previous"), backwards=True)])
     info_panel = view("border", [
-        region(cast_section, "top", {"height": 166}, bottom=8),
+        region(inline("vertical", [cast_section, crew_section, profile_header],
+                      id="infoPeopleHeader", spacing=3), "top", {"height": 209}, bottom=5),
         region(view("border", [
-            region(label("extraHeading", "Additional details", size=15, weight="semibold"), "top", {"height": 24}),
-            region(info_zone, "centre")
+            region(label("extraHeading", "Additional details", size=13, weight="semibold"), "top", {"height": 19}),
+            region(info_zone, "left", {"width": 132}, right=10),
+            region(reader_zone, "centre")
         ]), "centre")
-    ], id="infoPanel", hidden=True)
+    ], id="infoPanel", hidden=True, shortcuts=[shortcut("⌘L", info_focus("search", "home"))])
     catalog_open = action("catalog", "{value:catalogRows.selected.itemID}", "{value:catalogRows.selected.catalogName}")
     catalog_filter = {"type": "textfield", "id": "catalogFilter", "placeholder": "Filter by name or provider…",
                       "font": {"size": 13}, "events": [event("actioned", action("catalog-filter", "{var:catalogGroup}", "{value:catalogFilter.text}"))]}
@@ -537,7 +571,7 @@ def ui():
             region(view("border", [
             region(view("border", [
                 region(view("stack", [source_filter], shortcuts=[*tab_content(), *tab_focus("sourceRefresh", backwards=True),
-                       shortcut("↓", action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}"))]), "centre"),
+                       shortcut("↓", action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}", "{var:infoCastFirst}", "{var:infoCrewFirst}", "{var:infoFieldFirst}", "{var:infoFieldSelected}"))]), "centre"),
                 region(button("sourceFilterClear", "", source_filter_clear,
                        image={"type": "symbol", "src": "xmark.circle", "size": {"width": 14}}),
                        "right", {"width": 28}, left=4)
@@ -709,7 +743,7 @@ def ui():
             region(view("border", [
                 region(icon_button("find", "Submit search", "magnifyingglass", submit_search), "right", {"width": 36}, left=4),
                 region(view("stack", [search],
-                            id="searchInputZone", shortcuts=[shortcut("↓", action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}")),
+                            id="searchInputZone", shortcuts=[shortcut("↓", action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}", "{var:infoCastFirst}", "{var:infoCrewFirst}", "{var:infoFieldFirst}", "{var:infoFieldSelected}")),
                                        *tab_content(), *tab_content(backwards=True)]), "centre")
             ], id="searchGroup"), "centre")
         ], constraints={"size": {"height": 36}}),
@@ -733,7 +767,7 @@ def ui():
                    shortcut("⌘⇧F", source_filter_clear),
                    shortcut("⌘K", help_action(True)),
                    shortcut("⌘⇧K", help_action(False)),
-                   shortcut("⌘↓", action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}")),
+                   shortcut("⌘↓", action("focus-zone", "{var:activeView}", "{var:contentFocus}", "{var:sourceLoadingActive}", "{var:helpOpen}", "{var:infoCastFirst}", "{var:infoCrewFirst}", "{var:infoFieldFirst}", "{var:infoFieldSelected}")),
                    shortcut("⌘←", page_key("previous")),
                    shortcut("⌘→", page_key("next")),
                    shortcut("⌘[", back_action()),
@@ -780,6 +814,7 @@ def ui():
             "sourceTitle": {"default": ""}, "sourceKind": {"default": ""}, "sourceResume": {"default": "0"},
             "sourceSnapshot": {"default": ""}, "sourceFilterTerm": {"default": ""},
             "personProfileReturn": {"default": ""},
+            **{key: {"default": ""} for key in ("infoCastFirst", "infoCrewFirst", "infoFieldFirst", "infoFieldLast", "infoFieldSelected", "infoReadLabel", "infoReadValue")},
             "sourceLoadingActive": {"default": "0"}, "helpOpen": {"default": "0"}, "infoCopyAll": {"default": ""},
             "focusZone": {"default": "search"}, "contentFocus": {"default": "results"},
             "helpOriginFocus": {"default": ""},
@@ -949,7 +984,11 @@ def validate_navigation_layout(document):
     assert components["sourceFilterClear"]["events"][0]["action"] == global_keys["⌘⇧F"]
     assert components["sourceCancel"]["events"][0]["action"][1]["args"][-2:] == ["{var:sourceLoadingActive}", "{var:personProfileReturn}"]
     assert components["castRows"]["events"][0]["action"][1]["args"][2] == "person-open"
-    assert components["castRows"]["cols"] == 5
+    assert components["castRows"]["cols"] == components["crewRows"]["cols"] == 8
+    assert components["crewRows"]["events"][0]["action"][1]["args"][2] == "person-open"
+    assert components["infoReader"]["type"] == "textarea" and components["infoReader"]["editable"] is False
+    assert components["infoRows"]["cell"]["height"] == 28
+    assert components["infoRows"]["events"][0]["action"]["args"][1] == "info-selection"
     assert len(components["heroScores"]["components"]) == HERO_RATING_SLOTS + 1
     assert components["heroScores"]["spacing"] == 6
     assert all(components[f"rating{i}"]["hidden"] is True for i in range(HERO_RATING_SLOTS))
