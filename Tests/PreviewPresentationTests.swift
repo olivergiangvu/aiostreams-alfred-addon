@@ -317,6 +317,14 @@ import Foundation
         assert(PreviewPresentation.sourceLoadingItemID(["sources", artID, "Series", "0", "", "grid", "Title"]) == nil)
         assert(PreviewPresentation.sourceLoadingItemID(["context-key", "sources"]) == nil)
 
+        // Logo-first source flow must keep episode/year context while hiding
+        // redundant title text, including titles containing the middle dot.
+        assert(PreviewPresentation.sourceLogoSubtitle("The Gilded Age · S01E07 · Irresistible Change") == "S01E07 · Irresistible Change")
+        assert(PreviewPresentation.sourceLogoSubtitle("A · B · S02E03") == "S02E03")
+        assert(PreviewPresentation.sourceLogoSubtitle("Movie · 2026") == "2026")
+        assert(PreviewPresentation.sourceLogoSubtitle("Selected movie").isEmpty)
+        assert(PreviewPresentation.sourceLogoSubtitle("A · B").isEmpty)
+
         // Local filtering preserves the full source row and provider ordering.
         let sourceList: [[String: String]] = [
             ["uid": "a", "filename": "Battlestar.Galactica.1978.1080p.BluRay.x264.DTS-FGT.mkv", "sourceName.text": "Comet 1080p", "sourceAudio.tooltip": "DTS", "sourceCached": "0"],
