@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.1"
+VERSION = "2.0.2-beta.1"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -725,10 +725,9 @@ def ui():
          ]), "top", {"height": 96}, bottom=4),
         region(source_zone, "centre")
     ], id="sourcePanel", hidden=True)
+    # The loading scene owns one window-level backdrop, not a second
+    # content-sized copy of the title artwork.
     loading_panel = view("stack", [
-        view("stack", [], background="#16161E"),
-        {"type": "imageview", "id": "sourceLoadingBackdrop", "resize": "fill", "hidden": True},
-        view("stack", [], id="sourceLoadingWash", background="#101018B8", hidden=True),
         inline("vertical", [
             view("stack", [
                 source_art("sourceLoadingLogo", 400, 90),
@@ -839,7 +838,8 @@ def ui():
     ], id="shortcutOverlay", hidden=True, cornerradius=9,
         shortcuts=[shortcut("⌘[", help_action(False)), shortcut("⎋", help_action(False)),
                    *tab_focus("shortcutDone"), *tab_focus("shortcutDone", backwards=True)])
-    content = view("stack", [results_zone, posters_zone, hero_panel, episode_panel, info_panel, catalog_panel, source_panel, settings_panel, help_overlay, loading_panel], constraints={"size": {"height": 445}})
+    normal_content = view("stack", [results_zone, posters_zone, hero_panel, episode_panel, info_panel, catalog_panel, source_panel, settings_panel], id="normalContentLayer", hidden=False)
+    content = view("stack", [normal_content, help_overlay, loading_panel], constraints={"size": {"height": 445}})
     pager = inline("vertical", [
         sized(view("border", [
             region(inline("horizontal", [
@@ -909,12 +909,18 @@ def ui():
         content, pager
     ], spacing=8, padding=16, id="foreground")
     root = view("stack", [
-        {"type": "imageview", "id": "windowBackdrop", "resize": "fill", "hidden": True},
-        view("stack", [], id="windowBackdropWash", background="#101018C4", hidden=True),
         view("stack", [
-            {"type": "imageview", "id": "browseBackdrop", "resize": "fill"},
-            view("stack", [], background="#101018D9")
-        ], id="browseBackdropLayer", hidden=True),
+            {"type": "imageview", "id": "windowBackdrop", "resize": "fill", "hidden": True},
+            view("stack", [], id="windowBackdropWash", background="#101018C4", hidden=True),
+            view("stack", [
+                {"type": "imageview", "id": "browseBackdrop", "resize": "fill"},
+                view("stack", [], background="#101018D9")
+            ], id="browseBackdropLayer", hidden=True)
+        ], id="normalBackdropLayer", hidden=False),
+        view("stack", [
+            {"type": "imageview", "id": "sourceLoadingBackdrop", "resize": "fill", "hidden": True},
+            view("stack", [], id="sourceLoadingWash", background="#101018B8", hidden=True)
+        ], id="loadingBackdropLayer", background="#16161E", hidden=True),
         root
     ], id="root", cliptobounds=True,
         events=[event("preload", action("init", "{var:query}")),
@@ -1222,6 +1228,17 @@ def validate_navigation_layout(document):
         assert components[identifier]["type"] == "imageview" and components[identifier]["hidden"] is True
     assert components["sourceLoadingBackdrop"]["resize"] == "fill"
     assert components["sourceLoadingWash"]["hidden"] is True
+    # Single artwork plane during loading. Parent visibility suppresses
+    # normal child artwork/content without destroying selection or image state.
+    assert [n.get("id") for n in components["root"]["components"]] == ["normalBackdropLayer", "loadingBackdropLayer", "foreground"]
+    assert [n.get("id") for n in components["normalBackdropLayer"]["components"]] == ["windowBackdrop", "windowBackdropWash", "browseBackdropLayer"]
+    assert [n.get("id") for n in components["loadingBackdropLayer"]["components"]] == ["sourceLoadingBackdrop", "sourceLoadingWash"]
+    assert components["loadingBackdropLayer"]["hidden"] is True
+    assert components["normalBackdropLayer"]["hidden"] is False
+    assert components["normalContentLayer"]["hidden"] is False
+    assert {"hero", "episodePanel", "sourcePanel", "postersZone"}.issubset({n.get("id") for n in components["normalContentLayer"]["components"]})
+    assert not any(n.get("id") in ("sourceLoadingBackdrop", "sourceLoadingWash") for n in walk(components["sourceLoading"]))
+    assert not any(n.get("background") == "#16161E" for n in walk(components["sourceLoading"]))
     assert components["sourceSpinner"]["type"] == "webkitview"
     assert "@keyframes turn" in components["sourceSpinner"]["text"]
     assert "prefers-reduced-motion" in components["sourceSpinner"]["text"]

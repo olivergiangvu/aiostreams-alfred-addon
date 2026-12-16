@@ -672,14 +672,15 @@ enum PreviewPrefetch {
                 // request immediately; its network transfer may finish but cannot render.
                 let cancel = PreviewPresentation.isSourceLoadingBack(command)
                 var ids: UI = [
-                    "sourceLoading": ["hidden": !loading],
                     "searchIndicator": ["hidden": true],
                     "heading": ["hidden": false],
                     "shortcutOverlay": ["hidden": true],
-                    "sourceLoadingTitle": ["text": title ?? "Selected title"],
                     "status": ["text": loading ? "Finding available sources…" : (cancel ? "Source search cancelled." :
                         (["similar-open", "similar-refresh"].contains(command.first ?? "") ? "Finding recommendations…" : "Loading…"))]
                 ]
+                for (identifier, properties) in PreviewPresentation.sourceLoadingVisibility(active: loading || cancel) {
+                    ids[identifier] = properties
+                }
                 var pulse: UI = ["interval": 0]
                 if loading {
                     ids["sourceCancel"] = ["focus": true]
@@ -845,7 +846,7 @@ enum PreviewPrefetch {
             else if error is PreviewKeychain.Failure { message = "Keychain access failed. Check the macOS prompt or use aiop-connect." }
             else { message = "Request failed (network, decoding or local error)." }
             if args.first == "begin" || args.first == "focused-prepare" {
-                emit(searchIndicatorFinished(["variables": ["requestID": "", "focusedReady": ""], "update": ["ids": ["status": ["text": message]]]]))
+                emit(completed(["variables": ["requestID": "", "focusedReady": ""], "update": ["relayout": true, "ids": ["status": ["text": message]]]]))
             } else if args.first == "load" || args.first == "focused-load" {
                 emit(args.count > 1 && PreviewRequest.current(args[1]) ? completed(update(["status": ["text": message]])) : [:])
             } else if ["search-action", "search-action-similar"].contains(args.first ?? "") {
@@ -908,7 +909,9 @@ enum PreviewPrefetch {
         var output = searchIndicatorFinished(result)
         var changes = output["update"] as? UI ?? [:]
         var ids = changes["ids"] as? UI ?? [:]
-        ids["sourceLoading"] = ["hidden": true]
+        for (identifier, properties) in PreviewPresentation.sourceLoadingVisibility(active: false) {
+            ids[identifier] = properties
+        }
         ids["shortcutOverlay"] = ["hidden": true]
         changes["ids"] = ids
         output["update"] = changes
@@ -2598,11 +2601,12 @@ enum PreviewPrefetch {
             ]]]
         }
         if PreviewPresentation.isSourceLoadingBack(args) {
-            // The content below the loading overlay has not changed.
+            // The hidden normal scene retains its selection and artwork.
             let result = try await handle(["focus-content", a[0], a.count >= 19 ? a[17] : ""], requestID: requestID)
             var changes = result["update"] as? UI ?? [:]
             var ids = changes["ids"] as? UI ?? [:]
             ids["status"] = ["text": "Source search cancelled."]
+            changes["relayout"] = true
             changes["ids"] = ids
             return ["update": changes]
         }

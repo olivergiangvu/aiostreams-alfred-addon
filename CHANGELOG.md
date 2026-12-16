@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.2-beta.1 — cinematic loading UI candidate
+
+- Fix duplicate backdrop during source loading by using a single window-level artwork plane and temporarily hiding the normal artwork and content groups.
+- Preserve logo/title, episode context, Cancel, keyboard activation, remembered-source validation, and the existing source-picker route. Restore the prior screen after cancellation or failure without clearing its artwork or selection.
+- Candidate only; owner visual acceptance and macOS build validation pending.
+
 ## 2.0.1 — Stable
 
 - Fix Episode List Play/Resume, Return, confirmed mouse activation and Cmd+P bypassing the native source picker. Share Continue Watching's live remembered-version validation, cinematic loading and source fallback.

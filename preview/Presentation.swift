@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.1"
+    static let version = "2.0.2-beta.1"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -1264,6 +1264,17 @@ enum PreviewPresentation {
         return [picture.isEmpty ? "Not reported" : picture,
                 sound.isEmpty ? "Not reported" : sound,
                 languages.isEmpty ? "Not reported" : languages, subText, provider]
+    }
+
+    // Swap whole artwork/content groups, retaining their child state for
+    // cancellation, failure and Back. Late artwork updates only touch children.
+    static func sourceLoadingVisibility(active: Bool) -> [String: [String: Bool]] {
+        [
+            "normalBackdropLayer": ["hidden": active],
+            "normalContentLayer": ["hidden": active],
+            "loadingBackdropLayer": ["hidden": !active],
+            "sourceLoading": ["hidden": !active]
+        ]
     }
 
     // nil means the action does not actually request playable sources.

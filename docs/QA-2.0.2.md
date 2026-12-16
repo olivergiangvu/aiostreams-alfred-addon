@@ -1,0 +1,14 @@
+# 2.0.2 Beta.1 — single-backdrop cinematic loading
+
+Scope: visual loading scene only. No change to playback routing or source selection logic. The existing detail backdrop preference and inherited series artwork fallback remain unchanged. No new delay or animation is introduced.
+
+1. Episode List Play/Return/confirmed click/Cmd+P: one continuous window-level artwork, no inset duplicate or old hero content.
+2. Logo/title and selected episode context remain correct; Cancel is focused and visible.
+3. Cancel (button or Cmd+[): original selected episode, page, artwork and focus return.
+4. Successful lookup: picker appears normally, Back restores episode selection; remembered-source handoff unchanged.
+5. Continue Watching and explicit Sources: same single backdrop, no regression.
+6. Source refresh: no prior rows or artwork layered beneath loading; success restores the list.
+7. No artwork / disabled detail backdrop: neutral background, correct title, no previous title artwork.
+8. Request failure or cancellation while artwork is still loading: prior scene restored, no stale loading artwork appears.
+
+Automated coverage: generated tree hierarchy and initial visibility, Swift inverse visibility state, existing routing regression suites. Owner visual QA pending.

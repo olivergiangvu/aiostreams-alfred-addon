@@ -23,6 +23,13 @@ import Foundation
         assert(PreviewPresentation.rememberedPlayableVersion(rememberedVersion, itemID: rememberedItem, sources: [otherSource]) == nil)
         assert(PreviewPresentation.rememberedPlayableVersion(nil, itemID: rememberedItem, sources: [rememberedSource]) == nil)
         assert(PreviewPresentation.rememberedPlayableVersion(rememberedVersion, itemID: rememberedItem, sources: [providerNotice]) == nil)
+        // Loading and normal scene visibility must be exact inverses.
+        let loadingScene = PreviewPresentation.sourceLoadingVisibility(active: true)
+        let normalScene = PreviewPresentation.sourceLoadingVisibility(active: false)
+        assert(loadingScene == ["normalBackdropLayer": ["hidden": true], "normalContentLayer": ["hidden": true],
+                                "loadingBackdropLayer": ["hidden": false], "sourceLoading": ["hidden": false]])
+        assert(normalScene == ["normalBackdropLayer": ["hidden": false], "normalContentLayer": ["hidden": false],
+                               "loadingBackdropLayer": ["hidden": true], "sourceLoading": ["hidden": true]])
         let cwCommand = ["browse-open", rememberedItem, "Episode", "1000", "", "resume", "A · S01E02"]
         assert(PreviewPresentation.sourceLoadingTitle(cwCommand) == "A · S01E02")
         assert(PreviewPresentation.sourceLoadingItemID(cwCommand) == rememberedItem)
