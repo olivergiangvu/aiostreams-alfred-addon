@@ -1,4 +1,4 @@
-# Current architecture — 2.0.2
+# Current architecture — 2.0.3
 
 The active product is the native Alfred 6 companion, not the inherited Popped runtime.
 
@@ -42,6 +42,10 @@ Episode List activation now maps `hero-row` to the shared `smart-resume` route t
 ## Cinematic loading (2.0.2)
 
 The root contains mutually exclusive normalBackdropLayer and loadingBackdropLayer groups. normalContentLayer is hidden during source lookup; sourceLoading presents the existing logo/title, episode context, spinner and Cancel. PreviewPresentation.sourceLoadingVisibility controls the inverse scene states at begin/completion. Cancel and failure restore the normal content without clearing its selection or artwork. Missing or disabled artwork uses a neutral background. Playback routing and request identity are unchanged.
+
+## Verified series progress (2.0.3)
+
+A complete, unique episode response with known season indices is filtered to ParentIndexNumber > 0 for series-level watch summaries. Season-specific summaries remain independent, including Season 0. EpisodeWatchSummary provides total, watched, unaired, remaining and percentage; completion additionally requires terminal series status. The existing progressive artwork queue enriches at most four visible rows per batch, not lookahead items. Account-scoped aggregate cache expires after 120 seconds and is bounded to 256 entries; the Beta.4 cache namespace prevents reuse of contaminated Specials counts. Unknown or incomplete series totals suppress unverified indicators. No server watch-state writes are added.
 
 ## Scope and cleanup
 

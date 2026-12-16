@@ -1,6 +1,6 @@
 # User guide — AIOStreams Add-on
 
-[Home](../README.md) · [Download](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.0.2) · [Full shortcuts](HOTKEYS.md)
+[Home](../README.md) · [Download](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.0.3) · [Full shortcuts](HOTKEYS.md)
 
 ## 1. Install and connect
 
@@ -55,3 +55,7 @@ Set an optional Alfred hotkey in the workflow (Double Option or another free sho
 If search is slow, distinguish server response from local handling using timing. If playback fails, verify Desktop and the same server/profile, then try the source in Desktop. For authentication issues reconnect using aiop-connect. See [Troubleshooting](TROUBLESHOOTING.md).
 
 No direct stream player or Trakt writer; playback is handled by Desktop and server tracking. Do not share credentials or private manifest URLs. [Privacy and notices](THIRD-PARTY-NOTICES.md).
+
+## Series watch indicators (2.0.3)
+
+Regular-season episodes determine series progress, including known unaired episodes. Specials (Season 0) are excluded from the series totals but remain accessible with independent counts. A numeric badge denotes aired unwatched episodes; a clock denotes future episodes with none of the aired regular episodes remaining; completed terminal series use a checkmark. An ongoing series with all known aired episodes watched is Caught up, not completed. For example, 17/20 regular episodes watched and three unaired means 85% and a clock even if 20 Specials are unwatched. Series metadata may arrive after the initial grid render; unverified indicators are withheld rather than guessed.

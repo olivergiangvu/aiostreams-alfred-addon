@@ -25,3 +25,7 @@ Owner verified the tick and Caught up text in Beta.1 but reported missing bars i
 ## Beta.4 — exclude Specials from series totals
 
 Owner validated Beta.3 artwork/clock but identified Dexter counting 20 Specials at series level. Verify 17/20 regular watched = 85%, 3 unaired and clock in catalog, header progress 85%, Season 1 tick, Season 2 7/10 and clock, Specials 0/20 and badge 20. Ended regular-complete series retain tick even when Specials unwatched. Partially watched regular series excludes Specials from remaining counts. No watch mutations or special-season removal. Metadata unavailable/unclassified: neutral series poster without fabricated bar, count, or tick. Existing queue max four visible items per batch; more series may need verification than Beta.3. Cache namespaces bumped, no manual cleanup required.
+
+## Stable acceptance
+
+Owner confirmed all six submitted Beta.4 acceptance checks passed and explicitly authorized stable publication. Exact accepted commit `eade3c4349b02420b8d6bce92aea51b33359c906`; [candidate CI 49861298937](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/49861298937) completed successfully (UI validation, universal installer and regression tests). Earlier beta sections are retained for historical context; Beta.4 behavior supersedes them. Stable versioned build and publication are separate release gates.

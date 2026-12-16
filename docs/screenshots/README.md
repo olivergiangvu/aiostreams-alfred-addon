@@ -1,6 +1,6 @@
 # Product screenshots
 
-[Stable v2.0.2](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.0.2) · [User guide](../USER-GUIDE.md) · [Keyboard shortcuts](../HOTKEYS.md)
+[Stable v2.0.3](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.0.3) · [User guide](../USER-GUIDE.md) · [Keyboard shortcuts](../HOTKEYS.md)
 
 ## 2.0 feature gallery
 
@@ -118,3 +118,7 @@ No generated mockups or Desktop reference screenshots are included. Review perso
 ## Future screenshot captures
 
 Use [capture-screenshot.sh](../../scripts/capture-screenshot.sh) for future captures, preserving the actual installed version. Review private data and artwork rights before publication.
+
+## 2.0.3 watch progress
+
+The accepted Beta.4 build corrects regular-season progress and excludes Specials from series totals. Existing original images remain historical illustrations; no new Beta.4 capture has been uploaded or claimed here.
