@@ -151,7 +151,7 @@ struct PreviewArtwork {
 
     // All visible hero art, including season posters, shares the existing
     // two-second deadline and four-connection session. No request on keypress.
-    func heroAssets(for item: JellyfinItem, seasons: [JellyfinItem], seasonProgress: [String: Int] = [:], cacheOnly: Bool = false, includeBackdrop: Bool = true, headerWatchedOverride: Bool? = nil) async -> [String: String] {
+    func heroAssets(for item: JellyfinItem, seasons: [JellyfinItem], seasonProgress: [String: Int] = [:], cacheOnly: Bool = false, includeBackdrop: Bool = true, headerWatchedOverride: Bool? = nil, headerProgress: Int? = nil) async -> [String: String] {
         defer { session.finishTasksAndInvalidate() }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                   attributes: [.posixPermissions: 0o700])
@@ -176,7 +176,7 @@ struct PreviewArtwork {
                     return (media.Id, progressPath(original, percent: percent))
                 }
                 let original = await path(for: media, preferSeriesPoster: true, cacheOnly: cacheOnly, watchedOverride: headerWatchedOverride)
-                return (media.Id, original)
+                return (media.Id, progressPath(original, percent: headerProgress, allowFull: media.Type == "Series" && headerWatchedOverride == false))
             case .logo(let id, let tag): return ("hero-logo", await fetch(id: id, tag: tag, watched: false, kind: "Logo", cacheOnly: cacheOnly))
             case .backdrop(let id, let tag): return ("hero-backdrop", await fetch(id: id, tag: tag, watched: false, kind: "Backdrop", cacheOnly: cacheOnly))
             }
@@ -339,11 +339,12 @@ struct PreviewArtwork {
     // tick if applicable), then generate a small derivative locally.
     // Separate cache prevents playback changes evicting downloaded artwork.
     private func progressPath(_ original: String?, for item: JellyfinItem) -> String? {
-        progressPath(original, percent: PreviewPresentation.artworkProgress(item))
+        progressPath(original, percent: PreviewPresentation.artworkProgress(item),
+                     allowFull: item.Type == "Series" && PreviewPresentation.seriesCaughtUp(item) && !PreviewPresentation.seriesCompleted(item))
     }
 
-    private func progressPath(_ original: String?, percent: Int?) -> String? {
-        guard let original, let percent, percent > 0, percent < 100,
+    private func progressPath(_ original: String?, percent: Int?, allowFull: Bool = false) -> String? {
+        guard let original, let percent, percent > 0, percent < 100 || (allowFull && percent == 100),
               !Task.isCancelled else { return original }
         let folder = directory.appendingPathComponent("progress-v1", isDirectory: true)
         let identity = "v2|" + URL(fileURLWithPath: original).lastPathComponent + "|" + String(percent)

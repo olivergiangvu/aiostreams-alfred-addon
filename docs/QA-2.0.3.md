@@ -10,3 +10,7 @@ Presentation-only fix. No additional API requests or watch-state mutations. Seri
 6. Movie and individual watched episodes keep their tick; unaired episode remains unavailable; no playback or server watch-state changes.
 
 Automated tests added for known ongoing, unknown status, terminal, contradictory counts and known future detail override. Runtime QA pending.
+
+## Beta.2 follow-up
+
+Owner verified the tick and Caught up text in Beta.1 but reported missing bars in MAL Seasons. Beta.2 restores aired progress on all caught-up catalog/search/favorite posters, without a checkmark. Series detail header uses actual known planned episode progress (11/12 = 92%) from the existing complete episode count batch; if unavailable it uses the aired-only full bar. Verify cold and warm artwork, completed series still tick-only, no progress on all-unaired shows. No additional API calls.

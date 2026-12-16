@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.3-beta.1"
+    static let version = "2.0.3-beta.2"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -997,9 +997,8 @@ enum PreviewPresentation {
         guard ["Movie", "Episode", "Series", "Season"].contains(kind) else { return nil }
         if kind == "Season" { return seasonTotalProgress(item) }
         if isWatched(item) { return 100 }
-        // Aired-only 100% must not produce a full-series completion badge.
-        // Without the planned episode denominator, omit the misleading bar.
-        if kind == "Series" && seriesCaughtUp(item) { return nil }
+        // This is aired-episode progress, not a series completion flag.
+        if kind == "Series" && seriesCaughtUp(item) { return 100 }
         if let pct = item.UserData?.PlayedPercentage, pct.isFinite, pct > 0 {
             if kind == "Series" && pct >= 100 { return nil }
             return pct >= 100 ? 100 : min(99, max(1, Int(pct.rounded())))
@@ -1013,12 +1012,26 @@ enum PreviewPresentation {
 
     // Presentation-only completion; never writes or changes Jellyfin watch state.
     static func artworkComplete(_ item: JellyfinItem) -> Bool {
-        progressPercent(item) == 100
+        if item.Type == "Series" { return seriesCompleted(item) }
+        return progressPercent(item) == 100
     }
 
     static func artworkProgress(_ item: JellyfinItem) -> Int? {
-        guard let percent = progressPercent(item), percent > 0, percent < 100 else { return nil }
+        guard !artworkComplete(item), let percent = progressPercent(item), percent > 0, percent <= 100 else { return nil }
         return percent
+    }
+
+    // A complete, unique episode list can establish planned progress in
+    // details. Catalogs only have aired progress, so a caught-up bar may
+    // be full without implying the series has ended. Never invent 99%.
+    static func caughtUpArtworkProgress(_ item: JellyfinItem, episodes: [JellyfinItem]? = nil, hasUnaired: Bool = false) -> Int? {
+        guard seriesCaughtUp(item), !seriesCompleted(item, hasUnaired: hasUnaired) else { return nil }
+        guard let episodes, !episodes.isEmpty, episodes.allSatisfy({ $0.Type == "Episode" }),
+              Set(episodes.map(\.Id)).count == episodes.count else { return 100 }
+        let watched = episodes.filter { !isUnaired($0) && $0.UserData?.Played == true }.count
+        guard watched > 0 else { return nil }
+        if watched == episodes.count { return 100 }
+        return min(99, max(1, Int((100 * Double(watched) / Double(episodes.count)).rounded())))
     }
 
     static func resumeMS(_ item: JellyfinItem) -> Int64 {

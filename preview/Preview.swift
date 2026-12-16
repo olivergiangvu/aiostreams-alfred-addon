@@ -1525,7 +1525,7 @@ enum PreviewPrefetch {
         var ids: UI = [:]
         var replacements: UI = [:]
         if mode == "detail-artwork", batch.first?["role"] as? String == "header", let item = items.first {
-            let images = await PreviewArtwork(client: client, account: account).heroAssets(for: item, seasons: [], includeBackdrop: PreviewPreferences.load().detailBackdrop, headerWatchedOverride: batch.first?["headerWatched"] as? Bool)
+            let images = await PreviewArtwork(client: client, account: account).heroAssets(for: item, seasons: [], includeBackdrop: PreviewPreferences.load().detailBackdrop, headerWatchedOverride: batch.first?["headerWatched"] as? Bool, headerProgress: batch.first?["headerProgress"] as? Int)
             if let path = images[item.Id] { ids["heroImage"] = ["hidden": false, "image": ["type": "file", "src": path]] }
             if let path = images["hero-logo"] {
                 ids["heroLogo"] = ["hidden": false, "image": ["type": "file", "src": path]]
@@ -1660,6 +1660,7 @@ enum PreviewPrefetch {
         // Reuse the existing bounded episode-count response; no extra lookup.
         let hasUnaired = countEpisodes?.contains { PreviewPresentation.isUnaired($0) } == true
         let headerWatched: Bool? = series ? PreviewPresentation.seriesCompleted(item, hasUnaired: hasUnaired) : nil
+        let headerProgress = PreviewPresentation.caughtUpArtworkProgress(item, episodes: countEpisodes, hasUnaired: hasUnaired)
         var seasonProgress: [String: Int] = [:]
         for season in seasonItems {
             seasonProgress[season.Id] = PreviewPresentation.seasonTotalProgress(season, episodes: countEpisodes)
@@ -1668,13 +1669,14 @@ enum PreviewPrefetch {
         // renderer owns the only pulse for that screen.
         let progressive = requestID.map(PreviewRequest.current) == true && (!series || !seasonItems.isEmpty)
         let showBackdrop = PreviewPreferences.load().detailBackdrop
-        let images = await PreviewArtwork(client: client, account: account).heroAssets(for: item, seasons: seasonItems, seasonProgress: seasonProgress, cacheOnly: progressive, includeBackdrop: showBackdrop, headerWatchedOverride: headerWatched)
+        let images = await PreviewArtwork(client: client, account: account).heroAssets(for: item, seasons: seasonItems, seasonProgress: seasonProgress, cacheOnly: progressive, includeBackdrop: showBackdrop, headerWatchedOverride: headerWatched, headerProgress: headerProgress)
         var jobs: [UI] = []
         if progressive && (images[item.Id] == nil ||
             (images["hero-logo"] == nil && (item.ImageTags?["Logo"] != nil || item.ParentLogoImageTag != nil)) ||
             (showBackdrop && images["hero-backdrop"] == nil && (item.BackdropImageTags?.first != nil || item.ParentBackdropImageTags?.first != nil))) {
             var job: UI = ["role": "header", "item": posterArtworkDescriptor(item)]
             if let headerWatched { job["headerWatched"] = headerWatched }
+            if let headerProgress { job["headerProgress"] = headerProgress }
             jobs.append(job)
         }
         let image: UI = images[item.Id].map { ["image": ["type": "file", "src": $0], "hidden": false] } ?? ["hidden": true]

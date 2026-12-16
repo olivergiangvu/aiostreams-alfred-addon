@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.3-beta.2 — restore caught-up artwork progress
+
+- Separate the artwork progress percentage from the completed-series tick. Catalogs show aired-only full progress with Caught up; detail header uses verified planned episode progress when the existing complete count response is available.
+- Keep completed titles tick-only, zero progress hidden and season bars unchanged. No additional network requests.
+
 ## 2.0.3-beta.1 — series completion UI candidate
 
 - Distinguish caught-up ongoing or unknown-status series from completed series. Do not show a full-series watched tick from aired-only aggregate progress.

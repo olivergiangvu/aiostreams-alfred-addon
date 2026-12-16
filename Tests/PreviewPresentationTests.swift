@@ -516,7 +516,12 @@ import Foundation
         assert(PreviewPresentation.seriesCaughtUp(continuing))
         assert(!PreviewPresentation.isWatched(continuing))
         assert(!PreviewPresentation.artworkComplete(continuing))
-        assert(PreviewPresentation.artworkProgress(continuing) == nil)
+        assert(PreviewPresentation.progressPercent(continuing) == 100)
+        assert(PreviewPresentation.artworkProgress(continuing) == 100)
+        assert(PreviewPresentation.caughtUpArtworkProgress(continuing) == 100)
+        assert(PreviewPresentation.artworkProgress(watched) == nil)
+        assert(PreviewPresentation.caughtUpArtworkProgress(watched) == nil)
+        assert(PreviewPresentation.caughtUpArtworkProgress(watched, hasUnaired: true) == 100)
         assert(PreviewPresentation.posterSubtitle(continuing) == "Caught up · 2026")
         assert(PreviewPresentation.heroFacts(continuing).contains("Caught up"))
         assert(!PreviewPresentation.heroFacts(continuing).contains("✓ Watched"))
@@ -528,6 +533,7 @@ import Foundation
         """)
         assert(PreviewPresentation.seriesWatchLabel(unknownStatus) == "Caught up")
         assert(!PreviewPresentation.artworkComplete(unknownStatus))
+        assert(PreviewPresentation.artworkProgress(unknownStatus) == 100)
         let contradictory = try item("""
         {"Id":"show","Name":"Contradictory","Type":"Series","Status":"Ended","UserData":{"Played":true,"PlayedPercentage":100,"UnplayedItemCount":1}}
         """)
@@ -538,6 +544,8 @@ import Foundation
         """)
         assert(PreviewPresentation.seriesWatchLabel(futureOnly) == nil)
         assert(!PreviewPresentation.artworkComplete(futureOnly))
+        assert(PreviewPresentation.artworkProgress(futureOnly) == nil)
+        assert(PreviewPresentation.artworkProgress(contradictory) == nil)
         assert(PreviewPresentation.heroFacts(episode).contains("Resume 37s"))
         let rich = try item("""
         {"Id":"7","Name":"Example","Type":"Series","ProductionYear":2026,"Status":"Continuing","OfficialRating":"TV-MA","Genres":["Drama"],"People":[{"Name":"Actor","Role":"Lead","Type":"Actor"}],"Studios":[{"Name":"Studio"}],"aiostreams":{"ratings":[{"source":"imdb","value":7.8,"scale":10},{"source":"trakt","value":75,"scale":100}]}}
@@ -1000,6 +1008,14 @@ import Foundation
         assert(PreviewPresentation.seasonTotalProgress(completeSeason, episodes: [played1, played2]) == 100)
         assert(PreviewPresentation.seasonTotalProgress(completeSeason, episodes: [played1]) == nil)
         assert(PreviewPresentation.seasonFacts(completeSeason, episodes: [played1, upcoming2]) == "1/1 watched · 1 unaired")
+        assert(PreviewPresentation.caughtUpArtworkProgress(continuing, episodes: [played1, upcoming2], hasUnaired: true) == 50)
+        assert(PreviewPresentation.caughtUpArtworkProgress(watched, episodes: [played1, upcoming2], hasUnaired: true) == 50)
+        assert(PreviewPresentation.caughtUpArtworkProgress(continuing, episodes: [played1, played2]) == 100)
+        assert(PreviewPresentation.caughtUpArtworkProgress(continuing, episodes: [played1, played1]) == 100)
+        let elevenWatched = try (1...11).map { n in
+            try item("{\"Id\":\"aired-\(n)\",\"Name\":\"Episode\",\"Type\":\"Episode\",\"UserData\":{\"Played\":true}}")
+        }
+        assert(PreviewPresentation.caughtUpArtworkProgress(continuing, episodes: elevenWatched + [upcoming2], hasUnaired: true) == 92)
         print("Preview presentation tests passed")
     }
 }
