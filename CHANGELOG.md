@@ -3,7 +3,7 @@
 ## 2.0.3 — Stable
 
 - Consolidates the accepted Beta.4 series watch-state, planned-progress and Specials exclusion fixes. Catalog and Series Details use verified regular-season totals; Season 0 remains independently tracked. Caught-up titles with upcoming episodes display a clock, not a completion tick.
-- Owner accepted all six submitted checks. Exact candidate `eade3c4349b02420b8d6bce92aea51b33359c906`; [macOS candidate CI](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/49861298937) passed. Stable publication is gated by a separate versioned build and checksums.
+- Owner accepted all six submitted checks. Exact candidate `eade3c4349b02420b8d6bce92aea51b33359c906`; [macOS candidate CI](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/49861298937) passed. Stable v2.0.3 was published on 2026-12-17 (Vietnam local time) after successful local macOS build, tests and checksum verification. Hosted stable CI build was cancelled; GitHub release assets and matching installer digest verified.
 - Runtime changes after acceptance are version strings only. Earlier beta entries below are historical, not current behavior.
 
 ## 2.0.3-beta.4 — exclude Specials from series progress
