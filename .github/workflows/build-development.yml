@@ -1,7 +1,7 @@
 name: Build 2.0 development candidate
 on:
   push:
-    branches: ['development-2.0', 'hotfix/2.0.1', 'hotfix/2.0.2']
+    branches: ['development-2.0', 'hotfix/2.0.1', 'hotfix/2.0.2', 'hotfix/2.0.3']
   workflow_dispatch:
 permissions:
   contents: read

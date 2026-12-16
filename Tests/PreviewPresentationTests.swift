@@ -481,7 +481,7 @@ import Foundation
         assert(PreviewPresentation.pageCommand(direction: "previous", view: "grid", allowed: "0", mode: "catalog", key: "a", offset: "0", size: "12", series: "", season: "", episodeOffset: "0") == nil)
         assert(PreviewPresentation.pageCommand(direction: "next", view: "hero", allowed: "1", mode: "", key: "", offset: "0", size: "0", series: "s", season: "ss", episodeOffset: "12") == ["hero-episode-page","s","ss","12","next"])
         let watched = try item("""
-        {"Id":"1","Name":"Example","Type":"Series","ProductionYear":2026,"UserData":{"Played":true}}
+        {"Id":"1","Name":"Example","Type":"Series","ProductionYear":2026,"Status":"Ended","UserData":{"Played":true}}
         """)
         assert(PreviewPresentation.posterSubtitle(watched) == "✓ Watched · 2026")
         let episode = try item("""
@@ -510,6 +510,34 @@ import Foundation
         """)
         assert(PreviewPresentation.seasonFacts(season) == "3 unwatched · 12 total")
         assert(PreviewPresentation.heroFacts(watched).contains("✓ Watched"))
+        let continuing = try item("""
+        {"Id":"show","Name":"Continuing","Type":"Series","Status":"Continuing","ChildCount":1,"ProductionYear":2026,"UserData":{"Played":true,"PlayedPercentage":100,"UnplayedItemCount":0}}
+        """)
+        assert(PreviewPresentation.seriesCaughtUp(continuing))
+        assert(!PreviewPresentation.isWatched(continuing))
+        assert(!PreviewPresentation.artworkComplete(continuing))
+        assert(PreviewPresentation.artworkProgress(continuing) == nil)
+        assert(PreviewPresentation.posterSubtitle(continuing) == "Caught up · 2026")
+        assert(PreviewPresentation.heroFacts(continuing).contains("Caught up"))
+        assert(!PreviewPresentation.heroFacts(continuing).contains("✓ Watched"))
+        assert(PreviewPresentation.seriesWatchLabel(watched, hasUnaired: true) == "Caught up")
+        assert(!PreviewPresentation.seriesCompleted(watched, hasUnaired: true))
+        assert(PreviewPresentation.heroFacts(watched, hasUnaired: true).contains("Caught up"))
+        let unknownStatus = try item("""
+        {"Id":"show","Name":"Unknown status","Type":"Series","UserData":{"Played":true}}
+        """)
+        assert(PreviewPresentation.seriesWatchLabel(unknownStatus) == "Caught up")
+        assert(!PreviewPresentation.artworkComplete(unknownStatus))
+        let contradictory = try item("""
+        {"Id":"show","Name":"Contradictory","Type":"Series","Status":"Ended","UserData":{"Played":true,"PlayedPercentage":100,"UnplayedItemCount":1}}
+        """)
+        assert(!PreviewPresentation.artworkComplete(contradictory))
+        assert(PreviewPresentation.unwatchedBadge(contradictory) == "1")
+        let futureOnly = try item("""
+        {"Id":"show","Name":"Future","Type":"Series","Status":"Continuing","UserData":{"Played":false,"PlayedPercentage":0,"UnplayedItemCount":0}}
+        """)
+        assert(PreviewPresentation.seriesWatchLabel(futureOnly) == nil)
+        assert(!PreviewPresentation.artworkComplete(futureOnly))
         assert(PreviewPresentation.heroFacts(episode).contains("Resume 37s"))
         let rich = try item("""
         {"Id":"7","Name":"Example","Type":"Series","ProductionYear":2026,"Status":"Continuing","OfficialRating":"TV-MA","Genres":["Drama"],"People":[{"Name":"Actor","Role":"Lead","Type":"Actor"}],"Studios":[{"Name":"Studio"}],"aiostreams":{"ratings":[{"source":"imdb","value":7.8,"scale":10},{"source":"trakt","value":75,"scale":100}]}}

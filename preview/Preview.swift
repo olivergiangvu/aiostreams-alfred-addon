@@ -1264,7 +1264,8 @@ enum PreviewPrefetch {
             let kind = type == "Series" ? "Series" : (folder ? "Folder" : type)
             let playable = ["Movie", "Episode"].contains(type)
             let state = !playable && type != "Series" ? "" :
-                (item.UserData?.Played.map { $0 ? "✓ Watched" : "Unwatched" } ?? "Watch state unknown")
+                (PreviewPresentation.seriesWatchLabel(item) ??
+                 (item.UserData?.Played.map { _ in PreviewPresentation.isWatched(item) ? "✓ Watched" : "Unwatched" } ?? "Watch state unknown"))
             let ep = PreviewPresentation.episodeCode(item) ?? ""
             if PreviewPresentation.isWatched(item) { watchedCount += 1 }
             let name = item.Name.replacingOccurrences(of: "\n", with: " ")
@@ -1410,6 +1411,7 @@ enum PreviewPrefetch {
     static func posterArtworkDescriptor(_ item: JellyfinItem) -> UI {
         var data: UI = ["Id": item.Id, "Name": item.Name]
         if let v = item.Type { data["Type"] = v }
+        if let v = item.Status { data["Status"] = v }
         if let v = item.SeriesId { data["SeriesId"] = v }
         if let v = item.SeriesPrimaryImageTag { data["SeriesPrimaryImageTag"] = v }
         if let v = item.ImageTags { data["ImageTags"] = v }
@@ -1523,7 +1525,7 @@ enum PreviewPrefetch {
         var ids: UI = [:]
         var replacements: UI = [:]
         if mode == "detail-artwork", batch.first?["role"] as? String == "header", let item = items.first {
-            let images = await PreviewArtwork(client: client, account: account).heroAssets(for: item, seasons: [], includeBackdrop: PreviewPreferences.load().detailBackdrop)
+            let images = await PreviewArtwork(client: client, account: account).heroAssets(for: item, seasons: [], includeBackdrop: PreviewPreferences.load().detailBackdrop, headerWatchedOverride: batch.first?["headerWatched"] as? Bool)
             if let path = images[item.Id] { ids["heroImage"] = ["hidden": false, "image": ["type": "file", "src": path]] }
             if let path = images["hero-logo"] {
                 ids["heroLogo"] = ["hidden": false, "image": ["type": "file", "src": path]]
@@ -1655,6 +1657,9 @@ enum PreviewPrefetch {
             guard let total = page.TotalRecordCount, total == page.Items.count else { return nil }
             return page.Items
         }
+        // Reuse the existing bounded episode-count response; no extra lookup.
+        let hasUnaired = countEpisodes?.contains { PreviewPresentation.isUnaired($0) } == true
+        let headerWatched: Bool? = series ? PreviewPresentation.seriesCompleted(item, hasUnaired: hasUnaired) : nil
         var seasonProgress: [String: Int] = [:]
         for season in seasonItems {
             seasonProgress[season.Id] = PreviewPresentation.seasonTotalProgress(season, episodes: countEpisodes)
@@ -1663,12 +1668,14 @@ enum PreviewPrefetch {
         // renderer owns the only pulse for that screen.
         let progressive = requestID.map(PreviewRequest.current) == true && (!series || !seasonItems.isEmpty)
         let showBackdrop = PreviewPreferences.load().detailBackdrop
-        let images = await PreviewArtwork(client: client, account: account).heroAssets(for: item, seasons: seasonItems, seasonProgress: seasonProgress, cacheOnly: progressive, includeBackdrop: showBackdrop)
+        let images = await PreviewArtwork(client: client, account: account).heroAssets(for: item, seasons: seasonItems, seasonProgress: seasonProgress, cacheOnly: progressive, includeBackdrop: showBackdrop, headerWatchedOverride: headerWatched)
         var jobs: [UI] = []
         if progressive && (images[item.Id] == nil ||
             (images["hero-logo"] == nil && (item.ImageTags?["Logo"] != nil || item.ParentLogoImageTag != nil)) ||
             (showBackdrop && images["hero-backdrop"] == nil && (item.BackdropImageTags?.first != nil || item.ParentBackdropImageTags?.first != nil))) {
-            jobs.append(["role": "header", "item": posterArtworkDescriptor(item)])
+            var job: UI = ["role": "header", "item": posterArtworkDescriptor(item)]
+            if let headerWatched { job["headerWatched"] = headerWatched }
+            jobs.append(job)
         }
         let image: UI = images[item.Id].map { ["image": ["type": "file", "src": $0], "hidden": false] } ?? ["hidden": true]
         var ids: UI = [
@@ -1691,7 +1698,7 @@ enum PreviewPrefetch {
             "movieStudio": ["text": (item.Studios ?? []).compactMap(\.Name).joined(separator: " · "),
                             "hidden": (item.Studios ?? []).compactMap(\.Name).isEmpty],
             "movieRelease": ["text": [item.PremiereDate.map { String($0.prefix(10)) }, item.ProductionLocations?.joined(separator: ", ")].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")],
-            "heroFacts": ["text": PreviewPresentation.heroFacts(item)],
+            "heroFacts": ["text": PreviewPresentation.heroFacts(item, hasUnaired: hasUnaired)],
             "watchToggle": ["image": ["type": "symbol", "src": item.UserData?.IsFavorite == true ? "minus.circle" : "plus.circle", "size": ["width": 16]]],
             
             "heroGenres": ["text": (item.Genres ?? []).joined(separator: " · ")],

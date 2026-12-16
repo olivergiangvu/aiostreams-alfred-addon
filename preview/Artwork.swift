@@ -151,7 +151,7 @@ struct PreviewArtwork {
 
     // All visible hero art, including season posters, shares the existing
     // two-second deadline and four-connection session. No request on keypress.
-    func heroAssets(for item: JellyfinItem, seasons: [JellyfinItem], seasonProgress: [String: Int] = [:], cacheOnly: Bool = false, includeBackdrop: Bool = true) async -> [String: String] {
+    func heroAssets(for item: JellyfinItem, seasons: [JellyfinItem], seasonProgress: [String: Int] = [:], cacheOnly: Bool = false, includeBackdrop: Bool = true, headerWatchedOverride: Bool? = nil) async -> [String: String] {
         defer { session.finishTasksAndInvalidate() }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                   attributes: [.posixPermissions: 0o700])
@@ -175,7 +175,7 @@ struct PreviewArtwork {
                     let original = await path(for: media, preferSeriesPoster: true, cacheOnly: cacheOnly, watchedOverride: percent == 100)
                     return (media.Id, progressPath(original, percent: percent))
                 }
-                let original = await path(for: media, preferSeriesPoster: true, cacheOnly: cacheOnly)
+                let original = await path(for: media, preferSeriesPoster: true, cacheOnly: cacheOnly, watchedOverride: headerWatchedOverride)
                 return (media.Id, original)
             case .logo(let id, let tag): return ("hero-logo", await fetch(id: id, tag: tag, watched: false, kind: "Logo", cacheOnly: cacheOnly))
             case .backdrop(let id, let tag): return ("hero-backdrop", await fetch(id: id, tag: tag, watched: false, kind: "Backdrop", cacheOnly: cacheOnly))

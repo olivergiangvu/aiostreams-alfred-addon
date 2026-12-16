@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.2"
+    static let version = "2.0.3-beta.1"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -959,7 +959,27 @@ enum PreviewPresentation {
         ([title] + fields.map { "\($0.0): \($0.1)" }).joined(separator: "\n\n")
     }
 
+    // AIOStreams aggregates Played/PlayedPercentage over aired episodes.
+    // A continuing or unknown-status show can be caught up, not confirmed finished.
+    static func seriesCaughtUp(_ item: JellyfinItem) -> Bool {
+        guard item.Type == "Series", (item.UserData?.UnplayedItemCount ?? 0) == 0 else { return false }
+        return item.UserData?.Played == true ||
+            (item.UserData?.UnplayedItemCount == 0 && item.UserData?.PlayedPercentage == 100)
+    }
+
+    static func seriesCompleted(_ item: JellyfinItem, hasUnaired: Bool = false) -> Bool {
+        guard seriesCaughtUp(item), !hasUnaired else { return false }
+        let status = item.Status?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+        return ["ended", "canceled", "cancelled"].contains(status)
+    }
+
+    static func seriesWatchLabel(_ item: JellyfinItem, hasUnaired: Bool = false) -> String? {
+        guard seriesCaughtUp(item) else { return nil }
+        return seriesCompleted(item, hasUnaired: hasUnaired) ? "✓ Watched" : "Caught up"
+    }
+
     static func isWatched(_ item: JellyfinItem) -> Bool {
+        if item.Type == "Series" { return seriesCompleted(item) }
         if item.Type == "Season" {
             if item.UserData?.Played == true { return true }
             // Zero remaining also occurs when nothing has aired.
@@ -977,7 +997,11 @@ enum PreviewPresentation {
         guard ["Movie", "Episode", "Series", "Season"].contains(kind) else { return nil }
         if kind == "Season" { return seasonTotalProgress(item) }
         if isWatched(item) { return 100 }
+        // Aired-only 100% must not produce a full-series completion badge.
+        // Without the planned episode denominator, omit the misleading bar.
+        if kind == "Series" && seriesCaughtUp(item) { return nil }
         if let pct = item.UserData?.PlayedPercentage, pct.isFinite, pct > 0 {
+            if kind == "Series" && pct >= 100 { return nil }
             return pct >= 100 ? 100 : min(99, max(1, Int(pct.rounded())))
         }
         guard ["Movie", "Episode"].contains(kind),
@@ -1561,13 +1585,14 @@ enum PreviewPresentation {
         return rows
     }
 
-    static func heroFacts(_ item: JellyfinItem) -> String {
+    static func heroFacts(_ item: JellyfinItem, hasUnaired: Bool = false) -> String {
         var facts = [yearLabel(item), item.OfficialRating, item.Type, episodeCode(item)].compactMap { $0 }
         if let ticks = item.RunTimeTicks, ticks > 0, item.Type != "Series" {
             facts.append(durationLabel(ticks / 10_000))
         }
         if item.Type == "Series", let status = item.Status { facts.append(status) }
-        if isWatched(item) { facts.append("✓ Watched") }
+        if let label = seriesWatchLabel(item, hasUnaired: hasUnaired) { facts.append(label) }
+        else if isWatched(item) { facts.append("✓ Watched") }
         else if resumeMS(item) > 0 { facts.append("Resume " + durationLabel(resumeMS(item))) }
         else if item.UserData?.Played == nil { facts.append("Watch state unknown") }
         return facts.joined(separator: " · ")
@@ -1644,7 +1669,9 @@ enum PreviewPresentation {
         let ep = episodeCode(item)
         let resume = resumeMS(item)
         var parts: [String?] = []
-        if isWatched(item) {
+        if let label = seriesWatchLabel(item) {
+            parts = [label, year]
+        } else if isWatched(item) {
             parts = ["✓ Watched", ep ?? year]
         } else if resume > 0 {
             // Position is not a completion flag. Keep short resumes visible.

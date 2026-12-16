@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.3-beta.1 — series completion UI candidate
+
+- Distinguish caught-up ongoing or unknown-status series from completed series. Do not show a full-series watched tick from aired-only aggregate progress.
+- Keep season total progress, existing episode availability, movie/episode completion, playback routing and server watch history unchanged. Reuse existing episode-count batch to suppress detail completion if unaired episodes are known; preserve the result through progressive artwork.
+- Candidate only; owner acceptance and macOS CI pending.
+
 ## 2.0.2 — Stable
 
 - Fix duplicate backdrop during source loading by using a single window-level artwork plane and temporarily hiding the normal artwork and content groups.
