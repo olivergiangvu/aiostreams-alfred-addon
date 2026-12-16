@@ -1,6 +1,6 @@
 # Product screenshots
 
-[Stable v2.0.1](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.0.1) · [User guide](../USER-GUIDE.md) · [Keyboard shortcuts](../HOTKEYS.md)
+[Stable v2.0.2](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.0.2) · [User guide](../USER-GUIDE.md) · [Keyboard shortcuts](../HOTKEYS.md)
 
 ## 2.0 feature gallery
 
@@ -45,6 +45,10 @@ Browse credits with All, Movies and Shows filters, paging and watched indicators
 ## 2.0.1 episode playback
 
 The hotfix reuses the cinematic loading and source picker illustrated above when playing from Episode List. The six original 2.0.0-beta.5 captures remain unchanged; no new 2.0.1 screenshot is claimed.
+
+## 2.0.2 cinematic loading
+
+The loading scene now uses one continuous window-level artwork plane. Owner accepted 8/8 checks and supplied two Beta.1 visual QA captures (The Gilded Age and Doctor X). The existing original gallery captures remain unchanged; the new captures have not been added to this repository.
 
 ## Historical screenshots (0.1.x)
 

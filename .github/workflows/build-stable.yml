@@ -1,7 +1,7 @@
 name: Build stable candidate
 on:
   push:
-    branches: ['release/2.0.1']
+    branches: ['release/2.0.2']
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,18 +18,18 @@ jobs:
       - name: Build and run regression suites
         run: python3 scripts/build-release.py
       - name: Verify release checksums
-        working-directory: dist/2.0.1
+        working-directory: dist/2.0.2
         run: shasum -a 256 -c SHA256SUMS.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: aiostreams-addon-2.0.1-candidate
-          path: dist/2.0.1/
+          name: aiostreams-addon-2.0.2-candidate
+          path: dist/2.0.2/
           if-no-files-found: error
           retention-days: 14
 
-  publish-2-0-1:
-    # One-time owner-approved 2.0.1 hotfix release; never publish from main or manual dispatch.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/release/2.0.1'
+  publish-2-0-2:
+    # One-time owner-approved 2.0.2 hotfix release; never publish from main or manual dispatch.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release/2.0.2'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -42,31 +42,31 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name aiostreams-addon-2.0.1-candidate --dir release-files
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name aiostreams-addon-2.0.2-candidate --dir release-files
           cd release-files
           sha256sum -c SHA256SUMS.txt
-          grep -Fx 'Version: 2.0.1' BUILD-INFO.txt
+          grep -Fx 'Version: 2.0.2' BUILD-INFO.txt
           grep -Fx "Source commit: $GITHUB_SHA" BUILD-INFO.txt
-          test -s AIOStreams-Addon-2.0.1.alfredworkflow
-      - name: Publish stable 2.0.1 and fast-forward main
+          test -s AIOStreams-Addon-2.0.2.alfredworkflow
+      - name: Publish stable 2.0.2 and fast-forward main
         shell: bash
         run: |
           set -euo pipefail
           main_before=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
-          test "$main_before" = "1d14dbbd428ef5d18a6a064fa588b988d64b885f"
-          release_head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release/2.0.1" --jq .object.sha)
+          test "$main_before" = "256e29ebc52128b0e79e68663af60c0dd6ee8073"
+          release_head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release/2.0.2" --jq .object.sha)
           test "$release_head" = "$GITHUB_SHA"
           # Do not overwrite a prior tag or release.
-          if gh release view v2.0.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if gh release view v2.0.2 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo 'Release already exists; manual review required.' >&2
             exit 1
           fi
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v2.0.1" >/dev/null 2>&1; then
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v2.0.2" >/dev/null 2>&1; then
             echo 'Tag already exists; manual review required.' >&2
             exit 1
           fi
-          gh release create v2.0.1 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "AIOStreams Add-on v2.0.1" --notes-file release-files/RELEASE-NOTES.md
-          gh release upload v2.0.1 --repo "$GITHUB_REPOSITORY" release-files/AIOStreams-Addon-2.0.1.alfredworkflow release-files/SHA256SUMS.txt release-files/BUILD-INFO.txt release-files/THIRD-PARTY-NOTICES.md release-files/RELEASE-NOTES.md
-          test "$(gh release view v2.0.1 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets | length')" = 5
-          gh release edit v2.0.1 --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh release create v2.0.2 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "AIOStreams Add-on v2.0.2" --notes-file release-files/RELEASE-NOTES.md
+          gh release upload v2.0.2 --repo "$GITHUB_REPOSITORY" release-files/AIOStreams-Addon-2.0.2.alfredworkflow release-files/SHA256SUMS.txt release-files/BUILD-INFO.txt release-files/THIRD-PARTY-NOTICES.md release-files/RELEASE-NOTES.md
+          test "$(gh release view v2.0.2 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets | length')" = 5
+          gh release edit v2.0.2 --repo "$GITHUB_REPOSITORY" --draft=false --latest
           gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/main" -f sha="$GITHUB_SHA" -F force=false --jq .object.sha

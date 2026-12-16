@@ -1,10 +1,10 @@
 # Changelog
 
-## 2.0.2-beta.1 — cinematic loading UI candidate
+## 2.0.2 — Stable
 
 - Fix duplicate backdrop during source loading by using a single window-level artwork plane and temporarily hiding the normal artwork and content groups.
 - Preserve logo/title, episode context, Cancel, keyboard activation, remembered-source validation, and the existing source-picker route. Restore the prior screen after cancellation or failure without clearing its artwork or selection.
-- Candidate only; owner visual acceptance and macOS build validation pending.
+- Owner accepted all 8 checks and supplied two visual QA captures. Candidate macOS CI [49720017216](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/49720017216) passed on `2118722`. Stable publication requires a separate versioned build and checksum verification.
 
 ## 2.0.1 — Stable
 

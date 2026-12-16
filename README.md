@@ -4,9 +4,9 @@
 
 Find your next movie or episode, browse catalogs and choose a stream from a keyboard-first macOS window. Playback opens in AIOStreams Desktop.
 
-[![Stable](https://img.shields.io/badge/Stable-v2.0.1-7253c6)](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.0.1)
+[![Stable](https://img.shields.io/badge/Stable-v2.0.2-7253c6)](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.0.2)
 
-**[Download Alfred workflow](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v2.0.1/AIOStreams-Addon-2.0.1.alfredworkflow)** · [User guide](docs/USER-GUIDE.md) · [Keyboard shortcuts](docs/HOTKEYS.md)
+**[Download Alfred workflow](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v2.0.2/AIOStreams-Addon-2.0.2.alfredworkflow)** · [User guide](docs/USER-GUIDE.md) · [Keyboard shortcuts](docs/HOTKEYS.md)
 
 ![More Like This recommendations](docs/screenshots/2.0.0-beta.5-similar.webp)
 
@@ -28,6 +28,10 @@ Find your next movie or episode, browse catalogs and choose a stream from a keyb
 - More Like This recommendations, cast/crew profiles and filmography browsing.
 - Keyboard-first physical navigation across search, toolbar, content, filters, settings and footer; focus restoration skips unavailable controls.
 - Contextual refresh for Sources and More Like This, and improved empty-state navigation.
+
+## Fixed in 2.0.2
+
+Cinematic source loading now uses one continuous window-level backdrop, with underlying artwork and content hidden until lookup completes or is cancelled. Playback routing and selection behavior are unchanged.
 
 ## Fixed in 2.0.1
 

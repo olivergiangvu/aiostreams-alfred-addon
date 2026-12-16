@@ -1,4 +1,4 @@
-# Current architecture — 2.0.1
+# Current architecture — 2.0.2
 
 The active product is the native Alfred 6 companion, not the inherited Popped runtime.
 
@@ -38,6 +38,10 @@ Presentation owns secondary focus routing and restoration for the active view/mo
 ## Episode playback consistency (2.0.1)
 
 Episode List activation now maps `hero-row` to the shared `smart-resume` route through `episodePlaybackRoute`. The route carries the selected episode ID, resume offset, title context and episode return route. Mouse confirmation uses the guarded focused-prepare/load pattern; Return, Play/Resume and Cmd+P share source loading and request identity. Live PlaybackInfo validates the account/item-scoped remembered version; if absent, stale or failed, render the native picker. Explicit Sources and Desktop remain separate. Existing title-level Movie/Series Play routes are unchanged.
+
+## Cinematic loading (2.0.2)
+
+The root contains mutually exclusive normalBackdropLayer and loadingBackdropLayer groups. normalContentLayer is hidden during source lookup; sourceLoading presents the existing logo/title, episode context, spinner and Cancel. PreviewPresentation.sourceLoadingVisibility controls the inverse scene states at begin/completion. Cancel and failure restore the normal content without clearing its selection or artwork. Missing or disabled artwork uses a neutral background. Playback routing and request identity are unchanged.
 
 ## Scope and cleanup
 

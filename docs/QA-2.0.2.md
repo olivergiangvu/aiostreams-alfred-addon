@@ -11,4 +11,4 @@ Scope: visual loading scene only. No change to playback routing or source select
 7. No artwork / disabled detail backdrop: neutral background, correct title, no previous title artwork.
 8. Request failure or cancellation while artwork is still loading: prior scene restored, no stale loading artwork appears.
 
-Automated coverage: generated tree hierarchy and initial visibility, Swift inverse visibility state, existing routing regression suites. Owner visual QA pending.
+Automated coverage: generated tree hierarchy and initial visibility, Swift inverse visibility state, existing routing regression suites. Owner confirmed all eight acceptance tests passed and explicitly approved Stable promotion. Two supplied Beta.1 screenshots (The Gilded Age S02E01 and Doctor X S01E03) show continuous window-level artwork without the duplicate inset background in Continue Watching. Episode List acceptance is owner-reported. Exact accepted source `2118722d54cdb4d2989d86eed97c2c1376a26103`; [candidate macOS CI](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/49720017216) completed successfully.
