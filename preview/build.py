@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.3-beta.2"
+VERSION = "2.0.3-beta.3"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -217,7 +217,8 @@ def ui():
                            "constraints": {"position": "centre", "size": {"width": width, "height": height}}})
         if badge:
             components.append(view("stack", [
-                label(badge + "Text", size=11, weight="semibold", colour="#FFFFFF", textalign="centre")
+                label(badge + "Text", size=11, weight="semibold", colour="#FFFFFF", textalign="centre"),
+                label(badge + "Clock", "◷", size=15, weight="semibold", colour="#FFFFFF", textalign="centre", hidden=True)
             ], id=badge, hidden=True, background="#6548BF", cornerradius=10,
                 constraints={"position": "topright", "size": {"width": 29, "height": 20},
                              "insets": {"top": 5, "right": 5}}))
@@ -321,7 +322,7 @@ def ui():
                        events=native_activation("posters", poster_activate, changed=prefetch_selection), behaviour=click_selection,
                        constraints={"size": {"height": 445}}, accessibility={"label": "Media poster grid"})
     compact_focus(posters, "posterRow", "posterFrame")
-    posters["cell"]["init"].update({"posterCount.hidden": True, "posterCountText.text": ""})
+    posters["cell"]["init"].update({"posterCount.hidden": True, "posterCountText.text": "", "posterCountText.hidden": False, "posterCountClock.hidden": True})
     posters_zone = view("stack", [posters], id="postersZone", hidden=True,
                         shortcuts=keys("posters", poster_activate, grid=True))
     hero_selected = tuple("{value:heroRows.selected." + field + "}" for field in ("itemID", "kind", "resume"))
@@ -484,7 +485,7 @@ def ui():
     season_grid = dataview("seasonGrid", season_cell, 195, cols=6, spacing=5, hidden=True,
                           events=native_activation("seasonGrid", season_activate), behaviour=click_selection, accessibility={"label": "Seasons"})
     compact_focus(season_grid, "seasonCell", "seasonFrame")
-    season_grid["cell"]["init"].update({"seasonCount.hidden": True, "seasonCountText.text": ""})
+    season_grid["cell"]["init"].update({"seasonCount.hidden": True, "seasonCountText.text": "", "seasonCountText.hidden": False, "seasonCountClock.hidden": True})
     season_zone = view("stack", [season_grid], id="seasonZone", hidden=True,
                        shortcuts=[k for k in keys("seasonGrid", season_activate, grid=True) if k["shortcut"] not in ("↑", "⇥", "\t", "⇧⇥", "⇧\t")] + [shortcut("↑", action("detail-arrow", "{var:activeView}", "seasonGrid", "up", "{var:heroTargetKind}"))])
     movie_summary = inline("vertical", [
@@ -1103,6 +1104,10 @@ def validate_navigation_layout(document):
     assert components["browseBackdropLayer"]["hidden"] is True
     assert prefetch_event["variables"]["prefetchID"] == "{value:posters.selected.itemID}"
     assert "posterCount" in components and "seasonCount" in components
+    for badge in ("posterCount", "seasonCount"):
+        assert components[badge + "Clock"]["hidden"] is True
+        assert components[badge + "Clock"]["text"] == "◷"
+        assert components[badge + "Text"]["type"] == "label"
     episode_nodes = list(walk(components["episodePanel"]))
     assert not any(n.get("id") in ("heroRowImage", "heroRowDate") for n in episode_nodes)
     assert sum(n.get("id") == "episodeImage" for n in episode_nodes) == 1

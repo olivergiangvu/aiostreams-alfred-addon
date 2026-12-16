@@ -516,12 +516,12 @@ import Foundation
         assert(PreviewPresentation.seriesCaughtUp(continuing))
         assert(!PreviewPresentation.isWatched(continuing))
         assert(!PreviewPresentation.artworkComplete(continuing))
-        assert(PreviewPresentation.progressPercent(continuing) == 100)
-        assert(PreviewPresentation.artworkProgress(continuing) == 100)
-        assert(PreviewPresentation.caughtUpArtworkProgress(continuing) == 100)
+        assert(PreviewPresentation.progressPercent(continuing) == nil)
+        assert(PreviewPresentation.artworkProgress(continuing) == nil)
+        assert(PreviewPresentation.caughtUpArtworkProgress(continuing) == nil)
         assert(PreviewPresentation.artworkProgress(watched) == nil)
         assert(PreviewPresentation.caughtUpArtworkProgress(watched) == nil)
-        assert(PreviewPresentation.caughtUpArtworkProgress(watched, hasUnaired: true) == 100)
+        assert(PreviewPresentation.caughtUpArtworkProgress(watched, hasUnaired: true) == nil)
         assert(PreviewPresentation.posterSubtitle(continuing) == "Caught up · 2026")
         assert(PreviewPresentation.heroFacts(continuing).contains("Caught up"))
         assert(!PreviewPresentation.heroFacts(continuing).contains("✓ Watched"))
@@ -533,7 +533,7 @@ import Foundation
         """)
         assert(PreviewPresentation.seriesWatchLabel(unknownStatus) == "Caught up")
         assert(!PreviewPresentation.artworkComplete(unknownStatus))
-        assert(PreviewPresentation.artworkProgress(unknownStatus) == 100)
+        assert(PreviewPresentation.artworkProgress(unknownStatus) == nil)
         let contradictory = try item("""
         {"Id":"show","Name":"Contradictory","Type":"Series","Status":"Ended","UserData":{"Played":true,"PlayedPercentage":100,"UnplayedItemCount":1}}
         """)
@@ -1011,11 +1011,26 @@ import Foundation
         assert(PreviewPresentation.caughtUpArtworkProgress(continuing, episodes: [played1, upcoming2], hasUnaired: true) == 50)
         assert(PreviewPresentation.caughtUpArtworkProgress(watched, episodes: [played1, upcoming2], hasUnaired: true) == 50)
         assert(PreviewPresentation.caughtUpArtworkProgress(continuing, episodes: [played1, played2]) == 100)
-        assert(PreviewPresentation.caughtUpArtworkProgress(continuing, episodes: [played1, played1]) == 100)
+        assert(PreviewPresentation.caughtUpArtworkProgress(continuing, episodes: [played1, played1]) == nil)
         let elevenWatched = try (1...11).map { n in
             try item("{\"Id\":\"aired-\(n)\",\"Name\":\"Episode\",\"Type\":\"Episode\",\"UserData\":{\"Played\":true}}")
         }
         assert(PreviewPresentation.caughtUpArtworkProgress(continuing, episodes: elevenWatched + [upcoming2], hasUnaired: true) == 92)
+        let summary = PreviewPresentation.episodeWatchSummary(elevenWatched + [upcoming2])!
+        assert(summary.total == 12 && summary.watched == 11 && summary.unaired == 1 && summary.percent == 92 && summary.waiting)
+        assert(PreviewPresentation.watchBadge(continuing, summary: summary).clock)
+        assert(PreviewPresentation.watchBadge(continuing, summary: summary).text == nil)
+        assert(!PreviewPresentation.seriesArtworkComplete(watched, summary: summary))
+        assert(!PreviewPresentation.watchBadge(continuing).clock)
+        let allAired = PreviewPresentation.episodeWatchSummary([played1, played2])!
+        assert(allAired.percent == 100 && !allAired.waiting)
+        assert(!PreviewPresentation.watchBadge(continuing, summary: allAired).clock)
+        assert(PreviewPresentation.seriesArtworkComplete(watched, summary: allAired))
+        let allUnaired = PreviewPresentation.episodeWatchSummary([upcoming2])!
+        assert(allUnaired.percent == 0 && allUnaired.waiting)
+        assert(PreviewPresentation.watchBadge(completeSeason, summary: PreviewPresentation.seasonWatchSummary(completeSeason, episodes: [played1, upcoming2])).clock)
+        assert(PreviewPresentation.watchBadge(aggregate).text == "3")
+        assert(PreviewPresentation.episodeWatchSummary([played1, played1]) == nil)
         print("Preview presentation tests passed")
     }
 }

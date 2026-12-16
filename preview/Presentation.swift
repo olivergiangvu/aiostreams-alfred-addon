@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.3-beta.2"
+    static let version = "2.0.3-beta.3"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -997,8 +997,8 @@ enum PreviewPresentation {
         guard ["Movie", "Episode", "Series", "Season"].contains(kind) else { return nil }
         if kind == "Season" { return seasonTotalProgress(item) }
         if isWatched(item) { return 100 }
-        // This is aired-episode progress, not a series completion flag.
-        if kind == "Series" && seriesCaughtUp(item) { return 100 }
+        // Aired-only 100% does not establish planned episode progress.
+        if kind == "Series" && seriesCaughtUp(item) { return nil }
         if let pct = item.UserData?.PlayedPercentage, pct.isFinite, pct > 0 {
             if kind == "Series" && pct >= 100 { return nil }
             return pct >= 100 ? 100 : min(99, max(1, Int(pct.rounded())))
@@ -1021,17 +1021,64 @@ enum PreviewPresentation {
         return percent
     }
 
-    // A complete, unique episode list can establish planned progress in
-    // details. Catalogs only have aired progress, so a caught-up bar may
-    // be full without implying the series has ended. Never invent 99%.
+    // Only complete, unique episode metadata with known aired watch state
+    // can establish a planned denominator. Future episodes never count as watched.
+    struct EpisodeWatchSummary: Codable, Sendable, Equatable {
+        let total: Int
+        let watched: Int
+        let unaired: Int
+        var remaining: Int { total - unaired - watched }
+        var waiting: Bool { unaired > 0 && remaining == 0 }
+        var percent: Int {
+            if watched == total { return 100 }
+            if watched == 0 { return 0 }
+            return min(99, max(1, Int((100 * Double(watched) / Double(total)).rounded())))
+        }
+    }
+
+    static func episodeWatchSummary(_ episodes: [JellyfinItem]) -> EpisodeWatchSummary? {
+        guard !episodes.isEmpty, episodes.allSatisfy({ $0.Type == "Episode" }),
+              Set(episodes.map(\.Id)).count == episodes.count else { return nil }
+        let aired = episodes.filter { !isUnaired($0) }
+        guard aired.allSatisfy({ $0.UserData?.Played != nil }) else { return nil }
+        return EpisodeWatchSummary(total: episodes.count, watched: aired.filter { $0.UserData?.Played == true }.count,
+                                   unaired: episodes.count - aired.count)
+    }
+
+    static func needsSeriesWatchSummary(_ item: JellyfinItem) -> Bool {
+        guard item.Type == "Series" else { return false }
+        return seriesCaughtUp(item) ||
+            (item.UserData?.UnplayedItemCount == 0 && item.UserData?.PlayedPercentage == 0)
+    }
+
+    static func seriesArtworkComplete(_ item: JellyfinItem, summary: EpisodeWatchSummary?) -> Bool {
+        if let summary, summary.watched != summary.total { return false }
+        return seriesCompleted(item, hasUnaired: (summary?.unaired ?? 0) > 0)
+    }
+
     static func caughtUpArtworkProgress(_ item: JellyfinItem, episodes: [JellyfinItem]? = nil, hasUnaired: Bool = false) -> Int? {
-        guard seriesCaughtUp(item), !seriesCompleted(item, hasUnaired: hasUnaired) else { return nil }
-        guard let episodes, !episodes.isEmpty, episodes.allSatisfy({ $0.Type == "Episode" }),
-              Set(episodes.map(\.Id)).count == episodes.count else { return 100 }
-        let watched = episodes.filter { !isUnaired($0) && $0.UserData?.Played == true }.count
-        guard watched > 0 else { return nil }
-        if watched == episodes.count { return 100 }
-        return min(99, max(1, Int((100 * Double(watched) / Double(episodes.count)).rounded())))
+        guard seriesCaughtUp(item), !seriesCompleted(item, hasUnaired: hasUnaired),
+              let episodes, let summary = episodeWatchSummary(episodes), summary.percent > 0 else { return nil }
+        return summary.percent
+    }
+
+    // Numeric badges take priority. The clock occupies the same badge slot;
+    // never show it merely because a series is continuing.
+    static func watchBadge(_ item: JellyfinItem, summary: EpisodeWatchSummary? = nil) -> (text: String?, clock: Bool) {
+        if let summary {
+            if summary.remaining > 0 { return (summary.remaining > 99 ? "99+" : String(summary.remaining), false) }
+            return (nil, summary.waiting)
+        }
+        if item.Type == "Season", let total = item.ChildCount, total > 0,
+           item.UserData?.UnplayedItemCount == 0, item.UserData?.PlayedPercentage == 0 { return (nil, true) }
+        return (unwatchedBadge(item), false)
+    }
+
+    static func seasonWatchSummary(_ item: JellyfinItem, episodes: [JellyfinItem]?) -> EpisodeWatchSummary? {
+        guard let episodes, let number = item.IndexNumber, let total = item.ChildCount, total > 0 else { return nil }
+        let members = episodes.filter { $0.Type == "Episode" && $0.ParentIndexNumber == number }
+        guard members.count == total else { return nil }
+        return episodeWatchSummary(members)
     }
 
     static func resumeMS(_ item: JellyfinItem) -> Int64 {

@@ -14,3 +14,10 @@ Automated tests added for known ongoing, unknown status, terminal, contradictory
 ## Beta.2 follow-up
 
 Owner verified the tick and Caught up text in Beta.1 but reported missing bars in MAL Seasons. Beta.2 restores aired progress on all caught-up catalog/search/favorite posters, without a checkmark. Series detail header uses actual known planned episode progress (11/12 = 92%) from the existing complete episode count batch; if unavailable it uses the aired-only full bar. Verify cold and warm artwork, completed series still tick-only, no progress on all-unaired shows. No additional API calls.
+
+## Beta.3 — owner requested exact planned progress and clock
+
+- Reported 11/12 anime: Catalog poster and Series Details show 92% rounded, no check; catalog and Season badge show clock instead of number. Initial uncached render may have no bar/clock until metadata enrichment completes.
+- All released watched and no known future episode: no clock; verified full progress may show a full bar without a completion tick for continuing shows.
+- All-unaired: clock, no progress fill. Aired unwatched: numeric remaining badge takes priority. Ended complete: tick only. Movie/episode unaffected.
+- Incomplete/duplicate/missing episode state: no fabricated planned percentage or clock. Check cached and uncached artwork, fast page changes, account isolation. At most four visible items per progressive batch; no lookahead count queries; cache TTL 120 seconds, maximum 256 summaries per account.

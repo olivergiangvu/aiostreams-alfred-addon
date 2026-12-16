@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.3-beta.3 — verified planned progress and unaired clock
+
+- Replace the caught-up 100% fallback with verified episode totals. Reuse existing count metadata and a short-lived account-scoped summary cache; enrich visible ambiguous posters in the existing four-row progressive queue, even when artwork is already cached.
+- Show a clock in the numeric badge slot when verified unaired episodes remain and no aired episodes are unwatched. Keep remaining counts, completed ticks, and existing playback routes.
+- No fabricated progress or clock on unavailable/incomplete count data. Candidate pending macOS CI and owner QA.
+
 ## 2.0.3-beta.2 — restore caught-up artwork progress
 
 - Separate the artwork progress percentage from the completed-series tick. Catalogs show aired-only full progress with Caught up; detail header uses verified planned episode progress when the existing complete count response is available.

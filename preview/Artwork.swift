@@ -108,12 +108,54 @@ struct PreviewArtwork {
         session = URLSession(configuration: cfg, delegate: ArtworkRedirects(), delegateQueue: nil)
     }
 
-    func paths(for items: [JellyfinItem], preferSeriesPoster: Bool = true, decorated: Bool = true, cacheOnly: Bool = false) async -> [String: String] {
+    // Account-scoped short-lived aggregate cache. No raw episode metadata,
+    // credentials or URLs are persisted. Watch-state changes change the key.
+    private static func watchSummaryFile(_ item: JellyfinItem, directory: URL) -> URL {
+        let state = [item.Id, String(describing: item.UserData?.Played),
+                     String(describing: item.UserData?.UnplayedItemCount),
+                     String(describing: item.UserData?.PlayedPercentage)].joined(separator: "|")
+        return directory.appendingPathComponent("watch-summary-v1", isDirectory: true)
+            .appendingPathComponent(digest(state) + ".json")
+    }
+
+    static func cachedWatchSummary(_ item: JellyfinItem, directory: URL) -> PreviewPresentation.EpisodeWatchSummary? {
+        let file = watchSummaryFile(item, directory: directory)
+        guard let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
+              (0...120).contains(Date().timeIntervalSince(modified)),
+              let data = try? Data(contentsOf: file),
+              let summary = try? JSONDecoder().decode(PreviewPresentation.EpisodeWatchSummary.self, from: data),
+              summary.total > 0, summary.watched >= 0, summary.unaired >= 0, summary.remaining >= 0 else { return nil }
+        return summary
+    }
+
+    static func saveWatchSummary(_ summary: PreviewPresentation.EpisodeWatchSummary, item: JellyfinItem, directory: URL) {
+        let file = watchSummaryFile(item, directory: directory)
+        let folder = file.deletingLastPathComponent()
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try JSONEncoder().encode(summary).write(to: file, options: .atomic)
+            let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+            let ranked = files.compactMap { url -> (URL, Date)? in
+                guard let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else { return nil }
+                return (url, date)
+            }.sorted { $0.1 > $1.1 }
+            for (index, entry) in ranked.enumerated() where index >= 256 || Date().timeIntervalSince(entry.1) > 120 {
+                try? FileManager.default.removeItem(at: entry.0)
+            }
+        } catch { /* Optional cache. */ }
+    }
+
+    func paths(for items: [JellyfinItem], preferSeriesPoster: Bool = true, decorated: Bool = true, cacheOnly: Bool = false, watchSummaries: [String: PreviewPresentation.EpisodeWatchSummary] = [:]) async -> [String: String] {
         defer { session.finishTasksAndInvalidate() }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                   attributes: [.posixPermissions: 0o700])
         let result = await bounded(items) { item in
-            let original = await path(for: item, preferSeriesPoster: preferSeriesPoster, decorated: decorated, cacheOnly: cacheOnly)
+            let summary = watchSummaries[item.Id]
+            let complete: Bool? = item.Type == "Series" && summary != nil ? PreviewPresentation.seriesArtworkComplete(item, summary: summary) : nil
+            let original = await path(for: item, preferSeriesPoster: preferSeriesPoster, decorated: decorated, cacheOnly: cacheOnly, watchedOverride: complete)
+            if decorated, let summary, item.Type == "Series" {
+                return (item.Id, complete == true ? original : progressPath(original, percent: summary.percent, allowFull: true))
+            }
             return (item.Id, decorated ? progressPath(original, for: item) : original)
         }
         if !cacheOnly { prune() }
