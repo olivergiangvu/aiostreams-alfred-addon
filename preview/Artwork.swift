@@ -114,7 +114,7 @@ struct PreviewArtwork {
         let state = [item.Id, String(describing: item.UserData?.Played),
                      String(describing: item.UserData?.UnplayedItemCount),
                      String(describing: item.UserData?.PlayedPercentage)].joined(separator: "|")
-        return directory.appendingPathComponent("watch-summary-v1", isDirectory: true)
+        return directory.appendingPathComponent("watch-summary-v2-regular", isDirectory: true)
             .appendingPathComponent(digest(state) + ".json")
     }
 
@@ -151,10 +151,11 @@ struct PreviewArtwork {
                                                   attributes: [.posixPermissions: 0o700])
         let result = await bounded(items) { item in
             let summary = watchSummaries[item.Id]
-            let complete: Bool? = item.Type == "Series" && summary != nil ? PreviewPresentation.seriesArtworkComplete(item, summary: summary) : nil
+            let complete: Bool? = item.Type == "Series" ? PreviewPresentation.seriesArtworkComplete(item, summary: summary) : nil
             let original = await path(for: item, preferSeriesPoster: preferSeriesPoster, decorated: decorated, cacheOnly: cacheOnly, watchedOverride: complete)
-            if decorated, let summary, item.Type == "Series" {
-                return (item.Id, complete == true ? original : progressPath(original, percent: summary.percent, allowFull: true))
+            if item.Type == "Series" {
+                guard decorated, let summary, complete != true else { return (item.Id, original) }
+                return (item.Id, progressPath(original, percent: summary.percent, allowFull: true))
             }
             return (item.Id, decorated ? progressPath(original, for: item) : original)
         }

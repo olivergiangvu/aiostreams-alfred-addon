@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.3-beta.4 — exclude Specials from series progress
+
+- Series progress, remaining count, completion and clock use verified regular-season episodes only (ParentIndexNumber > 0). Season 0 retains its own artwork, counts, watch state and playback.
+- Extend existing bounded progressive enrichment to visible series with watch data, including partial aggregates that may contain Specials; hide unverified series badges/progress instead of showing contaminated totals. Invalidate older summary and browse snapshots.
+- Dexter regression: 17/20 regular watched = 85%, 3 unaired, clock; 20 unwatched Specials remain in Season 0 only. Candidate pending owner QA and macOS CI.
+
 ## 2.0.3-beta.3 — verified planned progress and unaired clock
 
 - Replace the caught-up 100% fallback with verified episode totals. Reuse existing count metadata and a short-lived account-scoped summary cache; enrich visible ambiguous posters in the existing four-row progressive queue, even when artwork is already cached.

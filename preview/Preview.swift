@@ -244,7 +244,7 @@ enum PreviewSimilarSnapshot {
 enum PreviewBrowseCache {
     static let ttl: TimeInterval = 45
     static func directory() -> URL {
-        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("browse-cache-v3", isDirectory: true)
+        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("browse-cache-v4", isDirectory: true)
     }
     static func file(account: PreviewAccount, mode: String, key: String, offset: Int) -> URL {
         let parts = [account.server, account.deviceID, account.login.User.Id, mode, key, String(offset)]
@@ -1267,11 +1267,12 @@ enum PreviewPrefetch {
             let folder = item.IsFolder == true || ["CollectionFolder", "Folder", "UserView", "BoxSet"].contains(type)
             let kind = type == "Series" ? "Series" : (folder ? "Folder" : type)
             let playable = ["Movie", "Episode"].contains(type)
-            let state = !playable && type != "Series" ? "" :
-                (PreviewPresentation.seriesWatchLabel(item) ??
-                 (item.UserData?.Played.map { _ in PreviewPresentation.isWatched(item) ? "✓ Watched" : "Unwatched" } ?? "Watch state unknown"))
+            let summary = watchSummaries[item.Id]
+            let state = type == "Series" ?
+                (PreviewPresentation.verifiedSeriesWatchLabel(item, summary: summary) ?? (summary == nil ? "" : "Unwatched")) :
+                (!playable ? "" : (item.UserData?.Played.map { _ in PreviewPresentation.isWatched(item) ? "✓ Watched" : "Unwatched" } ?? "Watch state unknown"))
             let ep = PreviewPresentation.episodeCode(item) ?? ""
-            if PreviewPresentation.isWatched(item) { watchedCount += 1 }
+            if type == "Series" ? PreviewPresentation.seriesArtworkComplete(item, summary: summary) : PreviewPresentation.isWatched(item) { watchedCount += 1 }
             let name = item.Name.replacingOccurrences(of: "\n", with: " ")
             let heading = type == "Episode" ? [item.SeriesName, ep, name].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ") : name
             let resume = PreviewPresentation.resumeMS(item)
@@ -1281,7 +1282,6 @@ enum PreviewPrefetch {
             let backdropKey = grid ? PreviewArtwork.backdropCacheKey(for: item) : nil
             let backdropPath = PreviewArtwork.cachedBackdropPath(key: backdropKey, directory: artworkStore.directory)
                 ?? neutralBackdrop
-            let summary = watchSummaries[item.Id]
             var row: UI = ["uid": id, "itemID": id, "kind": kind, "resume": String(resume), "version": "",
                            "rowTitle.text": heading, "rowSubtitle.text": subtitle, "sourceContext": PreviewPresentation.sourceContext(item),
                            "posterTitle.text": type == "Episode" ? (item.SeriesName ?? name) : name,
@@ -1290,8 +1290,8 @@ enum PreviewPrefetch {
                            "browseBackdropPath": backdropPath,
                            "posterImage.hidden": artwork[item.Id] == nil]
             row.merge(watchBadgeProperties("posterCount", item: item, summary: summary)) { _, new in new }
-            if let summary, summary.waiting && summary.watched > 0 {
-                row["posterSubtitle.text"] = ["Caught up", item.ProductionYear.map(String.init)].compactMap { $0 }.joined(separator: " · ") + PreviewPresentation.watchlistBadge(item)
+            if type == "Series" {
+                row["posterSubtitle.text"] = PreviewPresentation.verifiedSeriesPosterSubtitle(item, summary: summary, hasArtwork: artwork[item.Id] != nil) + PreviewPresentation.watchlistBadge(item)
             }
             if let path = artwork[item.Id] { row["posterImage.image"] = ["type": "file", "src": path] }
             else { row["posterImage.image"] = NSNull() }
@@ -1299,7 +1299,9 @@ enum PreviewPrefetch {
             // same existing four-row artwork pulse. Never block initial render.
             if progressive && (artwork[item.Id] == nil || (PreviewPresentation.needsSeriesWatchSummary(item) && summary == nil)) {
                 var updated = row
-                if !(summary?.waiting == true && (summary?.watched ?? 0) > 0) {
+                if type == "Series" {
+                    updated["posterSubtitle.text"] = PreviewPresentation.verifiedSeriesPosterSubtitle(item, summary: summary, hasArtwork: artwork[item.Id] != nil) + PreviewPresentation.watchlistBadge(item)
+                } else {
                     updated["posterSubtitle.text"] = PreviewPresentation.compactPosterSubtitle(item, hasArtwork: true) + PreviewPresentation.watchlistBadge(item) + (nextIDs.contains(item.Id) && resume == 0 && !PreviewPresentation.isWatched(item) ? " · Next" : "")
                 }
                 jobs.append(["item": posterArtworkDescriptor(item), "row": updated])
@@ -1438,6 +1440,7 @@ enum PreviewPrefetch {
             if let v = state.PlaybackPositionTicks { user["PlaybackPositionTicks"] = v }
             if let v = state.PlayedPercentage, v.isFinite { user["PlayedPercentage"] = v }
             if let v = state.UnplayedItemCount { user["UnplayedItemCount"] = v }
+            if let v = state.IsFavorite { user["IsFavorite"] = v }
             data["UserData"] = user
         }
         return data
@@ -1479,7 +1482,8 @@ enum PreviewPrefetch {
             return (job["item"] as? UI)?["Id"] as? String
         })
         // At most four visible rows per pulse; no count queries for lookahead.
-        // Only ambiguous caught-up/zero-aired series require this metadata.
+        // Specials can contaminate any provider series aggregate; verify
+        // visible series with watch data, never speculative lookahead rows.
         let watchSummaries = await withTaskGroup(of: (String, PreviewPresentation.EpisodeWatchSummary?).self) { group in
             for item in items where visibleIDs.contains(item.Id) && PreviewPresentation.needsSeriesWatchSummary(item) {
                 group.addTask {
@@ -1487,7 +1491,7 @@ enum PreviewPrefetch {
                     guard !Task.isCancelled, PreviewRequest.current(requestID),
                           let page = try? await client.seasonProgressEpisodes(seriesID: item.Id),
                           page.TotalRecordCount == page.Items.count,
-                          let summary = PreviewPresentation.episodeWatchSummary(page.Items),
+                          let summary = PreviewPresentation.seriesWatchSummary(page.Items),
                           PreviewRequest.current(requestID) else { return (item.Id, nil) }
                     PreviewArtwork.saveWatchSummary(summary, item: item, directory: directory)
                     return (item.Id, summary)
@@ -1510,10 +1514,7 @@ enum PreviewPrefetch {
             }
             if let item = items.first(where: { $0.Id == id }), let summary = watchSummaries[id] {
                 row.merge(watchBadgeProperties("posterCount", item: item, summary: summary)) { _, new in new }
-                if summary.waiting && summary.watched > 0 {
-                    // Descriptor carries the year to preserve the original label.
-                    row["posterSubtitle.text"] = ["Caught up", item.ProductionYear.map(String.init)].compactMap { $0 }.joined(separator: " · ") + PreviewPresentation.watchlistBadge(item)
-                }
+                row["posterSubtitle.text"] = PreviewPresentation.verifiedSeriesPosterSubtitle(item, summary: summary, hasArtwork: row["posterImage.hidden"] as? Bool == false) + PreviewPresentation.watchlistBadge(item)
             }
             replacements[uid] = row
         }
@@ -1701,21 +1702,22 @@ enum PreviewPrefetch {
         let seasonItems = Array(allSeasonItems.dropFirst(seasonStart).prefix(PreviewPresentation.seasonPageSize))
         // Only request episodes when the aired-only ratio cannot establish
         // total progress. One bounded batch for the entire show, not N seasons.
+        let watchDirectory = PreviewArtwork.cacheDirectory(account: account)
+        let cachedHeaderSummary = series ? PreviewArtwork.cachedWatchSummary(item, directory: watchDirectory) : nil
         let needsCounts = seasonItems.contains {
             $0.ChildCount ?? 0 > 0 && PreviewPresentation.seasonTotalProgress($0) == nil
-        }
+        } || (series && cachedHeaderSummary == nil && PreviewPresentation.needsSeriesWatchSummary(item))
         let countPage = needsCounts ? (try? await client.seasonProgressEpisodes(seriesID: id)) : nil
         let countEpisodes: [JellyfinItem]? = countPage.flatMap { page in
             guard let total = page.TotalRecordCount, total == page.Items.count else { return nil }
             return page.Items
         }
         // Reuse the existing bounded episode-count response; no extra lookup.
-        let watchDirectory = PreviewArtwork.cacheDirectory(account: account)
-        let liveSummary = countEpisodes.flatMap(PreviewPresentation.episodeWatchSummary)
+        let liveSummary = countEpisodes.flatMap(PreviewPresentation.seriesWatchSummary)
         if series, let liveSummary { PreviewArtwork.saveWatchSummary(liveSummary, item: item, directory: watchDirectory) }
-        let headerSummary = liveSummary ?? (series ? PreviewArtwork.cachedWatchSummary(item, directory: watchDirectory) : nil)
-        let hasUnaired = (headerSummary?.unaired ?? 0) > 0 || countEpisodes?.contains { PreviewPresentation.isUnaired($0) } == true
-        let headerWatched: Bool? = series ? (PreviewPresentation.seriesArtworkComplete(item, summary: headerSummary) && !hasUnaired) : nil
+        let headerSummary = liveSummary ?? cachedHeaderSummary
+        let hasUnaired = (headerSummary?.unaired ?? 0) > 0
+        let headerWatched: Bool? = series ? PreviewPresentation.seriesArtworkComplete(item, summary: headerSummary) : nil
         let headerProgress: Int? = series && headerWatched == false ? headerSummary.flatMap { $0.percent > 0 ? $0.percent : nil } : nil
         var seasonProgress: [String: Int] = [:]
         for season in seasonItems {
@@ -1756,7 +1758,7 @@ enum PreviewPrefetch {
             "movieStudio": ["text": (item.Studios ?? []).compactMap(\.Name).joined(separator: " · "),
                             "hidden": (item.Studios ?? []).compactMap(\.Name).isEmpty],
             "movieRelease": ["text": [item.PremiereDate.map { String($0.prefix(10)) }, item.ProductionLocations?.joined(separator: ", ")].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")],
-            "heroFacts": ["text": PreviewPresentation.heroFacts(item, hasUnaired: hasUnaired)],
+            "heroFacts": ["text": PreviewPresentation.heroFacts(item, hasUnaired: hasUnaired, verifiedSummary: headerSummary, verifiedSeriesOnly: true)],
             "watchToggle": ["image": ["type": "symbol", "src": item.UserData?.IsFavorite == true ? "minus.circle" : "plus.circle", "size": ["width": 16]]],
             
             "heroGenres": ["text": (item.Genres ?? []).joined(separator: " · ")],

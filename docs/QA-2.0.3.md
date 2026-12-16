@@ -21,3 +21,7 @@ Owner verified the tick and Caught up text in Beta.1 but reported missing bars i
 - All released watched and no known future episode: no clock; verified full progress may show a full bar without a completion tick for continuing shows.
 - All-unaired: clock, no progress fill. Aired unwatched: numeric remaining badge takes priority. Ended complete: tick only. Movie/episode unaffected.
 - Incomplete/duplicate/missing episode state: no fabricated planned percentage or clock. Check cached and uncached artwork, fast page changes, account isolation. At most four visible items per progressive batch; no lookahead count queries; cache TTL 120 seconds, maximum 256 summaries per account.
+
+## Beta.4 — exclude Specials from series totals
+
+Owner validated Beta.3 artwork/clock but identified Dexter counting 20 Specials at series level. Verify 17/20 regular watched = 85%, 3 unaired and clock in catalog, header progress 85%, Season 1 tick, Season 2 7/10 and clock, Specials 0/20 and badge 20. Ended regular-complete series retain tick even when Specials unwatched. Partially watched regular series excludes Specials from remaining counts. No watch mutations or special-season removal. Metadata unavailable/unclassified: neutral series poster without fabricated bar, count, or tick. Existing queue max four visible items per batch; more series may need verification than Beta.3. Cache namespaces bumped, no manual cleanup required.

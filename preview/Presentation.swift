@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.3-beta.3"
+    static let version = "2.0.3-beta.4"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -1045,20 +1045,46 @@ enum PreviewPresentation {
                                    unaired: episodes.count - aired.count)
     }
 
+    // Season 0 is Specials, not main-story progress. Keep the unfiltered
+    // helper for season cards, including the Specials season itself.
+    static func seriesWatchSummary(_ episodes: [JellyfinItem]) -> EpisodeWatchSummary? {
+        guard !episodes.isEmpty, episodes.allSatisfy({ $0.Type == "Episode" && $0.ParentIndexNumber != nil }),
+              Set(episodes.map(\.Id)).count == episodes.count else { return nil }
+        return episodeWatchSummary(episodes.filter { ($0.ParentIndexNumber ?? 0) > 0 })
+    }
+
     static func needsSeriesWatchSummary(_ item: JellyfinItem) -> Bool {
-        guard item.Type == "Series" else { return false }
-        return seriesCaughtUp(item) ||
-            (item.UserData?.UnplayedItemCount == 0 && item.UserData?.PlayedPercentage == 0)
+        // Provider aggregates may contain specials even when partially watched.
+        // Enrich visible series with watch data, not just caught-up series.
+        item.Type == "Series" && item.UserData != nil
     }
 
     static func seriesArtworkComplete(_ item: JellyfinItem, summary: EpisodeWatchSummary?) -> Bool {
-        if let summary, summary.watched != summary.total { return false }
-        return seriesCompleted(item, hasUnaired: (summary?.unaired ?? 0) > 0)
+        guard item.Type == "Series", let summary, summary.total > 0, summary.watched == summary.total else { return false }
+        let status = item.Status?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+        return ["ended", "canceled", "cancelled"].contains(status)
+    }
+
+    static func verifiedSeriesWatchLabel(_ item: JellyfinItem, summary: EpisodeWatchSummary?) -> String? {
+        guard item.Type == "Series", let summary else { return nil }
+        if seriesArtworkComplete(item, summary: summary) { return "✓ Watched" }
+        if summary.watched > 0 && summary.remaining == 0 { return "Caught up" }
+        if summary.unaired == summary.total { return "Unaired" }
+        return nil
+    }
+
+    static func verifiedSeriesPosterSubtitle(_ item: JellyfinItem, summary: EpisodeWatchSummary?, hasArtwork: Bool) -> String {
+        let year = item.ProductionYear.map(String.init)
+        if let label = verifiedSeriesWatchLabel(item, summary: summary),
+           !(hasArtwork && seriesArtworkComplete(item, summary: summary)) {
+            return [label, year].compactMap { $0 }.joined(separator: " · ")
+        }
+        return [year, item.Type].compactMap { $0 }.joined(separator: " · ")
     }
 
     static func caughtUpArtworkProgress(_ item: JellyfinItem, episodes: [JellyfinItem]? = nil, hasUnaired: Bool = false) -> Int? {
         guard seriesCaughtUp(item), !seriesCompleted(item, hasUnaired: hasUnaired),
-              let episodes, let summary = episodeWatchSummary(episodes), summary.percent > 0 else { return nil }
+              let episodes, let summary = seriesWatchSummary(episodes), summary.percent > 0 else { return nil }
         return summary.percent
     }
 
@@ -1071,6 +1097,8 @@ enum PreviewPresentation {
         }
         if item.Type == "Season", let total = item.ChildCount, total > 0,
            item.UserData?.UnplayedItemCount == 0, item.UserData?.PlayedPercentage == 0 { return (nil, true) }
+        // A series aggregate is not a verified regular-episode count.
+        if item.Type == "Series" { return (nil, false) }
         return (unwatchedBadge(item), false)
     }
 
@@ -1645,13 +1673,16 @@ enum PreviewPresentation {
         return rows
     }
 
-    static func heroFacts(_ item: JellyfinItem, hasUnaired: Bool = false) -> String {
+    static func heroFacts(_ item: JellyfinItem, hasUnaired: Bool = false,
+                          verifiedSummary: EpisodeWatchSummary? = nil, verifiedSeriesOnly: Bool = false) -> String {
         var facts = [yearLabel(item), item.OfficialRating, item.Type, episodeCode(item)].compactMap { $0 }
         if let ticks = item.RunTimeTicks, ticks > 0, item.Type != "Series" {
             facts.append(durationLabel(ticks / 10_000))
         }
         if item.Type == "Series", let status = item.Status { facts.append(status) }
-        if let label = seriesWatchLabel(item, hasUnaired: hasUnaired) { facts.append(label) }
+        if item.Type == "Series" && verifiedSeriesOnly {
+            if let label = verifiedSeriesWatchLabel(item, summary: verifiedSummary) { facts.append(label) }
+        } else if let label = seriesWatchLabel(item, hasUnaired: hasUnaired) { facts.append(label) }
         else if isWatched(item) { facts.append("✓ Watched") }
         else if resumeMS(item) > 0 { facts.append("Resume " + durationLabel(resumeMS(item))) }
         else if item.UserData?.Played == nil { facts.append("Watch state unknown") }

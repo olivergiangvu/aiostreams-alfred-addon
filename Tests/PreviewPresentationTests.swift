@@ -1013,7 +1013,7 @@ import Foundation
         assert(PreviewPresentation.caughtUpArtworkProgress(continuing, episodes: [played1, played2]) == 100)
         assert(PreviewPresentation.caughtUpArtworkProgress(continuing, episodes: [played1, played1]) == nil)
         let elevenWatched = try (1...11).map { n in
-            try item("{\"Id\":\"aired-\(n)\",\"Name\":\"Episode\",\"Type\":\"Episode\",\"UserData\":{\"Played\":true}}")
+            try item("{\"Id\":\"aired-\(n)\",\"Name\":\"Episode\",\"Type\":\"Episode\",\"ParentIndexNumber\":1,\"UserData\":{\"Played\":true}}")
         }
         assert(PreviewPresentation.caughtUpArtworkProgress(continuing, episodes: elevenWatched + [upcoming2], hasUnaired: true) == 92)
         let summary = PreviewPresentation.episodeWatchSummary(elevenWatched + [upcoming2])!
@@ -1029,8 +1029,48 @@ import Foundation
         let allUnaired = PreviewPresentation.episodeWatchSummary([upcoming2])!
         assert(allUnaired.percent == 0 && allUnaired.waiting)
         assert(PreviewPresentation.watchBadge(completeSeason, summary: PreviewPresentation.seasonWatchSummary(completeSeason, episodes: [played1, upcoming2])).clock)
-        assert(PreviewPresentation.watchBadge(aggregate).text == "3")
+        assert(PreviewPresentation.watchBadge(aggregate).text == nil) // unverified aggregate may include specials
         assert(PreviewPresentation.episodeWatchSummary([played1, played1]) == nil)
+        // Dexter regression: 17 watched / 20 regular episodes, 20 Specials.
+        let regular = try (1...20).map { n in
+            try item("{\"Id\":\"regular-\(n)\",\"Name\":\"Episode\",\"Type\":\"Episode\",\"ParentIndexNumber\":\(n <= 10 ? 1 : 2),\"PremiereDate\":\"\(n <= 17 ? "2020-01-01" : "2099-01-01")\",\"UserData\":{\"Played\":\(n <= 17)}}")
+        }
+        let specials = try (1...20).map { n in
+            try item("{\"Id\":\"special-\(n)\",\"Name\":\"Special\",\"Type\":\"Episode\",\"ParentIndexNumber\":0,\"UserData\":{\"Played\":false}}")
+        }
+        let dexter = try item("""
+        {"Id":"dexter","Name":"Dexter","Type":"Series","Status":"Continuing","UserData":{"Played":false,"UnplayedItemCount":20,"PlayedPercentage":45.94594594594594}}
+        """)
+        let regularSummary = PreviewPresentation.seriesWatchSummary(regular + specials)!
+        assert(regularSummary.total == 20 && regularSummary.watched == 17 && regularSummary.unaired == 3 && regularSummary.percent == 85)
+        assert(regularSummary.waiting && regularSummary.remaining == 0)
+        assert(PreviewPresentation.watchBadge(dexter, summary: regularSummary).clock)
+        assert(PreviewPresentation.watchBadge(dexter, summary: regularSummary).text == nil)
+        assert(PreviewPresentation.verifiedSeriesWatchLabel(dexter, summary: regularSummary) == "Caught up")
+        assert(PreviewPresentation.heroFacts(dexter, verifiedSummary: regularSummary, verifiedSeriesOnly: true).contains("Caught up"))
+        assert(PreviewPresentation.episodeWatchSummary(specials)?.remaining == 20)
+        assert(PreviewPresentation.seriesWatchSummary(specials) == nil)
+        assert(PreviewPresentation.needsSeriesWatchSummary(dexter))
+        let endedWithSpecials = try item("""
+        {"Id":"ended","Name":"Ended","Type":"Series","Status":"Ended","UserData":{"Played":false,"UnplayedItemCount":20}}
+        """)
+        let completedRegular = PreviewPresentation.seriesWatchSummary([played1, played2] + specials)!
+        assert(PreviewPresentation.seriesArtworkComplete(endedWithSpecials, summary: completedRegular))
+        assert(PreviewPresentation.verifiedSeriesWatchLabel(endedWithSpecials, summary: completedRegular) == "✓ Watched")
+        assert(!PreviewPresentation.seriesArtworkComplete(endedWithSpecials, summary: nil))
+        let partialRegular = try item("""
+        {"Id":"regular-unwatched","Name":"Episode","Type":"Episode","ParentIndexNumber":2,"UserData":{"Played":false}}
+        """)
+        let partialRegularSummary = PreviewPresentation.seriesWatchSummary([played1, partialRegular] + specials)!
+        assert(partialRegularSummary.remaining == 1 && partialRegularSummary.percent == 50)
+        assert(PreviewPresentation.watchBadge(dexter, summary: partialRegularSummary).text == "1")
+        assert(!PreviewPresentation.watchBadge(dexter, summary: partialRegularSummary).clock)
+        assert(PreviewPresentation.verifiedSeriesWatchLabel(dexter, summary: partialRegularSummary) == nil)
+        let unknownSeason = try item("""
+        {"Id":"unknown-season","Name":"Episode","Type":"Episode","UserData":{"Played":true}}
+        """)
+        assert(PreviewPresentation.seriesWatchSummary([played1, unknownSeason]) == nil)
+        assert(PreviewPresentation.seriesWatchSummary([played1, played1]) == nil)
         print("Preview presentation tests passed")
     }
 }
