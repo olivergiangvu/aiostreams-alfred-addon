@@ -64,7 +64,11 @@ No Terminal or compiler is needed for the prebuilt package. Use the same server 
 
 *2.0.0-beta.5 — source selection with technical metadata and Copy Link.*
 
-Explore [cinematic loading](docs/screenshots/README.md#cinematic-source-loading), [cast and metadata](docs/screenshots/README.md#cast-crew-and-metadata), [person profiles](docs/screenshots/README.md#person-profile) and [filmography](docs/screenshots/README.md#filmography).
+![Single-backdrop cinematic source loading](docs/screenshots/2.0.2-beta.1-loading-gilded-age.webp)
+
+*Original 2.0.2-beta.1 QA capture; same UI promoted to Stable 2.0.2.*
+
+Explore [cinematic loading](docs/screenshots/README.md#202-cinematic-loading), [cast and metadata](docs/screenshots/README.md#cast-crew-and-metadata), [person profiles](docs/screenshots/README.md#person-profile) and [filmography](docs/screenshots/README.md#filmography).
 
 ## Help and privacy
 

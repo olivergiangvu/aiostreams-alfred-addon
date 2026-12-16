@@ -48,7 +48,15 @@ The hotfix reuses the cinematic loading and source picker illustrated above when
 
 ## 2.0.2 cinematic loading
 
-The loading scene now uses one continuous window-level artwork plane. Owner accepted 8/8 checks and supplied two Beta.1 visual QA captures (The Gilded Age and Doctor X). The existing original gallery captures remain unchanged; the new captures have not been added to this repository.
+The loading scene now uses one continuous window-level artwork plane. Two original owner-provided CleanShot captures from the accepted **2.0.2-beta.1** build (16 December 2026) illustrate the UI promoted unchanged to Stable 2.0.2. Original version labels and pixels are preserved; these are not Stable-labelled captures.
+
+![The Gilded Age — continuous cinematic loading](2.0.2-beta.1-loading-gilded-age.webp)
+
+*Continue Watching · S02E01 · The Gilded Age.*
+
+![Doctor X — continuous cinematic loading](2.0.2-beta.1-loading-doctor-x.webp)
+
+*Continue Watching · S01E03 · Doctor X: Mafia in White.*
 
 ## Historical screenshots (0.1.x)
 

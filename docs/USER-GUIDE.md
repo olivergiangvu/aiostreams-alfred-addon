@@ -30,7 +30,9 @@ Run aiop for the home screen or aiop followed by a title. Enter at least two cha
 
 Continue Watching reuses the last source handed off by Alfred only if that version is still offered, preserving the resume position. Otherwise choose a source. This is not Desktop source-history synchronization. Info supports copying the selected field (Cmd+C) or all metadata (Cmd+Shift+C); Cast/Crew opens a person profile, with Filmography available via Option+4. Source links may be private or expire; do not share them.
 
-![Cinematic source loading — 2.0 Beta.5](screenshots/2.0.0-beta.5-searching.webp)
+![Cinematic source loading — 2.0.2 Beta.1](screenshots/2.0.2-beta.1-loading-gilded-age.webp)
+
+*Original acceptance-test capture from the UI promoted to Stable 2.0.2.*
 
 ![Source selection — 2.0 Beta.5](screenshots/2.0.0-beta.5-sources.webp)
 
