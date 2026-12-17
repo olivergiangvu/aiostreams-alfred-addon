@@ -1,4 +1,4 @@
-# Current architecture — 2.1.0
+# Current architecture — 2.1.1
 
 The active product is the native Alfred 6 companion, not the inherited Popped runtime.
 
@@ -69,3 +69,6 @@ Native cell menus encode the clicked UID independently of keyboard selection. Mo
 Episode metadata is fetched in server batches of up to 100, bounded to 2,000, and presented as one continuous native list. Artwork is progressive, not fully viewport-lazy. Other grids retain pagination. Toolbar compatibility controls stay hidden and nonfocusable; visible title heart/checkmark controls retain existing navigation.
 
 Warm CW refresh restores the existing snapshot before guarded live revalidation. Parent favorite states are account-scoped, cached for 60 seconds, with a bounded optional 1.2-second batch timeout; unknown state is not guessed. Successful favorite-only changes preserve verified watch-summary cache. Actual watch mutations invalidate affected caches. Active temporary browse/detail cache schemas are v11/v3. Persistent preferences, pins, remembered source choices and artwork remain separate from temporary request data.
+
+
+Episode synopsis (2.1.1): native read-only textarea uses already loaded episode Overview, resets on selection and adds no metadata request. Season cards still use six-item pages; horizontal rail feasibility is tracked separately.

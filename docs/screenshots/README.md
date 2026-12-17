@@ -1,8 +1,10 @@
 # Product screenshots
 
-[Home](../../README.md) · [Stable v2.1.0](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.1.0) · [User guide](../USER-GUIDE.md)
+[Home](../../README.md) · [Stable v2.1.1](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.1.1) · [User guide](../USER-GUIDE.md)
 
-## Stable 2.1.0
+## 2.1.0 feature gallery
+
+These captures remain representative of 2.1.1; original version labels retained.
 
 Three original owner-provided acceptance captures from the exact installer promoted to Stable. Original version labels are preserved. Timing and watch progress are examples.
 

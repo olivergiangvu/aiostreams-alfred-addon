@@ -12,4 +12,4 @@ Import as an update using the same workflow identity. Existing preferences, laun
 
 ## Validation
 
-Owner Beta 1 QA 6/6 passed and macOS CI 50078592188 succeeded. Final numeric-version candidate requires separate owner acceptance before promotion. No rebuild after acceptance. Package provenance: BUILD-INFO.txt and SHA256SUMS.txt. Live TV remains separate v3.0 research.
+Owner Beta 1 QA 6/6 passed and macOS CI 50078592188 succeeded. Owner approved final numeric-version RC 4/4; published from the exact candidate on 2026-12-17. See RELEASE-CHECKLIST.md. The released notes asset remains immutable. No rebuild after acceptance. Package provenance: BUILD-INFO.txt and SHA256SUMS.txt. Live TV remains separate v3.0 research.

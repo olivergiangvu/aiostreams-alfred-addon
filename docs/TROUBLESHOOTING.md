@@ -1,4 +1,4 @@
-# Troubleshooting — Stable 2.1.0
+# Troubleshooting — Stable 2.1.1
 
 | Symptom | Check |
 | --- | --- |
@@ -14,6 +14,7 @@
 | Favorite action reads Favorites… | Parent series state is temporarily unavailable; choose it to verify state before a mutation. |
 | Continue Watching refresh is slow | Cached shelf may appear before live Resume/Next Up completes; compare handler timing and server status, and retry after an error. |
 | Episode list has no page buttons | Intentional in 2.1.0; scroll or use Up/Down across the full season. |
+| Episode synopsis extends beyond visible text | In 2.1.1, scroll over the description itself; keyboard Right from Play focuses the reader. |
 | Missing poster | Allow progressive loading; metadata may lack artwork. |
 | Double Option conflict | Edit native Alfred Hotkey Trigger; check system/BTT shortcuts. Keyword aiop remains available. |
 
