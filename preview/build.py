@@ -305,12 +305,12 @@ def ui():
             "{value:posters.selected.menuWatched}", "{value:posters.selected.menuFavorite}",
             "{value:results.selected.menuWatched}", "{value:results.selected.menuFavorite}",
             "{value:heroRows.selected.menuWatched}", "{var:heroMenuFavorite}",
-            "{value:catalogRows.selected.menuPinned}", "{var:heroMenuWatched}"]}
+            "{value:catalogRows.selected.menuPinned}", "{var:heroMenuWatched}", "{var:heroTargetWatched}"]}
     more_actions = menu_open()
     def cell_context_menu(collection):
         target = collection["id"]
         root = collection["cell"]["root"]
-        args = list(menu_open()["args"])
+        args = list(menu_open()["args"])[:-1]  # Root target watch flag is not a cell field.
         args[1] = "menu-cell-open"
         args[3] = target
         fields = {
@@ -433,14 +433,14 @@ def ui():
     native_refresh_down = collection_down("posters", "similarRefresh")
     hero_buttons = inline("horizontal", arrow_action_row([
         icon_button("heroPlay", "Play", "play.fill", action("open", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", ""),
-                    constraints={"size": {"width": 150, "height": 28}}),
+                    constraints={"size": {"width": 190, "height": 28}}),
         icon_button("heroSources", "Sources", "list.bullet.rectangle", action("sources", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", "", "{var:activeView}", "{var:heroSourceTitle}"), hidden=True),
         icon_button("heroDesktop", "Desktop", "display", action("details", "{var:heroID}", "{var:heroKind}", "{var:heroResume}", ""), hidden=True),
         icon_button("heroFavorite", "Favorites", "heart", title_favorite),
         icon_button("heroWatched", "Watch state", "checkmark.circle", title_watched),
         icon_button("heroMore", "Info", "info.circle", action("hero-info", "{var:heroID}")),
         icon_button("heroSimilar", "More Like This", "square.stack", similar_action)
-    ], [150, 1, 1, 36, 36, 50, 130]), spacing=6)
+    ], [190, 1, 1, 36, 36, 50, 130]), spacing=6)
     hero_text = inline("vertical", [
         sized(view("stack", [
             label("heroTitle", size=24, weight="bold", colour="#FFFFFF",
@@ -1072,7 +1072,7 @@ def ui():
                  not initial[identifier].get("enabled", True)) else "0"}
                 for identifier in dynamic_controls for prop in ("Hidden", "Disabled")},
             "helpOriginFocus": {"default": ""},
-            "heroSourceTitle": {"default": ""}, "heroName": {"default": ""}, "heroMenuFavorite": {"default": ""}, "heroMenuWatched": {"default": ""}, "similarHasRows": {"default": "0"}, "similarTopUIDs": {"default": ""}, "canPrevious": {"default": "0"}, "canNext": {"default": "0"},
+            "heroSourceTitle": {"default": ""}, "heroName": {"default": ""}, "heroMenuFavorite": {"default": ""}, "heroMenuWatched": {"default": ""}, "heroTargetWatched": {"default": ""}, "similarHasRows": {"default": "0"}, "similarTopUIDs": {"default": ""}, "canPrevious": {"default": "0"}, "canNext": {"default": "0"},
             "settingsOriginView": {"default": ""}, "settingsOriginUID": {"default": ""},
             "lastHandlerSeconds": {"default": ""}, "lastSourceSeconds": {"default": ""},
             "diagnosticReport": {"default": ""}},
@@ -1243,7 +1243,8 @@ def validate_navigation_layout(document):
     assert set(global_keys) == ROOT_SHORTCUTS, (set(global_keys) ^ ROOT_SHORTCUTS)
     assert components["moreActions"]["events"][0]["action"] == global_keys["⌘⇧A"]
     assert global_keys["⌘⇧A"]["args"][:4] == ["ui", "menu-open", "{var:requestID}", ""]
-    assert len(global_keys["⌘⇧A"]["args"]) == 45
+    assert len(global_keys["⌘⇧A"]["args"]) == 46
+    assert global_keys["⌘⇧A"]["args"][-1] == "{var:heroTargetWatched}"
     for target, index in (("posters", 10), ("results", 15), ("heroRows", 20), ("catalogRows", 31)):
         node = components[target]
         root = node["cell"]["root"]

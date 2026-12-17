@@ -835,7 +835,7 @@ enum PreviewPresentation {
     }
 
     static func contextMenuEntries(_ a: [String]) -> [ContextMenuEntry] {
-        guard [35, 43].contains(a.count), a[3] != "1", a[4] != "1" else { return [] }
+        guard [35, 43, 44].contains(a.count), a[3] != "1", a[4] != "1" else { return [] }
         let view = a[2], mode = a[5]
         let detail = [a[22], a[23]]
         let target = [a[25], a[26], a[27]]
@@ -845,9 +845,9 @@ enum PreviewPresentation {
         var result: [ContextMenuEntry] = []
         func add(_ title: String, _ route: [String]) { result.append(.init(title: title, route: route)) }
         func valid(_ id: String) -> Bool { (try? AIOStreamsLink.normalizedID(id)) != nil }
-        let watched = a.count == 43 ? a[view == "grid" ? 35 : (view == "list" ? 37 : (view == "hero" ? 39 : 42))] : ""
-        let favoriteFlag = a.count == 43 ? a[view == "grid" ? 36 : (view == "list" ? 38 : 40)] : ""
-        let pinned = a.count == 43 ? a[41] : ""
+        let watched = a.count >= 43 ? a[view == "grid" ? 35 : (view == "list" ? 37 : (view == "hero" ? 39 : 42))] : ""
+        let favoriteFlag = a.count >= 43 ? a[view == "grid" ? 36 : (view == "list" ? 38 : 40)] : ""
+        let pinned = a.count >= 43 ? a[41] : ""
         func favorite(_ id: String, _ kind: String) {
             guard valid(id), ["Movie", "Series", "Episode"].contains(kind) else { return }
             guard ["0", "1"].contains(favoriteFlag) else {
@@ -892,9 +892,8 @@ enum PreviewPresentation {
         case "movie", "season":
             guard valid(detail[0]), ["Movie", "Series"].contains(detail[1]) else { return [] }
             if valid(target[0]), ["Movie", "Episode"].contains(target[1]) {
-                let label = target[1] == "Movie"
-                    ? moviePlaybackLabel(resume: Int64(target[2]) ?? 0, watched: watched == "1")
-                    : ((Int(target[2]) ?? 0) > 0 ? "Resume" : "Play")
+                let targetWatched = target[1] == "Movie" ? watched == "1" : (a.count == 44 && a[43] == "1")
+                let label = moviePlaybackLabel(resume: Int64(target[2]) ?? 0, watched: targetWatched)
                 add(label, ["open"] + target + [""])
                 add("Select Source…", ["sources"] + target + ["", view, a[28]])
             }

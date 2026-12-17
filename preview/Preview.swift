@@ -2088,6 +2088,7 @@ enum PreviewPrefetch {
                              "heroName": PreviewPresentation.sourceText(item.Name) ?? "",
                              "heroMenuFavorite": item.UserData?.IsFavorite.map { $0 ? "1" : "0" } ?? "",
                              "heroMenuWatched": item.UserData?.Played.map { $0 ? "1" : "0" } ?? "",
+                             "heroTargetWatched": target.UserData?.Played.map { $0 ? "1" : "0" } ?? "",
                              "heroSeasonID": "", "heroOffset": "0"]
         if series {
             var remainingImageBytes = 10_000_000
@@ -2642,7 +2643,7 @@ enum PreviewPrefetch {
         }
         if command == "menu-open" || command == "menu-cell-open" {
             let cell = command == "menu-cell-open"
-            guard a.count == (cell ? 45 : 43), PreviewRequest.current(a[0]), a[3] != "1", a[4] != "1" else { return [:] }
+            guard (cell ? a.count == 45 : [43, 44].contains(a.count)), PreviewRequest.current(a[0]), a[3] != "1", a[4] != "1" else { return [:] }
             let entries = cell
                 ? PreviewPresentation.cellMenuEntries(Array(a.prefix(43)), target: a[1], uid: a[43], selection: a[44])
                 : PreviewPresentation.contextMenuEntries(a)

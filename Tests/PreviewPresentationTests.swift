@@ -1109,6 +1109,14 @@ import Foundation
         cellContext[10] = "12000"
         assert(reverseMenu.contains { $0.title == "Remove from Favorites" } && !reverseMenu.contains { $0.title == "Add to Favorites" })
         cellContext[2] = "hero"; cellContext[18] = bID; cellContext[19] = "Episode"; cellContext[22] = aID; cellContext[39] = "0"
+        var seasonTargetMenu = cellContext + ["1"]
+        seasonTargetMenu[2] = "season"; seasonTargetMenu[25] = bID; seasonTargetMenu[26] = "Episode"; seasonTargetMenu[27] = "0"
+        seasonTargetMenu[42] = "0"
+        assert(PreviewPresentation.contextMenuEntries(seasonTargetMenu).first?.title == "Replay")
+        seasonTargetMenu[43] = "0"; seasonTargetMenu[42] = "1"
+        assert(PreviewPresentation.contextMenuEntries(seasonTargetMenu).first?.title == "Play")
+        seasonTargetMenu[27] = "12000"
+        assert(PreviewPresentation.contextMenuEntries(seasonTargetMenu).first?.title == "Resume")
         let episodeRowMenu = PreviewPresentation.cellMenuEntries(cellContext, target: "heroRows", uid: bID, selection: aID)
         assert(episodeRowMenu.contains { $0.title == "Mark Watched Until Here" && $0.route[3] == bID })
         assert(!episodeRowMenu.contains { $0.title == "Mark Unwatched" })
