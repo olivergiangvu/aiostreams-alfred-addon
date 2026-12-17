@@ -682,11 +682,11 @@ import Foundation
         let fixedNow = Date(timeIntervalSince1970: 1797120000)
         assert(PreviewPresentation.episodeRelease(epMetadata, now: fixedNow) == "Aired 1 Dec 2020")
         assert(PreviewPresentation.episodeOverview(epMetadata) == "An episode synopsis.")
-        let longSynopsis = String(repeating: "A longer description of the episode. ", count: 100) + "Final sentence."
+        let longEpisodeSynopsis = String(repeating: "A longer description of the episode. ", count: 100) + "Final sentence."
         let longEpisode = try item("""
-        {"Id":"long","Name":"Long synopsis","Type":"Episode","Overview":"\(longSynopsis)"}
+        {"Id":"long","Name":"Long synopsis","Type":"Episode","Overview":"\(longEpisodeSynopsis)"}
         """)
-        assert(PreviewPresentation.episodeOverview(longEpisode) == longSynopsis)
+        assert(PreviewPresentation.episodeOverview(longEpisode) == longEpisodeSynopsis)
         assert(PreviewPresentation.episodePreviewFacts(epMetadata).contains("TV-MA"))
         assert(!PreviewPresentation.episodePreviewFacts(epMetadata).contains("★"))
         assert(PreviewPresentation.episodeRating(epMetadata) == "★ 8.5")
