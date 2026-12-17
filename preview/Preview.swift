@@ -291,7 +291,7 @@ enum PreviewParentFavorites {
 enum PreviewBrowseCache {
     static let ttl: TimeInterval = 45
     static func directory() -> URL {
-        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("browse-cache-v13", isDirectory: true)
+        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("browse-cache-v14", isDirectory: true)
     }
     static func file(account: PreviewAccount, mode: String, key: String, offset: Int) -> URL {
         let parts = [account.server, account.deviceID, account.login.User.Id, mode, key, String(offset)]
@@ -469,7 +469,7 @@ enum PreviewFavorites {
 
 enum PreviewDetailCache {
     static func root() -> URL {
-        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("detail-cache-v5", isDirectory: true)
+        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("detail-cache-v6", isDirectory: true)
     }
     static func directory(_ account: PreviewAccount) -> URL {
         let parts = [account.server, account.deviceID, account.login.User.Id]
@@ -1926,11 +1926,11 @@ enum PreviewPrefetch {
         }
         let originID = try AIOStreamsLink.normalizedID(episode?.Id ?? item.Id)
         let targetType = target.Type ?? type
-        let playable = targetType == "Movie" || targetType == "Episode"
+        let playable = targetType == "Movie" || (targetType == "Episode" && !PreviewPresentation.isUnaired(target))
         let targetResume = PreviewPresentation.resumeMS(target)
         let playLabel: String
-        if let code = PreviewPresentation.episodeCode(target) {
-            playLabel = (targetResume > 0 ? "Resume " : "Play ") + code
+        if targetType == "Episode" {
+            playLabel = PreviewPresentation.episodeActionLabel(target)
         } else if targetType == "Movie" {
             playLabel = PreviewPresentation.movieDetailPlaybackLabel(resume: targetResume, watched: PreviewPresentation.isWatched(target))
         } else { playLabel = targetResume > 0 ? "Resume" : "Play" }
@@ -1950,7 +1950,22 @@ enum PreviewPrefetch {
             return page.Items
         }
         // Reuse the existing bounded episode-count response; no extra lookup.
-        let liveSummary = countEpisodes.flatMap(PreviewPresentation.seriesWatchSummary)
+        var reconciledEpisodes = countEpisodes
+        if var members = reconciledEpisodes {
+            for season in seasonItems {
+                guard let sid = try? AIOStreamsLink.normalizedID(season.Id),
+                      let number = season.IndexNumber,
+                      let scoped = client.navigationCache?.load("verified-season-" + sid),
+                      scoped.TotalRecordCount == scoped.Items.count,
+                      PreviewPresentation.seasonWatchSummary(season, episodes: scoped.Items) != nil,
+                      scoped.Items.allSatisfy({ $0.ParentIndexNumber == number }),
+                      Set(members.filter { $0.ParentIndexNumber == number }.map(\.Id)) == Set(scoped.Items.map(\.Id)) else { continue }
+                members.removeAll { $0.ParentIndexNumber == number }
+                members.append(contentsOf: scoped.Items)
+            }
+            reconciledEpisodes = members
+        }
+        let liveSummary = reconciledEpisodes.flatMap(PreviewPresentation.seriesWatchSummary)
         if series, let liveSummary { PreviewArtwork.saveWatchSummary(liveSummary, item: item, directory: watchDirectory) }
         let headerSummary = liveSummary ?? cachedHeaderSummary
         let hasUnaired = (headerSummary?.unaired ?? 0) > 0
@@ -2103,7 +2118,7 @@ enum PreviewPrefetch {
                 ids["seasonZone"] = ["hidden": false]
                 ids["seasonGrid"] = ["hidden": false, "focus": true,
                     "text": PreviewPresentation.seasonRailHTML(seasons, selected: selectedID, token: token)]
-                let context = resolvedEpisode.flatMap(PreviewPresentation.episodeCode).map { " · " + (targetResume > 0 ? "Resume " : "Next ") + $0 }
+                let context = resolvedEpisode.map { " · " + PreviewPresentation.episodeActionLabel($0) }
                     ?? (episode == nil && nextPage == nil ? " · Next Up unavailable" : "")
                 let total = seasons.count
                 ids["heroSection"] = ["hidden": false, "text": "Seasons · \(total)"]
@@ -2147,7 +2162,7 @@ enum PreviewPrefetch {
             let code = PreviewPresentation.episodeCode(item) ?? "Episode"
             let title = item.Name.replacingOccurrences(of: "\n", with: " ")
             let state = PreviewPresentation.episodeState(item)
-            let facts = [code, PreviewPresentation.episodePreviewFacts(item)].joined(separator: " · ")
+            let facts = [code, PreviewPresentation.episodePreviewFacts(item), PreviewPresentation.episodeState(item)].joined(separator: " · ")
             let unaired = PreviewPresentation.isUnaired(item)
             let complete = !unaired && PreviewPresentation.artworkComplete(item)
             let progress = unaired ? nil : PreviewPresentation.episodeRowProgress(item)
@@ -2155,7 +2170,9 @@ enum PreviewPrefetch {
             var row: UI = ["uid": id, "itemID": id, "kind": unaired ? "Unaired" : "Episode",
                     "resume": String(PreviewPresentation.resumeMS(item)),
                     "heroRowTitle.text": title,
-                    "heroRowSubtitle.text": code + (complete ? "" : " · " + state),
+                    "heroRowSubtitle.text": code + (complete
+                        ? (PreviewPresentation.resumeMS(item) > 0 ? " · ▶ " + PreviewPresentation.durationLabel(PreviewPresentation.resumeMS(item)) : "")
+                        : " · " + state),
                     "heroRowTick.text": complete ? "✓" : "",
                     "heroRowRating.text": PreviewPresentation.episodeRating(item),
                     "heroRowProgress.progress": progress ?? 0.0,

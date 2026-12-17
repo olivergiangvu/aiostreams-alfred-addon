@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.1.3-beta.2"
+VERSION = "2.1.3-beta.3"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -504,10 +504,10 @@ def ui():
         {"type": "imageview", "id": "episodeImage", "resize": "fit", "cornerradius": 8}
     ], background="#19191D", cornerradius=8, cliptobounds=True)
     episode_controls = inline("horizontal", arrow_action_row([
-        button("episodePlay", "Play", hero_activate, tooltip="⌘P", constraints={"size": {"width": 150, "height": 30}}),
+        button("episodePlay", "Play", hero_activate, tooltip="⌘P", constraints={"size": {"width": 190, "height": 30}}),
         button("heroEpisodeSources", "Sources", action("sources", *hero_selected, "", "episode", "{value:heroRows.selected.sourceContext}"), tooltip="⌘S", hidden=True),
         button("episodeDesktop", "Desktop", action("details", *hero_selected, ""), tooltip="⌘D", hidden=True)
-    ], [150, 75, 75], episode=True), spacing=7)
+    ], [190, 75, 75], episode=True), spacing=7)
     # Border supports one component per region. Keep title and facts in a
     # sequential vertical header, not several competing top regions.
     episode_detail_header = inline("vertical", [

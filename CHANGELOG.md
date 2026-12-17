@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.3-beta.3 — independent episode rewatch progress
+
+- Owner accepted Movie UI in beta.2. Extend the same independent watched/resume semantics to episodes, including CW artwork, episode row, playback label and scoped Next Up rewatch target.
+- Episode playback uses its own ID and offset. Completed series/seasons retain completion state; exact verified season evidence also reconciles the series header on Back when IDs match.
+- Native Series/Episode QA pending; Stable 2.1.2 unchanged.
+
 ## 2.1.3-beta.2 — movie resume and season evidence
 
 - Movie Detail displays the resume offset and renders the progress bar, including watched movies with active rewatch positions. Keep watched history independent of progress and dismissal.

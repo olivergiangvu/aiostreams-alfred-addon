@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.1.3-beta.2"
+    static let version = "2.1.3-beta.3"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -332,7 +332,7 @@ enum PreviewPresentation {
     static func seriesPlaybackTarget(seriesID: String, candidates: [JellyfinItem]) -> JellyfinItem? {
         guard let series = try? AIOStreamsLink.normalizedID(seriesID) else { return nil }
         return candidates.first { item in
-            guard item.Type == "Episode", !isWatched(item), !isUnaired(item),
+            guard item.Type == "Episode", (!isWatched(item) || resumeMS(item) > 0), !isUnaired(item),
                   (item.ParentIndexNumber ?? 1) > 0,
                   (try? AIOStreamsLink.normalizedID(item.Id)) != nil,
                   let parent = item.SeriesId else { return false }
@@ -877,9 +877,7 @@ enum PreviewPresentation {
         case "grid", "list":
             guard valid(selected[0]), ["Movie", "Episode", "Series"].contains(selected[1]) else { return [] }
             if ["Movie", "Episode"].contains(selected[1]) {
-                let label = selected[1] == "Movie"
-                    ? moviePlaybackLabel(resume: Int64(selected[2]) ?? 0, watched: watched == "1")
-                    : ((Int(selected[2]) ?? 0) > 0 ? "Resume" : "Play")
+                let label = moviePlaybackLabel(resume: Int64(selected[2]) ?? 0, watched: watched == "1")
                 add(label, ["resume", "next"].contains(mode) ? ["smart-resume"] + selected + [view, title] : ["open"] + selected)
                 add("Select Source…", ["sources"] + selected + [view, title])
             }
@@ -910,7 +908,7 @@ enum PreviewPresentation {
         case "hero":
             guard valid(episode[0]), valid(detail[0]), ["Episode", "Unaired"].contains(episode[1]) else { return [] }
             if episode[1] == "Episode" {
-                add((Int(episode[2]) ?? 0) > 0 ? "Resume Episode" : "Play Episode", ["hero-row", detail[0]] + episode + [a[21]])
+                add(moviePlaybackLabel(resume: Int64(episode[2]) ?? 0, watched: watched == "1") + " Episode", ["hero-row", detail[0]] + episode + [a[21]])
                 add("Select Source…", ["sources"] + episode + ["", "episode", a[21]])
                 add("Open in Desktop", ["details"] + episode + [""])
             }
@@ -1191,8 +1189,8 @@ enum PreviewPresentation {
     }
 
     static func artworkProgress(_ item: JellyfinItem) -> Int? {
-        // Watched history and an active movie rewatch are independent.
-        if item.Type == "Movie", isWatched(item), resumeMS(item) > 0 {
+        // Watched history and an active movie/episode rewatch are independent.
+        if ["Movie", "Episode"].contains(item.Type ?? ""), isWatched(item), resumeMS(item) > 0 {
             if let position = item.UserData?.PlaybackPositionTicks, let runtime = item.RunTimeTicks, runtime > 0, position < runtime {
                 return min(99, max(1, Int((100 * Double(position) / Double(runtime)).rounded())))
             }
@@ -1295,10 +1293,10 @@ enum PreviewPresentation {
 
     static func resumeMS(_ item: JellyfinItem) -> Int64 {
         guard ["Movie", "Episode"].contains(item.Type ?? "") else { return 0 }
-        // A watched movie can have a separate, active rewatch position.
-        // Preserve the existing episode/Next Up policy.
+        // A watched playable item can have a separate active rewatch position.
+        if item.Type == "Episode", isUnaired(item) { return 0 }
         if isWatched(item) {
-            guard item.Type == "Movie", let ticks = item.UserData?.PlaybackPositionTicks, ticks > 0 else { return 0 }
+            guard let ticks = item.UserData?.PlaybackPositionTicks, ticks > 0 else { return 0 }
             if let runtime = item.RunTimeTicks, runtime > 0, ticks >= runtime { return 0 }
         }
         return item.UserData?.resumeMilliseconds ?? 0
@@ -1457,15 +1455,19 @@ enum PreviewPresentation {
 
     static func episodeState(_ item: JellyfinItem) -> String {
         if isUnaired(item) { return "Unaired" }
+        if resumeMS(item) > 0 {
+            return (artworkComplete(item) ? "✓ Watched · " : "") + "▶ Resume " + durationLabel(resumeMS(item))
+        }
         if artworkComplete(item) { return "✓ Watched" }
-        if resumeMS(item) > 0 { return "▶ Resume " + durationLabel(resumeMS(item)) }
         return item.UserData?.Played == nil ? "Watch state unknown" : "Unwatched"
     }
 
     static func episodeActionLabel(_ item: JellyfinItem) -> String {
         if isUnaired(item) { return "Not aired yet" }
-        let verb = resumeMS(item) > 0 ? "Resume" : "Play"
-        return episodeCode(item).map { verb + " " + $0 } ?? verb
+        let resume = resumeMS(item)
+        let verb = moviePlaybackLabel(resume: resume, watched: isWatched(item))
+        let label = episodeCode(item).map { verb + " " + $0 } ?? verb
+        return resume > 0 ? label + " · " + durationLabel(resume) : label
     }
 
     static func episodeFacts(_ item: JellyfinItem, hasArtwork: Bool) -> String {
@@ -1473,7 +1475,7 @@ enum PreviewPresentation {
         if let ticks = item.RunTimeTicks, ticks > 0 { facts.append("◷ " + durationLabel(ticks / 10_000)) }
         if let cert = item.OfficialRating, !cert.isEmpty { facts.append(cert) }
         if isWatched(item), !hasArtwork { facts.append("✓ Watched") }
-        else if resumeMS(item) > 0 { facts.append("▶ " + durationLabel(resumeMS(item))) }
+        if resumeMS(item) > 0 { facts.append("▶ " + durationLabel(resumeMS(item))) }
         else if item.UserData?.Played == nil { facts.append("Watch state unknown") }
         return facts.joined(separator: " · ")
     }
@@ -1484,7 +1486,7 @@ enum PreviewPresentation {
 
     static func compactPosterSubtitle(_ item: JellyfinItem, hasArtwork: Bool) -> String {
         guard hasArtwork, isWatched(item) else { return posterSubtitle(item) }
-        let rewatch = item.Type == "Movie" && resumeMS(item) > 0 ? "▶ " + durationLabel(resumeMS(item)) : nil
+        let rewatch = ["Movie", "Episode"].contains(item.Type ?? "") && resumeMS(item) > 0 ? "▶ " + durationLabel(resumeMS(item)) : nil
         return [item.ProductionYear.map(String.init), item.Type == "Episode" ? episodeCode(item) : item.Type, rewatch]
             .compactMap { $0 }.joined(separator: " · ")
     }
@@ -2011,7 +2013,7 @@ enum PreviewPresentation {
         if let label = seriesWatchLabel(item) {
             parts = [label, year]
         } else if isWatched(item) {
-            parts = ["✓ Watched", ep ?? year, type == "Movie" && resume > 0 ? "▶ " + durationLabel(resume) : nil]
+            parts = ["✓ Watched", ep ?? year, ["Movie", "Episode"].contains(type) && resume > 0 ? "▶ " + durationLabel(resume) : nil]
         } else if resume > 0 {
             // Position is not a completion flag. Keep short resumes visible.
             parts = [year, ep, "▶ " + durationLabel(resume)]

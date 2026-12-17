@@ -500,10 +500,24 @@ import Foundation
         assert(PreviewPresentation.posterSubtitle(episode) == "2003 · S01E01 · ▶ 37s")
         assert(PreviewPresentation.resumeMS(episode) == 37000)
         let complete = try item("""
-        {"Id":"3","Name":"Example","Type":"Episode","ParentIndexNumber":1,"IndexNumber":12,"UserData":{"Played":true,"PlaybackPositionTicks":900000000}}
+        {"Id":"3","Name":"Example","Type":"Episode","ParentIndexNumber":1,"IndexNumber":12,"UserData":{"Played":true,"PlaybackPositionTicks":0}}
         """)
         assert(PreviewPresentation.posterSubtitle(complete) == "✓ Watched · S01E12")
         assert(PreviewPresentation.resumeMS(complete) == 0)
+        assert(PreviewPresentation.episodeActionLabel(complete) == "Replay S01E12")
+        let episodeRewatch = try item("""
+        {"Id":"rewatch-ep","Name":"Rewatch","Type":"Episode","ParentIndexNumber":3,"IndexNumber":3,"RunTimeTicks":18000000000,"UserData":{"Played":true,"PlayedPercentage":100,"PlaybackPositionTicks":7200000000}}
+        """)
+        assert(PreviewPresentation.resumeMS(episodeRewatch) == 720000)
+        assert(PreviewPresentation.artworkComplete(episodeRewatch))
+        assert(PreviewPresentation.artworkProgress(episodeRewatch) == 40)
+        assert(PreviewPresentation.episodeRowProgress(episodeRewatch) == 0.4)
+        assert(PreviewPresentation.episodeActionLabel(episodeRewatch) == "Resume S03E03 · 12m")
+        assert(PreviewPresentation.episodeState(episodeRewatch).contains("Watched"))
+        assert(PreviewPresentation.episodeState(episodeRewatch).contains("12m"))
+        assert(PreviewPresentation.compactPosterSubtitle(episodeRewatch, hasArtwork: true).contains("12m"))
+        assert(PreviewPresentation.episodeFacts(episodeRewatch, hasArtwork: true).contains("12m"))
+        assert(PreviewPresentation.episodeWatchSummary([episodeRewatch])?.percent == 100)
         let watchedMovieRewatch = try item("""
         {"Id":"movie-rewatch","Name":"Rewatch","Type":"Movie","ProductionYear":2020,"RunTimeTicks":60000000000,"UserData":{"Played":true,"PlaybackPositionTicks":120000000}}
         """)
@@ -724,7 +738,7 @@ import Foundation
         assert(!PreviewPresentation.episodePreviewFacts(epMetadata).contains("★"))
         assert(PreviewPresentation.episodeRating(epMetadata) == "★ 8.5")
         assert(PreviewPresentation.episodeRating(nextProgress).isEmpty)
-        assert(PreviewPresentation.episodeActionLabel(epMetadata) == "Resume S01E02")
+        assert(PreviewPresentation.episodeActionLabel(epMetadata) == "Resume S01E02 · 10m")
         assert(PreviewPresentation.episodeState(epMetadata).hasPrefix("▶ Resume"))
         let futureEP = try item("""
         {"Id":"ep","Name":"Future","Type":"Episode","PremiereDate":"2030-01-02"}
@@ -780,6 +794,12 @@ import Foundation
         """)
         let target = PreviewPresentation.seriesPlaybackTarget(seriesID: showID, candidates: [wrongShow, finished, special, scoped])
         assert(target?.Id == episodeID && PreviewPresentation.resumeMS(target!) == 42000)
+        let scopedRewatch = try item("""
+        {"Id":"\(episodeID)","Name":"Rewatch","Type":"Episode","SeriesId":"\(showID)","ParentIndexNumber":2,"IndexNumber":10,"RunTimeTicks":18000000000,"UserData":{"Played":true,"PlaybackPositionTicks":420000000}}
+        """)
+        assert(PreviewPresentation.seriesPlaybackTarget(seriesID: showID, candidates: [finished, scopedRewatch])?.Id == episodeID)
+        assert(PreviewPresentation.resumeMS(scopedRewatch) == 42000)
+        assert(PreviewPresentation.episodePlaybackRoute(itemID: episodeID, kind: "Episode", resume: String(PreviewPresentation.resumeMS(scopedRewatch)), context: "Rewatch") == ["smart-resume", episodeID, "Episode", "42000", "", "episode", "Rewatch"])
         let focusSeasons = try (1...13).map { number in
             try item("""
                 {"Id":"\(String(format: "%032x", number))","Name":"Season \(number)","Type":"Season","IndexNumber":\(number)}
@@ -1083,6 +1103,10 @@ import Foundation
         cellContext[9] = "Episode"; cellContext[35] = "1"; cellContext[36] = "1"
         let reverseMenu = PreviewPresentation.cellMenuEntries(cellContext, target: "posters", uid: bID, selection: aID)
         assert(reverseMenu.contains { $0.title == "Mark Unwatched" } && !reverseMenu.contains { $0.title == "Mark Watched" })
+        assert(reverseMenu.first?.title == "Resume")
+        cellContext[10] = "0"
+        assert(PreviewPresentation.cellMenuEntries(cellContext, target: "posters", uid: bID, selection: aID).first?.title == "Replay")
+        cellContext[10] = "12000"
         assert(reverseMenu.contains { $0.title == "Remove from Favorites" } && !reverseMenu.contains { $0.title == "Add to Favorites" })
         cellContext[2] = "hero"; cellContext[18] = bID; cellContext[19] = "Episode"; cellContext[22] = aID; cellContext[39] = "0"
         let episodeRowMenu = PreviewPresentation.cellMenuEntries(cellContext, target: "heroRows", uid: bID, selection: aID)

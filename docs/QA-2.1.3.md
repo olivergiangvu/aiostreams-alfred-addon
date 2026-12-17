@@ -9,3 +9,11 @@ Owner reports completed movies in Continue Watching missing dismissal and showin
 - CW dismissal: test actual removal after deep refresh, preserve history/favorite, exact clicked target. No local hiding or tracker writes.
 - Midnight Diner: compare every aired/unaired episode in Season 3 against season rail; check all three labels, verified complete tick only, Back and refresh, correct next target. Test Specials separately; preserve horizontal navigation and keyboard shortcuts.
 - Test ordinary completed season and JoJo continuous episode list; no additional per-season queries. Native UI and macOS Swift/package tests required before promotion.
+
+## Beta.3 owner acceptance
+
+- Movie presentation accepted by owner on beta.2; preserve it.
+- Episode four-state matrix: Play, Resume with offset, Replay, watched tick plus active rewatch bar/offset. Verify CW and episode list, source selection and actual Desktop handoff.
+- Completed series/season retains tick, no bar during episode rewatch; incomplete series/season keeps completion-based bar, independent of playback position. Specials and unaired excluded according to existing policy.
+- Midnight Diner exact selected episode, correct label (never call a completed episode Next), compare series/season totals against actual aired episode list, Back and refresh. Check unknown runtime, completed position and unaired.
+- Native UI and macOS CI required; no tracker mutation or Stable promotion.
