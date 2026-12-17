@@ -11,3 +11,7 @@ Owner screenshot of Stable 2.1.0 (Two and a Half Men S02E09) shows episode synop
 ## Beta 1 acceptance / RC1 freeze
 
 Owner reported 6/6 PASS: full long synopsis, short layout, reset on selection, keyboard and trackpad navigation, playback/source/back/context menu regression, and no noticeable additional episode-selection latency. macOS CI run 50078592188 succeeded on accepted commit 0c8bc815c59887719fbb23b48287543fd42e25ed. Initial duplicate test fixture declaration corrected in this commit. Freeze the accepted runtime with final numeric version only; update user docs and notes. Separate owner acceptance of the exact immutable RC artifact is required before promotion. No Live TV implementation, no changes to server or Keychain.
+
+## Stable publication
+
+Owner approved RC1 4/4 on exact run 50080142655, source 052c9671868e0938719cc21f8643dd58470dfc4e. Archive and installer independently verified. Promotion 50081683461 completed successfully without a rebuild; Latest v2.1.1 published 2026-12-17 14:56:06 UTC, five assets verified. Tag and main initially matched candidate. The subsequent request for horizontal season scrolling is separate maintenance research, not part of 2.1.1.

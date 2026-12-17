@@ -1,8 +1,8 @@
 # Changelog
 
-## 2.1.1 — release candidate
+## 2.1.1 — Stable (2026-12-17)
 
-- Beta 1 accepted by owner 6/6; macOS CI 50078592188 passed. Freeze the accepted runtime with final numeric version; documentation updated. Exact candidate artifact requires separate approval before publication.
+- Beta 1 accepted by owner 6/6; macOS CI 50078592188 passed. Freeze the accepted runtime with final numeric version; documentation updated. Owner approved exact RC1 artifact 4/4; published 2026-12-17 14:56:06 UTC. Candidate run 50080142655, promotion run 50081683461, source 052c9671868e0938719cc21f8643dd58470dfc4e. Installer SHA256 `4ce9acc7e8fa0b461c430bca14f2229c884e8353089df745ac97a941af6267b1`. No rebuild.
 
 ## 2.1.1-beta.1 — episode synopsis reader
 
