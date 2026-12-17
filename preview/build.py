@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.4"
+VERSION = "2.1.0-alpha.1"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -43,6 +43,7 @@ SHORTCUT_GROUPS = (
         ("⌘C", "Copy stream link (Sources) / field (Info)", ("sourceCopyLink",)),
         ("⌘⇧C", "Copy all metadata (Info)", ()),
         ("⌘⇧B", "Add / remove title from Favorites", ("watchToggle",)),
+        ("⌘⇧A", "More Actions", ("moreActions",)),
     )),
     ("Catalogs", (
         ("⌘F", "Focus source / catalog filter", ()), ("⌘⇧F", "Clear source filter", ("sourceFilterClear",)), ("⌥1", "All (Search / Catalogs)", ("cat-all", "searchAll")),
@@ -283,6 +284,22 @@ def ui():
     watch_toggle = action("watch-toggle", "{var:activeView}", "{value:posters.selected.itemID}", "{value:posters.selected.kind}",
                           "{value:results.selected.itemID}", "{value:results.selected.kind}", "{var:heroID}", "{var:heroKind}",
                           "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}", "{var:sourceLoadingActive}", "{var:helpOpen}")
+    # PoC: one shared popup anchor. Capture selection in the synchronous
+    # menu-open script; action routes contain the captured IDs, not live getters.
+    def menu_open(probe=""):
+        return {"type": "script", "src": "run", "async": False, "args": [
+            "ui", "menu-open", "{var:requestID}", probe, "{var:activeView}",
+            "{var:sourceLoadingActive}", "{var:helpOpen}", "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}",
+            *poster_selected, "{value:posters.selected.sourceContext}", *selected, "{value:results.selected.sourceContext}",
+            "{value:heroRows.selected.itemID}", "{value:heroRows.selected.kind}", "{value:heroRows.selected.resume}", "{value:heroRows.selected.sourceContext}",
+            "{var:heroID}", "{var:heroKind}", "{var:heroName}", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", "{var:heroSourceTitle}",
+            "{value:catalogRows.selected.uid}", "{value:catalogRows.selected.catalogName}", "{var:catalogGroup}", "{var:catalogTerm}",
+            "{value:seasonGrid.selected.itemID}", "{var:heroSeasonID}"]}
+    more_actions = menu_open()
+    def context_probe(target):
+        # Right-click selection semantics are not documented. Inspect only,
+        # never execute a media mutation from this PoC entry.
+        return [{"text": "Inspect selected item (QA)", "action": menu_open(target)}]
     toolbar = inline("horizontal", [
         icon_button("resume", "Continue Watching", "play.circle", action("resume")),
         icon_button("catalogs", "Catalogs", "square.grid.2x2", action("catalogs", "")),
@@ -292,6 +309,7 @@ def ui():
         icon_button("desktop", "Desktop", "display", dispatch("details")),
         icon_button("sources", "Sources", "list.bullet.rectangle", dispatch("sources")),
         icon_button("watchToggle", "Add / remove Favorites", "plusminus.circle", watch_toggle, hidden=True),
+        button("moreActions", "", more_actions, image={"type": "symbol", "src": "ellipsis.circle", "size": {"width": 16}}, constraints={"size": {"width": 36, "height": 28}}),
         icon_button("settingsButton", "Settings", "gearshape", settings_action)
     ], id="navigationToolbar", spacing=6, constraints={"size": {"height": 30}})
     row = view("border", [
@@ -300,6 +318,7 @@ def ui():
     ], id="resultRow", padding=8, cornerradius=7)
     results = dataview("results", row, 58, events=native_activation("results", action("open", *selected)), behaviour=click_selection,
                        constraints={"size": {"height": 405}}, accessibility={"label": "Media results"})
+    results["menu"] = context_probe(results["id"])
     results_zone = view("stack", [results], id="resultsZone",
                         shortcuts=keys("results", action("open", *selected)))
     poster = view("border", [
@@ -321,6 +340,7 @@ def ui():
     posters = dataview("posters", poster, 220, cols=6, spacing=5, hidden=True,
                        events=native_activation("posters", poster_activate, changed=prefetch_selection), behaviour=click_selection,
                        constraints={"size": {"height": 445}}, accessibility={"label": "Media poster grid"})
+    posters["menu"] = context_probe(posters["id"])
     compact_focus(posters, "posterRow", "posterFrame")
     posters["cell"]["init"].update({"posterCount.hidden": True, "posterCountText.text": "", "posterCountText.hidden": False, "posterCountClock.hidden": True})
     posters_zone = view("stack", [posters], id="postersZone", hidden=True,
@@ -437,6 +457,7 @@ def ui():
     hero_rows = dataview("heroRows", hero_row, 44, spacing=2,
                          events=native_activation("heroRows", hero_activate, episode_changed), behaviour=click_selection,
                          accessibility={"label": "Episodes. Click to select; click the focused episode or press Return to play."})
+    hero_rows["menu"] = context_probe(hero_rows["id"])
     hero_rows_zone = view("stack", [hero_rows], id="heroRowsZone",
                           shortcuts=[k for k in keys("heroRows", hero_activate) if k["shortcut"] not in ("⇥", "\t", "⇧⇥", "⇧\t")] + [shortcut("←", focus("search")), shortcut("→", focus("episodePlay"))])
     # At the 900pt default window the right pane is ~490 x 276pt.
@@ -490,6 +511,7 @@ def ui():
     season_activate = action("hero-season", "{var:heroID}", "{value:seasonGrid.selected.itemID}", "{var:heroTargetID}")
     season_grid = dataview("seasonGrid", season_cell, 195, cols=6, spacing=5, hidden=True,
                           events=native_activation("seasonGrid", season_activate), behaviour=click_selection, accessibility={"label": "Seasons"})
+    season_grid["menu"] = context_probe(season_grid["id"])
     compact_focus(season_grid, "seasonCell", "seasonFrame")
     season_grid["cell"]["init"].update({"seasonCount.hidden": True, "seasonCountText.text": "", "seasonCountText.hidden": False, "seasonCountClock.hidden": True})
     season_zone = view("stack", [season_grid], id="seasonZone", hidden=True,
@@ -621,6 +643,7 @@ def ui():
     ], id="catalogCard", padding=7, cornerradius=6)
     catalog_rows = dataview("catalogRows", catalog_card, 40, cols=2, spacing=4,
                            events=native_activation("catalogRows", catalog_open), behaviour=click_selection, accessibility={"label": "Catalogs"})
+    catalog_rows["menu"] = context_probe(catalog_rows["id"])
     catalog_zone = view("stack", [catalog_rows], id="catalogRowsZone", shortcuts=keys("catalogRows", catalog_open, grid=True))
     catalog_panel = view("border", [
         region(inline("vertical", [
@@ -887,7 +910,7 @@ def ui():
     ], id="headingZone")
     root = inline("vertical", [
         view("border", [
-            region(toolbar, "right", {"width": 506}, left=16),
+            region(toolbar, "right", {"width": 548}, left=16),
             region(view("stack", [
                 view("border", [
                     region(icon_button("find", "Submit search", "magnifyingglass", submit_search), "right", {"width": 36}, left=4),
@@ -950,6 +973,7 @@ def ui():
                    shortcut("⌘4", action("watchlist")),
                    shortcut("⌘5", action("catalogs", "", "favorites")),
                    shortcut("⌘⇧B", watch_toggle),
+                   shortcut("⌘⇧A", more_actions),
                    shortcut("⌘⇧P", catalog_favorite),
                    shortcut("⌘I", context_key("info")),
                    shortcut("⌘D", context_key("desktop")),
@@ -1168,6 +1192,12 @@ def validate_navigation_layout(document):
     for key, value in (("⌘⌥4", "metadata"), ("⌘⌥5", "artwork")):
         assert global_keys[key][1]["args"][2:] == ["setting-clear", "{var:activeView}", value]
     assert set(global_keys) == ROOT_SHORTCUTS, (set(global_keys) ^ ROOT_SHORTCUTS)
+    assert components["moreActions"]["events"][0]["action"] == global_keys["⌘⇧A"]
+    assert global_keys["⌘⇧A"]["args"][:4] == ["ui", "menu-open", "{var:requestID}", ""]
+    assert len(global_keys["⌘⇧A"]["args"]) == 37
+    for target in ("posters", "results", "heroRows", "seasonGrid", "catalogRows"):
+        probe = components[target]["menu"]
+        assert len(probe) == 1 and probe[0]["action"]["args"][:4] == ["ui", "menu-open", "{var:requestID}", target]
     rendered_buttons = {identifier for identifier, node in components.items() if node["type"] == "button"}
     assert rendered_buttons == set(BUTTON_SHORTCUTS), (rendered_buttons ^ set(BUTTON_SHORTCUTS))
     for identifier in rendered_buttons:

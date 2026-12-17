@@ -954,6 +954,29 @@ import Foundation
         assert(PreviewPresentation.posterJobPriority(visible: true, metadataOnly: false) == 0)
         assert(PreviewPresentation.posterJobPriority(visible: true, metadataOnly: true) == 1)
         assert(PreviewPresentation.posterJobPriority(visible: false, metadataOnly: false) == 2)
+        var menuContext = Array(repeating: "", count: 35)
+        menuContext[2] = "grid"
+        menuContext[5] = "resume"
+        menuContext[8] = "movie-1"
+        menuContext[9] = "Movie"
+        menuContext[10] = "12000"
+        menuContext[12] = "Movie"
+        let movieMenu = PreviewPresentation.contextMenuEntries(menuContext)
+        assert(movieMenu.map(\.title) == ["Resume", "Select Source…", "View Details", "Open in Desktop", "Add / Remove Favorites"])
+        assert(movieMenu[0].route == ["smart-resume", "movie-1", "Movie", "12000", "", "grid", "Movie"])
+        menuContext[3] = "1"
+        assert(PreviewPresentation.contextMenuEntries(menuContext).isEmpty)
+        menuContext[3] = "0"
+        menuContext[2] = "hero"
+        menuContext[18] = "episode-1"
+        menuContext[19] = "Unaired"
+        menuContext[22] = "series-1"
+        menuContext[23] = "Series"
+        assert(PreviewPresentation.contextMenuEntries(menuContext).map(\.title) == ["Open Series"])
+        menuContext[2] = "catalogPicker"
+        menuContext[29] = "catalog-1"
+        menuContext[30] = "Shows"
+        assert(PreviewPresentation.contextMenuEntries(menuContext).map(\.title) == ["Open Catalog", "Pin / Unpin Catalog"])
         assert(PreviewPresentation.posterBatchLimit(phase: 0) == 6)
         assert(PreviewPresentation.posterBatchLimit(phase: 1) == 4)
         assert(PreviewPresentation.posterBatchLimit(phase: 2) == 4)

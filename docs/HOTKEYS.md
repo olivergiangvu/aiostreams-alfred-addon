@@ -51,3 +51,7 @@ Historical Alpha/Beta navigation notes remain available in Git history.
 ## Global refresh (2.0.4)
 
 Cmd+R refreshes the current data-backed view: Search, Continue Watching, Catalogs and catalog contents, Favorites, Series/Movie Details, Episodes, Info, Person Profile, Filmography, More Like This and Sources. Settings reloads local preferences. Source loading and shortcut help remain protected; cancel/close first. Artwork cache and account credentials are retained.
+
+## 2.1.0 Alpha.1
+
+Cmd+Shift+A opens the selected item's native More Actions menu. Right-click on data collections exposes a read-only QA selection probe. All existing shortcuts and buttons remain unchanged during this proof of concept.

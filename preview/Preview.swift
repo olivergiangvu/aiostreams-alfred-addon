@@ -678,15 +678,20 @@ enum PreviewPrefetch {
                 try PreviewKeychain.clear()
                 clearConnectionCaches()
                 print("Local session removed.")
-            case "begin", "focused-prepare":
-                let focused = args.first == "focused-prepare"
-                if focused {
+            case "begin", "focused-prepare", "menu-prepare":
+                let menu = args.first == "menu-prepare"
+                let focused = args.first == "focused-prepare" || menu
+                if menu {
+                    guard args.count >= 3, PreviewRequest.current(args[1]) else {
+                        emit(["variables": ["focusedReady": ""]]); return
+                    }
+                } else if focused {
                     guard args.count >= 6, PreviewRequest.current(args[1]),
                           PreviewPresentation.acceptsClick(previous: args[2], target: args[3], uid: args[4]) else {
                         emit(["variables": ["focusedReady": ""]]); return
                     }
                 }
-                let command = Array(args.dropFirst(focused ? 5 : 1))
+                let command = Array(args.dropFirst(menu ? 2 : (focused ? 5 : 1)))
                 if command.first == "diagnostic-run",
                    (command.count != 5 || command[1] != "settings" || command[2] == "1") { emit([:]); return }
                 if command.first == "catalog-favorite",
@@ -2412,6 +2417,29 @@ enum PreviewPrefetch {
                 return try await handle(["search", a[4], a[2], "reuse"], requestID: requestID)
             }
             return [:]
+        }
+        if command == "menu-open" {
+            guard a.count == 35, PreviewRequest.current(a[0]), a[3] != "1", a[4] != "1" else { return [:] }
+            let probe = a[1], view = a[2]
+            if !probe.isEmpty {
+                let labels: [String: (String, String)] = [
+                    "posters": ("grid", a[12]), "results": ("list", a[17]),
+                    "heroRows": ("hero", a[21]), "seasonGrid": ("season", a[33].isEmpty ? "" : "Season selected"),
+                    "catalogRows": ("catalogPicker", a[30])]
+                guard let (expected, label) = labels[probe], expected == view else { return [:] }
+                return ["update": ["relayout": false, "ids": ["status": ["text": "Right-click QA · selected: " + String(label.prefix(160))]]]]
+            }
+            let entries = PreviewPresentation.contextMenuEntries(a)
+            guard !entries.isEmpty else {
+                return ["update": ["relayout": false, "ids": ["status": ["text": "Choose a media item or catalog first."]]]]
+            }
+            let menu: [UI] = entries.map { entry in
+                let prepare: UI = ["type": "script", "src": "run", "async": false, "args": ["menu-prepare", a[0]] + entry.route]
+                let load: UI = ["type": "script", "src": "run", "async": true,
+                    "args": ["focused-load", "{var:requestID}", "{var:focusedReady}"] + entry.route]
+                return ["text": entry.title, "action": [prepare, load]]
+            }
+            return ["popupmenu": ["src": "moreActions", "menu": menu]]
         }
         if command == "context-key" {
             // Same commands as visible buttons, with explicit screen guards.

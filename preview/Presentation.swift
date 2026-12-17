@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.4"
+    static let version = "2.1.0-alpha.1"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -788,6 +788,70 @@ enum PreviewPresentation {
         return ["similar-refresh"] + arguments
     }
     // Normalize both begin and load to the same existing route.
+    // Pure menu planning: no network or mutation on open. Every route uses
+    // the selected IDs captured at open time, not an Alfred live selection.
+    struct ContextMenuEntry: Equatable {
+        let title: String
+        let route: [String]
+    }
+    static func contextMenuEntries(_ a: [String]) -> [ContextMenuEntry] {
+        guard a.count == 35, a[3] != "1", a[4] != "1" else { return [] }
+        let view = a[2], mode = a[5]
+        let detail = [a[22], a[23]]
+        let target = [a[25], a[26], a[27]]
+        let episode = [a[18], a[19], a[20]]
+        let selected = view == "grid" ? Array(a[8...11]) : Array(a[13...16])
+        let title = view == "grid" ? a[12] : a[17]
+        var result: [ContextMenuEntry] = []
+        func add(_ title: String, _ route: [String]) { result.append(.init(title: title, route: route)) }
+        func valid(_ id: String) -> Bool { (try? AIOStreamsLink.normalizedID(id)) != nil }
+        func favorite(_ id: String, _ kind: String) {
+            guard valid(id), ["Movie", "Series"].contains(kind) else { return }
+            let poster = view == "grid" ? [id, kind] : ["", ""]
+            let list = view == "list" ? [id, kind] : ["", ""]
+            let hero = ["movie", "season", "hero"].contains(view) ? [id, kind] : ["", ""]
+            add("Add / Remove Favorites", ["watch-toggle", view] + poster + list + hero + [mode, a[6], a[7], "0", "0"])
+        }
+        switch view {
+        case "grid", "list":
+            guard valid(selected[0]), ["Movie", "Episode", "Series"].contains(selected[1]) else { return [] }
+            if ["Movie", "Episode"].contains(selected[1]) {
+                add((Int(selected[2]) ?? 0) > 0 ? "Resume" : "Play",
+                    ["resume", "next"].contains(mode) ? ["smart-resume"] + selected + [view, title] : ["open"] + selected)
+                add("Select Source…", ["sources"] + selected + [view, title])
+            }
+            add(selected[1] == "Movie" ? "View Details" : "Open Series", ["hero"] + selected)
+            add("Open in Desktop", ["details"] + selected)
+            favorite(selected[0], selected[1])
+        case "movie", "season":
+            guard valid(detail[0]), ["Movie", "Series"].contains(detail[1]) else { return [] }
+            if valid(target[0]), ["Movie", "Episode"].contains(target[1]) {
+                add((Int(target[2]) ?? 0) > 0 ? "Resume" : "Play", ["open"] + target + [""])
+                add("Select Source…", ["sources"] + target + ["", view, a[28]])
+            }
+            if view == "season", valid(a[33]) {
+                add("Open Selected Season", ["hero-season", detail[0], a[33], target[0]])
+            }
+            add("Info", ["hero-info", detail[0]])
+            add("Open in Desktop", ["details", detail[0], detail[1], "0", ""])
+            favorite(detail[0], detail[1])
+        case "hero":
+            guard valid(episode[0]), valid(detail[0]), ["Episode", "Unaired"].contains(episode[1]) else { return [] }
+            if episode[1] == "Episode" {
+                add((Int(episode[2]) ?? 0) > 0 ? "Resume Episode" : "Play Episode", ["hero-row", detail[0]] + episode + [a[21]])
+                add("Select Source…", ["sources"] + episode + ["", "episode", a[21]])
+                add("Open in Desktop", ["details"] + episode + [""])
+            }
+            add("Open Series", ["hero", detail[0], "Series"])
+        case "catalogPicker":
+            guard valid(a[29]), !a[30].isEmpty else { return [] }
+            add("Open Catalog", ["catalog", a[29], a[30]])
+            add("Pin / Unpin Catalog", ["catalog-favorite", view, a[29], a[31], a[32], "0", "0"])
+        default: break
+        }
+        return result
+    }
+
     static func contextualRefreshCommand(_ a: [String]) -> [String]? {
         guard [14, 31].contains(a.count), a[5] != "1", a[6] != "1" else { return nil }
         if a[0] == "source" {

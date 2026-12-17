@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0-alpha.1 — native action menu proof of concept
+
+- Add a shared native Alfred popup via toolbar ellipsis and Cmd+Shift+A. Freeze the selected item and request at menu opening, reuse existing navigation/playback/source/favorites/pinning routes, reject superseded requests. No additional browse API calls.
+- Right-click on poster, result, episode, season and catalog views exposes a non-mutating selection inspection item. Verify Alfred's clicked/selected semantics before moving real actions to right-click. Keep all existing buttons and More Like This during the PoC.
+- Drop/watch mutations, toolbar migration and continuous episode list are subsequent development milestones. Stable remains 2.0.4.
+
 ## 2.0.4 — Stable
 
 - Consolidates accepted Global Refresh, refresh feedback and poster-loading/cache improvements. Regular-season watch accuracy and existing Back shortcuts remain unchanged.
