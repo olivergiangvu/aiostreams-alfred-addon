@@ -4,7 +4,7 @@
 
 A keyboard-first macOS companion for AIOStreams. Search movies and shows, manage your library, choose sources and hand off playback to AIOStreams Desktop.
 
-**[Download the latest published Stable](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/latest)** · [User guide](docs/USER-GUIDE.md) · [Screenshots](docs/screenshots/README.md)
+**[Download Stable 2.1.3](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v2.1.3/AIOStreams-Addon-2.1.3.alfredworkflow)** · [Latest release](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/latest) · [User guide](docs/USER-GUIDE.md) · [Screenshots](docs/screenshots/README.md)
 
 ![Continue Watching with native context menu](docs/screenshots/2.1.0-continue-watching.webp)
 

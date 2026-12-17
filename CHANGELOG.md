@@ -1,10 +1,10 @@
 # Changelog
 
-## 2.1.3 — RC1 candidate
+## 2.1.3 — Stable (2026-12-17 UTC)
 
 - Beta.4 accepted by owner 18/18 (12 core + 6 final regression); development macOS CI 50123206040 succeeded on `047ab433bcd92f79f13fbed8edef05ecd15d5117`.
 - Freeze the accepted watch-state hotfix with final numeric version and updated documentation only. Movie and episode rewatch positions remain independent of watch history; CW series poster completion is independently verified. No new runtime changes.
-- Exact immutable candidate artifact, RC1 owner acceptance and explicit Stable approval remain required. No publication yet.
+- RC1 owner acceptance 4/4 passed on exact candidate run 50126555831 attempt 1, artifact 17149053898. Owner explicitly approved promotion. Promotion 50128308843 succeeded; public Latest v2.1.3 published 2026-12-17T18:38:00Z, without rebuilding. Tag and main initially matched frozen candidate `0c5384d77afbe84225467fb7ce76a5662384ef87`; all five release asset digests verified. Installer SHA256 `842f75852d7f479f11483ce6a2aae78843f7e90d8b57e2229607f2b2bb30abd0`. See [release verification](docs/RELEASE-CHECKLIST.md).
 
 ## 2.1.3-beta.4 — CW poster identity and test fixture
 
