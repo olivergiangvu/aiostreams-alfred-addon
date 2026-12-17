@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.1.0-alpha.2"
+    static let version = "2.1.0-alpha.2.1"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -819,6 +819,9 @@ enum PreviewPresentation {
             if ["watch-toggle", "catalog-favorite"].contains(entry.route.first ?? "") {
                 return .init(title: entry.title, route: entry.route + [selection])
             }
+            if entry.route.first == "media-state" {
+                return .init(title: entry.title, route: Array(entry.route.dropLast()) + [selection])
+            }
             return entry
         }
     }
@@ -848,6 +851,16 @@ enum PreviewPresentation {
             let hero = ["movie", "season", "hero"].contains(view) ? [id, kind] : ["", ""]
             add("Add / Remove Favorites", ["watch-toggle", view] + poster + list + hero + [mode, a[6], a[7], "0", "0"])
         }
+        // Explicit state changes target the clicked media, not the keyboard selection.
+        func state(_ label: String, _ operation: String, _ id: String, _ kind: String) {
+            guard valid(id) else { return }
+            add(label, ["media-state", operation, view, id, kind, mode, a[6], a[7], a[22], a[34], a[24], id])
+        }
+        func playedActions(_ id: String, _ kind: String) {
+            guard ["Movie", "Episode"].contains(kind) else { return }
+            state("Mark Watched", "watched", id, kind)
+            state("Mark Unwatched", "unwatched", id, kind)
+        }
         switch view {
         case "grid", "list":
             guard valid(selected[0]), ["Movie", "Episode", "Series"].contains(selected[1]) else { return [] }
@@ -858,7 +871,20 @@ enum PreviewPresentation {
             }
             add(selected[1] == "Movie" ? "View Details" : "Open Series", ["hero"] + selected)
             add("Open in Desktop", ["details"] + selected)
-            favorite(selected[0], selected[1])
+            if selected[1] == "Episode" {
+                state("Add / Remove Series Favorites", "favorite-series", selected[0], "Episode")
+            } else {
+                favorite(selected[0], selected[1])
+            }
+            playedActions(selected[0], selected[1])
+            if ["resume", "next"].contains(mode) {
+                if ["Movie", "Episode"].contains(selected[1]), (Int(selected[2]) ?? 0) > 0 {
+                    state("Remove from Continue Watching", "dismiss", selected[0], selected[1])
+                }
+                if ["Episode", "Series"].contains(selected[1]) {
+                    state("Drop Series from Next Up", "drop", selected[0], selected[1])
+                }
+            }
         case "movie", "season":
             guard valid(detail[0]), ["Movie", "Series"].contains(detail[1]) else { return [] }
             if valid(target[0]), ["Movie", "Episode"].contains(target[1]) {
@@ -871,6 +897,7 @@ enum PreviewPresentation {
             add("Info", ["hero-info", detail[0]])
             add("Open in Desktop", ["details", detail[0], detail[1], "0", ""])
             favorite(detail[0], detail[1])
+            if view == "movie" { playedActions(detail[0], detail[1]) }
         case "hero":
             guard valid(episode[0]), valid(detail[0]), ["Episode", "Unaired"].contains(episode[1]) else { return [] }
             if episode[1] == "Episode" {
@@ -879,6 +906,8 @@ enum PreviewPresentation {
                 add("Open in Desktop", ["details"] + episode + [""])
             }
             add("Open Series", ["hero", detail[0], "Series"])
+            favorite(detail[0], "Series")
+            if episode[1] == "Episode" { playedActions(episode[0], episode[1]) }
         case "catalogPicker":
             guard valid(a[29]), !a[30].isEmpty else { return [] }
             add("Open Catalog", ["catalog", a[29], a[30]])

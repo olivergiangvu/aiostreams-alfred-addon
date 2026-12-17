@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.0-alpha.2.1 — expanded context actions candidate
+
+- Owner confirmed direct native context menus. Episode Favorites now resolve to the verified parent Series on explicit invocation, reusing the server favorite handler. Episode list exposes parent Favorites too.
+- Add explicit Movie/Episode Mark Watched/Unwatched, dismiss resumable item without marking unwatched, and capability-gated Drop Series from Next Up. Reuse AIOStreams native Jellyfin endpoints; no independent watch store. Refresh caches and preserve selection when available. Bulk season/series watch editing and toolbar migration deferred. Native QA pending.
+
 ## 2.1.0-alpha.2 — native cell actions candidate
 
 - Owner screenshots confirmed independent clicked cell and keyboard selection. Replace QA probes with Movie/Series/Episode/Season/Catalog actions using shared route planner. Guard clicked UID, active view and request; no selection fallback.

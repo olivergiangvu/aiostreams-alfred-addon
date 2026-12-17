@@ -244,7 +244,7 @@ enum PreviewSimilarSnapshot {
 enum PreviewBrowseCache {
     static let ttl: TimeInterval = 45
     static func directory() -> URL {
-        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("browse-cache-v5", isDirectory: true)
+        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("browse-cache-v6", isDirectory: true)
     }
     static func file(account: PreviewAccount, mode: String, key: String, offset: Int) -> URL {
         let parts = [account.server, account.deviceID, account.login.User.Id, mode, key, String(offset)]
@@ -1318,13 +1318,13 @@ enum PreviewPrefetch {
     // Alfred native cell property updates require owner QA; root fallback is safe.
     static func nativeCellMenu(target: String, row: UI, mode: String = "", key: String = "",
                                offset: Int = 0, seriesID: String = "", heroTargetID: String = "",
-                               catalogGroup: String = "", catalogTerm: String = "") -> [UI] {
+                               catalogGroup: String = "", catalogTerm: String = "", seasonID: String = "") -> [UI] {
         guard let view = PreviewPresentation.cellMenuView(target),
               let uid = row["uid"] as? String else { return [] }
         func field(_ key: String) -> String { row[key] as? String ?? "" }
         var a = Array(repeating: "", count: 35)
         a[2] = view; a[5] = mode; a[6] = key; a[7] = String(offset)
-        a[22] = seriesID; a[23] = "Series"; a[25] = heroTargetID
+        a[22] = seriesID; a[23] = "Series"; a[24] = String(offset); a[25] = heroTargetID; a[34] = seasonID
         a[31] = catalogGroup; a[32] = catalogTerm
         switch target {
         case "posters", "results":
@@ -2026,7 +2026,7 @@ enum PreviewPrefetch {
                     "previewOverview": PreviewPresentation.episodeOverview(item),
                     "previewImage": path,
                     "previewPlay": PreviewPresentation.episodeActionLabel(item)]
-            row["heroRow.menu"] = nativeCellMenu(target: "heroRows", row: row, seriesID: seriesID)
+            row["heroRow.menu"] = nativeCellMenu(target: "heroRows", row: row, offset: offset, seriesID: seriesID, seasonID: seasonID)
             if progressive && artwork[item.Id] == nil {
                 jobs.append(["role": "episode", "item": posterArtworkDescriptor(item), "row": row])
             }
@@ -3002,6 +3002,91 @@ enum PreviewPrefetch {
             }
             return await render(page, title: "Favorites", account: account, client: client,
                                 grid: true, mode: "watchlist", key: "", offset: pageOffset, pageSize: 12, requestID: requestID)
+        case "media-state":
+            guard a.count == 11, let requestID, PreviewRequest.current(requestID),
+                  ["grid", "list", "hero", "movie"].contains(a[1]),
+                  let clicked = try? AIOStreamsLink.normalizedID(a[2]) else { return [:] }
+            let operation = a[0], view = a[1], kind = a[3]
+            let browse = ["grid", "list"].contains(view)
+            let mode = a[4], key = a[5], page = a[6], selection = a[10]
+            guard ["watched", "unwatched", "dismiss", "drop", "favorite-series"].contains(operation) else { return [:] }
+            // Resolve actual item only after an explicit action. Opening the menu never calls the server.
+            let item = try await client.item(itemID: clicked)
+            guard item.Type == kind, (try? AIOStreamsLink.normalizedID(item.Id)) == clicked,
+                  PreviewRequest.current(requestID) else {
+                return update(["status": ["text": "Item changed. Refresh and try again."]])
+            }
+            func parentSeries() async throws -> String? {
+                if kind == "Series" { return clicked }
+                guard kind == "Episode", let raw = item.SeriesId,
+                      let id = try? AIOStreamsLink.normalizedID(raw), id != clicked else { return nil }
+                let series = try await client.item(itemID: id)
+                return series.Type == "Series" && (try? AIOStreamsLink.normalizedID(series.Id)) == id ? id : nil
+            }
+            if operation == "favorite-series" {
+                guard browse, kind == "Episode", let parent = try await parentSeries(),
+                      PreviewRequest.current(requestID) else {
+                    return update(["status": ["text": "Parent series unavailable. No favorite changed."]])
+                }
+                let poster = view == "grid" ? [parent, "Series"] : ["", ""]
+                let list = view == "list" ? [parent, "Series"] : ["", ""]
+                return try await handle(["watch-toggle", view] + poster + list + ["", "", mode, key, page, "0", "0", selection], requestID: requestID)
+            }
+            var message = ""
+            do {
+                switch operation {
+                case "watched", "unwatched":
+                    guard ["Movie", "Episode"].contains(kind), !PreviewPresentation.isUnaired(item),
+                          PreviewRequest.current(requestID) else { return [:] }
+                    _ = try await client.setPlayed(itemID: clicked, played: operation == "watched")
+                    message = operation == "watched" ? "Marked watched" : "Marked unwatched"
+                case "dismiss":
+                    guard browse, ["resume", "next"].contains(mode), ["Movie", "Episode"].contains(kind),
+                          PreviewRequest.current(requestID) else { return [:] }
+                    _ = try await client.clearResume(itemID: clicked)
+                    message = "Resume point removed"
+                case "drop":
+                    guard browse, ["resume", "next"].contains(mode), ["Episode", "Series"].contains(kind),
+                          let parent = try await parentSeries(), try await client.supportsSeriesDrop(),
+                          PreviewRequest.current(requestID) else {
+                        return update(["status": ["text": "Series drop unavailable on this server. No change made."]])
+                    }
+                    try await client.dropSeries(itemID: parent)
+                    message = "Drop request accepted · Next Up refreshed"
+                default: return [:]
+                }
+            } catch {
+                PreviewBrowseCache.clear()
+                PreviewDetailCache.clear()
+                PreviewPrefetch.clear()
+                PreviewArtwork.clearWatchSummaries(account: account)
+                return update(["status": ["text": "Watch-state update not confirmed. Refresh to check."]])
+            }
+            PreviewBrowseCache.clear()
+            PreviewDetailCache.clear()
+            PreviewPrefetch.clear()
+            PreviewArtwork.clearWatchSummaries(account: account)
+            guard PreviewRequest.current(requestID) else { return [:] }
+            do {
+                var refreshed: UI
+                if browse {
+                    refreshed = try await handle(["back", mode, key, page], requestID: requestID)
+                    refreshed = restoreBrowseSelection(refreshed, preferred: selection)
+                } else if view == "hero" {
+                    guard let series = try? AIOStreamsLink.normalizedID(a[7]) else { return update(["status": ["text": message]]) }
+                    refreshed = try await heroEpisodes(seriesID: series, seasonID: a[8],
+                        offset: max(0, Int(a[9]) ?? 0), account: account, client: client, preferredID: selection, requestID: requestID)
+                } else {
+                    refreshed = try await detail(clicked, account: account, client: client, requestID: requestID)
+                }
+                guard PreviewRequest.current(requestID) else { return [:] }
+                var changes = refreshed["update"] as? UI ?? [:]
+                var ids = changes["ids"] as? UI ?? [:]
+                ids["status"] = ["text": message]
+                changes["ids"] = ids
+                refreshed["update"] = changes
+                return refreshed
+            } catch { return update(["status": ["text": message + " · Reopen to refresh display."]]) }
         case "watch-toggle":
             guard [12, 13].contains(a.count), a[10] != "1", a[11] != "1",
                   let id = PreviewPresentation.watchlistTarget(view: a[0], poster: Array(a[1...2]),

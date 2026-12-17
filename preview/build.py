@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.1.0-alpha.2"
+VERSION = "2.1.0-alpha.2.1"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -292,7 +292,7 @@ def ui():
             "{var:sourceLoadingActive}", "{var:helpOpen}", "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}",
             *poster_selected, "{value:posters.selected.sourceContext}", *selected, "{value:results.selected.sourceContext}",
             "{value:heroRows.selected.itemID}", "{value:heroRows.selected.kind}", "{value:heroRows.selected.resume}", "{value:heroRows.selected.sourceContext}",
-            "{var:heroID}", "{var:heroKind}", "{var:heroName}", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", "{var:heroSourceTitle}",
+            "{var:heroID}", "{var:heroKind}", "{var:heroOffset}", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", "{var:heroSourceTitle}",
             "{value:catalogRows.selected.uid}", "{value:catalogRows.selected.catalogName}", "{var:catalogGroup}", "{var:catalogTerm}",
             "{value:seasonGrid.selected.itemID}", "{var:heroSeasonID}"]}
     more_actions = menu_open()

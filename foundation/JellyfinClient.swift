@@ -481,6 +481,43 @@ struct JellyfinClient {
         return result
     }
 
+    func setPlayed(itemID: String, played: Bool) async throws -> JellyfinUserData {
+        guard let login else { throw AIOClientError.unauthenticated }
+        let id = try AIOStreamsLink.normalizedID(itemID)
+        let result: JellyfinUserData = try await request("UserPlayedItems/\(id)",
+            query: [.init(name: "UserId", value: login.User.Id)], method: played ? "POST" : "DELETE")
+        guard result.Played == played else { throw AIOClientError.invalidResponse }
+        return result
+    }
+
+    func clearResume(itemID: String) async throws -> JellyfinUserData {
+        guard let login else { throw AIOClientError.unauthenticated }
+        let id = try AIOStreamsLink.normalizedID(itemID)
+        let result: JellyfinUserData = try await request("UserItems/\(id)/UserData",
+            query: [.init(name: "UserId", value: login.User.Id)],
+            body: try JSONEncoder().encode(["PlaybackPositionTicks": 0]))
+        guard result.PlaybackPositionTicks == 0 else { throw AIOClientError.invalidResponse }
+        return result
+    }
+
+    private struct PublicFeatures: Decodable {
+        struct Extensions: Decodable { let features: [String: Int]? }
+        let aiostreams: Extensions?
+    }
+
+    func supportsSeriesDrop() async throws -> Bool {
+        let info: PublicFeatures = try await request("System/Info/Public", timeout: 5)
+        return (info.aiostreams?.features?["dropped"] ?? 0) > 0
+    }
+
+    func dropSeries(itemID: String) async throws {
+        guard let login else { throw AIOClientError.unauthenticated }
+        let id = try AIOStreamsLink.normalizedID(itemID)
+        // Only call after capability and actual Series type validation.
+        let _: JellyfinUserData = try await request("UserItems/\(id)/Rating",
+            query: [.init(name: "UserId", value: login.User.Id), .init(name: "Likes", value: "false")], method: "POST")
+    }
+
     // AIOStreams direct URL parity: preserve the original HTTP(S) address,
     // especially HLS relative segments. Fall back to the authenticated stream
     // route for a version with no usable direct address. Never use an item alias.

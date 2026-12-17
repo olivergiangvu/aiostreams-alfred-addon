@@ -25,3 +25,12 @@ Owner screenshots confirmed MATCH on Alien: Earth and DIFFERENT on Doctor X whil
 6. Toolbar ellipsis and Cmd+Shift+A still target selection; existing buttons, shortcuts and More Like This unchanged. No new drop/watch state commands. Stable 2.0.4 untouched.
 
 Native macOS QA required before acceptance.
+
+## Alpha.2.1 — complete Continue Watching context actions (candidate)
+
+Owner confirmed direct native popup on selected and non-selected posters with no fallback. Alpha.2 excluded Episode favorites because server favorites are Movie/Series only. Alpha.2.1 resolves clicked Episode to verified parent Series at execution time, reuses existing favorite mutation, and preserves the original selection. No speculative mutation when opening menus. Adds Mark Watched/Unwatched for Movie/Episode, clear resume for resumable CW items, and capability-gated series Drop from Next Up. These are separate server operations, not local hides or synthetic history. Bulk Series/Season watch edits and toolbar migration remain separate.
+
+- With Alien selected, right-click Doctor X: Add / Remove Series Favorites targets Doctor X parent, never Alien or episode ID. Toggle back after confirming Favorites.
+- Confirm Mark Watched/Unwatched on a disposable Movie/Episode; verify server/Desktop and undo as appropriate. Unaired episode cannot be marked from the episode list.
+- Remove from Continue Watching clears only resume; it may reappear as Next Up. Drop Series from Next Up is distinct and may sync to trackers; test on a disposable series only. No unsupported-server mutation.
+- Verify retained selection, refresh, paging, old cache invalidation and no regression in existing routes. Native macOS tests pending.
