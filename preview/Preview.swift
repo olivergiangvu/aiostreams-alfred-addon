@@ -291,7 +291,7 @@ enum PreviewParentFavorites {
 enum PreviewBrowseCache {
     static let ttl: TimeInterval = 45
     static func directory() -> URL {
-        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("browse-cache-v14", isDirectory: true)
+        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("browse-cache-v15", isDirectory: true)
     }
     static func file(account: PreviewAccount, mode: String, key: String, offset: Int) -> URL {
         let parts = [account.server, account.deviceID, account.login.User.Id, mode, key, String(offset)]
@@ -469,7 +469,7 @@ enum PreviewFavorites {
 
 enum PreviewDetailCache {
     static func root() -> URL {
-        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("detail-cache-v6", isDirectory: true)
+        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("detail-cache-v7", isDirectory: true)
     }
     static func directory(_ account: PreviewAccount) -> URL {
         let parts = [account.server, account.deviceID, account.login.User.Id]
@@ -1456,7 +1456,15 @@ enum PreviewPrefetch {
         for item in media where PreviewPresentation.needsSeriesWatchSummary(item) {
             watchSummaries[item.Id] = PreviewArtwork.cachedWatchSummary(item, directory: artworkStore.directory)
         }
-        let artwork = grid ? await artworkStore.paths(for: media, cacheOnly: progressive, watchSummaries: watchSummaries) : [:]
+        let cw = ["resume", "next"].contains(mode)
+        var cwCompletion: [String: Bool] = [:]
+        if cw {
+            for item in media where PreviewPresentation.needsContinueSeriesCompletion(item) {
+                cwCompletion[item.Id] = PreviewArtwork.cachedCWSeriesCompletion(item, directory: artworkStore.directory)
+            }
+        }
+        let artwork = grid ? await artworkStore.paths(for: media, cacheOnly: progressive, watchSummaries: watchSummaries,
+            cwSeriesCompletion: cw ? cwCompletion : nil) : [:]
         if !grid { artworkStore.session.finishTasksAndInvalidate() }
         let parentFavorites = await parentLookup
         let neutralBackdrop = neutralBrowseBackdrop()
@@ -1474,7 +1482,9 @@ enum PreviewPrefetch {
                 (PreviewPresentation.verifiedSeriesWatchLabel(item, summary: summary) ?? (summary == nil ? "" : "Unwatched")) :
                 (!playable ? "" : (item.UserData?.Played.map { _ in PreviewPresentation.isWatched(item) ? "✓ Watched" : "Unwatched" } ?? "Watch state unknown"))
             let ep = PreviewPresentation.episodeCode(item) ?? ""
-            if type == "Series" ? PreviewPresentation.seriesArtworkComplete(item, summary: summary) : PreviewPresentation.isWatched(item) { watchedCount += 1 }
+            if !cw || type != "Episode" {
+                if type == "Series" ? PreviewPresentation.seriesArtworkComplete(item, summary: summary) : PreviewPresentation.isWatched(item) { watchedCount += 1 }
+            }
             let name = item.Name.replacingOccurrences(of: "\n", with: " ")
             let heading = type == "Episode" ? [item.SeriesName, ep, name].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ") : name
             let resume = PreviewPresentation.resumeMS(item)
@@ -1491,6 +1501,9 @@ enum PreviewPrefetch {
                            "browseBackdropKey": backdropKey ?? "",
                            "browseBackdropPath": backdropPath,
                            "posterImage.hidden": artwork[item.Id] == nil]
+            if cw && type == "Episode" {
+                row["posterSubtitle.text"] = PreviewPresentation.continueEpisodeSubtitle(item, next: nextIDs.contains(item.Id))
+            }
             row["menuWatched"] = item.UserData?.Played.map { $0 ? "1" : "0" } ?? ""
             let favorite = type == "Episode" ? item.SeriesId.flatMap { try? AIOStreamsLink.normalizedID($0) }.flatMap { parentFavorites[$0] } : item.UserData?.IsFavorite
             row["menuFavorite"] = favorite.map { $0 ? "1" : "0" } ?? ""
@@ -1503,27 +1516,28 @@ enum PreviewPrefetch {
             else { row["posterImage.image"] = NSNull() }
             // Warm images still need metadata enrichment; cold images use the
             // same existing four-row artwork pulse. Never block initial render.
-            if progressive && (artwork[item.Id] == nil || (PreviewPresentation.needsSeriesWatchSummary(item) && summary == nil)) {
+            let needsCWCompletion = cw && PreviewPresentation.needsContinueSeriesCompletion(item) && cwCompletion[item.Id] == nil
+            if progressive && (artwork[item.Id] == nil || (PreviewPresentation.needsSeriesWatchSummary(item) && summary == nil) || needsCWCompletion) {
                 var updated = row
                 if type == "Series" {
                     updated["posterSubtitle.text"] = PreviewPresentation.verifiedSeriesPosterSubtitle(item, summary: summary, hasArtwork: artwork[item.Id] != nil) + PreviewPresentation.watchlistBadge(item)
-                } else {
+                } else if !(cw && type == "Episode") {
                     updated["posterSubtitle.text"] = PreviewPresentation.compactPosterSubtitle(item, hasArtwork: true) + PreviewPresentation.watchlistBadge(item) + (nextIDs.contains(item.Id) && resume == 0 && !PreviewPresentation.isWatched(item) ? " · Next" : "")
                 }
-                jobs.append(["item": posterArtworkDescriptor(item), "row": updated, "metadataOnly": artwork[item.Id] != nil])
+                jobs.append(["item": posterArtworkDescriptor(item), "row": updated, "metadataOnly": artwork[item.Id] != nil, "cw": cw])
             }
             return row
         }
         // Visible rows are queued first. Lookahead jobs warm only disk artwork;
         // without a row payload they can never replace a visible UI row.
         if progressive, ["resume", "filmography", "similar"].contains(mode) {
-            jobs += preloadItems.prefix(24).map { ["item": posterArtworkDescriptor($0)] as UI }
+            jobs += preloadItems.prefix(24).map { ["item": posterArtworkDescriptor($0), "cw": cw] as UI }
         }
         let prefetch = PreviewPreferences.load().prefetch && progressive && ["search", "catalog"].contains(mode) && !rows.isEmpty
         let total = page.TotalRecordCount.map { "/\($0)" } ?? ""
         let countLabel = ["resume", "search", "watchlist", "filmography", "similar"].contains(mode) && !rows.isEmpty ? "\(offset + 1)–\(offset + rows.count)\(total)" : "\(rows.count)\(total)"
         let notice = diagnostics > 0 ? " · \(diagnostics) notice(s) hidden" : ""
-        let watchedSummary = watchedCount > 0 ? " · \(watchedCount) watched" : ""
+        let watchedSummary = !cw && watchedCount > 0 ? " · \(watchedCount) watched" : ""
         let more = mode == "filmography"
             ? PreviewPresentation.filmographyHasNext(offset: offset, total: page.TotalRecordCount, returned: page.Items.count, limit: pageSize)
             : (pageSize > 0 && page.Items.count >= pageSize &&
@@ -1713,11 +1727,52 @@ enum PreviewPrefetch {
         }
         }
         guard PreviewRequest.current(requestID) else { return [:] }
+        // Resolve only visible watched episode candidates in the existing
+        // metadata phase; never add parent/count queries to initial CW rendering.
+        let cw = batch.contains { $0["cw"] as? Bool == true }
+        var cwCompletion: [String: Bool] = [:]
+        if cw {
+            for item in items where PreviewPresentation.needsContinueSeriesCompletion(item) {
+                cwCompletion[item.Id] = PreviewArtwork.cachedCWSeriesCompletion(item, directory: directory)
+            }
+            if phase == 1 {
+                let candidates = items.filter { visibleIDs.contains($0.Id) && PreviewPresentation.needsContinueSeriesCompletion($0) && cwCompletion[$0.Id] == nil }
+                let verified = await withTaskGroup(of: (String, Bool?).self) { group in
+                    for episode in candidates {
+                        group.addTask {
+                            guard !Task.isCancelled, PreviewRequest.current(requestID),
+                                  let parentID = episode.SeriesId,
+                                  let parent = try? await client.item(itemID: parentID, timeout: 3),
+                                  parent.Type == "Series",
+                                  (try? AIOStreamsLink.normalizedID(parent.Id)) == (try? AIOStreamsLink.normalizedID(parentID)) else { return (episode.Id, nil) }
+                            let status = parent.Status?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+                            let complete: Bool
+                            if ["ended", "canceled", "cancelled"].contains(status) {
+                                guard let page = try? await client.seasonProgressEpisodes(seriesID: parent.Id),
+                                      page.TotalRecordCount == page.Items.count,
+                                      let summary = PreviewPresentation.seriesWatchSummary(page.Items) else { return (episode.Id, nil) }
+                                complete = PreviewPresentation.seriesArtworkComplete(parent, summary: summary)
+                            } else {
+                                complete = false
+                            }
+                            guard PreviewRequest.current(requestID) else { return (episode.Id, nil) }
+                            PreviewArtwork.saveCWSeriesCompletion(complete, seriesID: parent.Id, directory: directory)
+                            return (episode.Id, complete)
+                        }
+                    }
+                    var values: [String: Bool] = [:]
+                    for await (id, complete) in group { values[id] = complete }
+                    return values
+                }
+                cwCompletion.merge(verified) { _, new in new }
+            }
+        }
+        guard PreviewRequest.current(requestID) else { return [:] }
         // Metadata-only pulses decorate cached originals without network artwork.
         let imageStarted = ProcessInfo.processInfo.systemUptime
         let images = await PreviewArtwork(client: client, account: account, connections: phase == 0 ? 6 : 4)
             .paths(for: items, cacheOnly: phase == 1, watchSummaries: watchSummaries,
-                   pruneCache: !rest.contains(where: { priority($0) == phase }))
+                   cwSeriesCompletion: cw ? cwCompletion : nil, pruneCache: !rest.contains(where: { priority($0) == phase }))
         similarTrace("poster phase \(phase) ready \(images.count)/\(items.count) image-ms \(Int((ProcessInfo.processInfo.systemUptime - imageStarted) * 1000))")
         guard PreviewRequest.current(requestID) else { return [:] }
         var replacements: UI = [:]
@@ -1734,8 +1789,9 @@ enum PreviewPrefetch {
             }
             replacements[uid] = row
             if phase == 0, let item = items.first(where: { $0.Id == id }),
-               PreviewPresentation.needsSeriesWatchSummary(item), watchSummaries[id] == nil {
-                rest.append(["item": descriptor, "row": row, "metadataOnly": true])
+               (PreviewPresentation.needsSeriesWatchSummary(item) && watchSummaries[id] == nil)
+                || (cw && PreviewPresentation.needsContinueSeriesCompletion(item) && cwCompletion[id] == nil) {
+                rest.append(["item": descriptor, "row": row, "metadataOnly": true, "cw": cw])
             }
         }
         guard PreviewRequest.current(requestID) else { return [:] }
@@ -1970,6 +2026,9 @@ enum PreviewPrefetch {
         let headerSummary = liveSummary ?? cachedHeaderSummary
         let hasUnaired = (headerSummary?.unaired ?? 0) > 0
         let headerWatched: Bool? = series ? PreviewPresentation.seriesArtworkComplete(item, summary: headerSummary) : nil
+        if series, liveSummary != nil, let headerWatched, requestID.map(PreviewRequest.current) == true {
+            PreviewArtwork.saveCWSeriesCompletion(headerWatched, seriesID: item.Id, directory: watchDirectory)
+        }
         let headerProgress: Int? = series
             ? (headerWatched == false ? headerSummary.flatMap { $0.percent > 0 ? $0.percent : nil } : nil)
             : PreviewPresentation.artworkProgress(item)

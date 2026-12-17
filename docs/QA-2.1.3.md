@@ -17,3 +17,10 @@ Owner reports completed movies in Continue Watching missing dismissal and showin
 - Completed series/season retains tick, no bar during episode rewatch; incomplete series/season keeps completion-based bar, independent of playback position. Specials and unaired excluded according to existing policy.
 - Midnight Diner exact selected episode, correct label (never call a completed episode Next), compare series/season totals against actual aired episode list, Back and refresh. Check unknown runtime, completed position and unaired.
 - Native UI and macOS CI required; no tracker mutation or Stable promotion.
+
+## Beta.4 owner acceptance
+
+- Beta.3 local build failed at line 1115 due to missing Series parent kind in test fixture; require all tests, no skipped assertions.
+- Midnight Diner CW: no series tick while S3 incomplete; Details and Season rail remain correct. Episode menu and Replay/Resume remain episode-scoped.
+- Ended and fully watched show: verified parent tick and no CW bar, even during episode rewatch; episode list still shows tick + playback bar and offset.
+- Check CW cold/warm artwork, back from Details, explicit refresh, and Movie regression. Unknown parent completion must never show a false tick. No network parent verification in initial CW render.

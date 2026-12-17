@@ -121,7 +121,42 @@ struct PreviewArtwork {
     }
 
     static func clearWatchSummaries(account: PreviewAccount) {
-        try? FileManager.default.removeItem(at: cacheDirectory(account: account).appendingPathComponent("watch-summary-v2-regular", isDirectory: true))
+        let dir = cacheDirectory(account: account)
+        try? FileManager.default.removeItem(at: dir.appendingPathComponent("watch-summary-v2-regular", isDirectory: true))
+        try? FileManager.default.removeItem(at: dir.appendingPathComponent("cw-series-completion-v1", isDirectory: true))
+    }
+
+    private static func cwCompletionFile(_ seriesID: String, directory: URL) -> URL? {
+        guard let id = try? AIOStreamsLink.normalizedID(seriesID) else { return nil }
+        return directory.appendingPathComponent("cw-series-completion-v1", isDirectory: true)
+            .appendingPathComponent(digest(id) + ".json")
+    }
+
+    static func cachedCWSeriesCompletion(_ episode: JellyfinItem, directory: URL) -> Bool? {
+        guard PreviewPresentation.needsContinueSeriesCompletion(episode), let parent = episode.SeriesId,
+              let file = cwCompletionFile(parent, directory: directory),
+              let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
+              (0...60).contains(Date().timeIntervalSince(modified)),
+              let bytes = try? Data(contentsOf: file), bytes.count <= 16 else { return nil }
+        return try? JSONDecoder().decode(Bool.self, from: bytes)
+    }
+
+    static func saveCWSeriesCompletion(_ complete: Bool, seriesID: String, directory: URL) {
+        guard let file = cwCompletionFile(seriesID, directory: directory),
+              let bytes = try? JSONEncoder().encode(complete) else { return }
+        let folder = file.deletingLastPathComponent()
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try bytes.write(to: file, options: .atomic)
+            let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+            let ranked = files.compactMap { url -> (URL, Date)? in
+                guard let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else { return nil }
+                return (url, date)
+            }.sorted { $0.1 > $1.1 }
+            for (index, entry) in ranked.enumerated() where index >= 256 || Date().timeIntervalSince(entry.1) > 120 {
+                try? FileManager.default.removeItem(at: entry.0)
+            }
+        } catch { /* Optional cache. */ }
     }
 
     static func cachedWatchSummary(_ item: JellyfinItem, directory: URL) -> PreviewPresentation.EpisodeWatchSummary? {
@@ -151,12 +186,18 @@ struct PreviewArtwork {
         } catch { /* Optional cache. */ }
     }
 
-    func paths(for items: [JellyfinItem], preferSeriesPoster: Bool = true, decorated: Bool = true, cacheOnly: Bool = false, watchSummaries: [String: PreviewPresentation.EpisodeWatchSummary] = [:], pruneCache: Bool = true) async -> [String: String] {
+    func paths(for items: [JellyfinItem], preferSeriesPoster: Bool = true, decorated: Bool = true, cacheOnly: Bool = false, watchSummaries: [String: PreviewPresentation.EpisodeWatchSummary] = [:], cwSeriesCompletion: [String: Bool]? = nil, pruneCache: Bool = true) async -> [String: String] {
         defer { session.finishTasksAndInvalidate() }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                   attributes: [.posixPermissions: 0o700])
         let result = await bounded(items) { item in
             let summary = watchSummaries[item.Id]
+            if let cwSeriesCompletion, item.Type == "Episode" {
+                let complete = PreviewPresentation.continuePosterComplete(item, seriesComplete: cwSeriesCompletion[item.Id])
+                let original = await path(for: item, preferSeriesPoster: preferSeriesPoster, decorated: decorated, cacheOnly: cacheOnly, watchedOverride: complete)
+                let progress = PreviewPresentation.continuePosterProgress(item, seriesComplete: cwSeriesCompletion[item.Id])
+                return (item.Id, decorated ? progressPath(original, percent: progress) : original)
+            }
             let complete: Bool? = item.Type == "Series" ? PreviewPresentation.seriesArtworkComplete(item, summary: summary) : nil
             let original = await path(for: item, preferSeriesPoster: preferSeriesPoster, decorated: decorated, cacheOnly: cacheOnly, watchedOverride: complete)
             if item.Type == "Series" {

@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.1.3-beta.3"
+    static let version = "2.1.3-beta.4"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -1244,6 +1244,30 @@ enum PreviewPresentation {
         guard item.Type == "Series", let summary, summary.total > 0, summary.watched == summary.total else { return false }
         let status = item.Status?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
         return ["ended", "canceled", "cancelled"].contains(status)
+    }
+
+    // Continue Watching represents the show visually, but its playback
+    // identity remains the episode. Never promote the episode tick to a show tick.
+    static func needsContinueSeriesCompletion(_ episode: JellyfinItem) -> Bool {
+        episode.Type == "Episode" && (isWatched(episode) || episode.ParentIndexNumber == 0)
+            && episode.SeriesId.flatMap { try? AIOStreamsLink.normalizedID($0) } != nil
+    }
+
+    static func continuePosterComplete(_ item: JellyfinItem, seriesComplete: Bool?) -> Bool {
+        if item.Type == "Episode" { return needsContinueSeriesCompletion(item) && seriesComplete == true }
+        return artworkComplete(item)
+    }
+
+    static func continuePosterProgress(_ item: JellyfinItem, seriesComplete: Bool?) -> Int? {
+        if item.Type == "Episode", continuePosterComplete(item, seriesComplete: seriesComplete) { return nil }
+        return artworkProgress(item)
+    }
+
+    static func continueEpisodeSubtitle(_ item: JellyfinItem, next: Bool) -> String {
+        let resume = resumeMS(item)
+        let state: String? = resume > 0 ? "▶ " + durationLabel(resume)
+            : (isWatched(item) ? "Replay" : (next ? "Next" : nil))
+        return [item.ProductionYear.map(String.init), episodeCode(item), state].compactMap { $0 }.joined(separator: " · ")
     }
 
     static func verifiedSeriesWatchLabel(_ item: JellyfinItem, summary: EpisodeWatchSummary?) -> String? {

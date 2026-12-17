@@ -799,6 +799,18 @@ import Foundation
         """)
         assert(PreviewPresentation.seriesPlaybackTarget(seriesID: showID, candidates: [finished, scopedRewatch])?.Id == episodeID)
         assert(PreviewPresentation.resumeMS(scopedRewatch) == 42000)
+        // CW show artwork must not inherit the represented episode's tick.
+        assert(PreviewPresentation.needsContinueSeriesCompletion(scopedRewatch))
+        assert(!PreviewPresentation.continuePosterComplete(scopedRewatch, seriesComplete: nil))
+        assert(!PreviewPresentation.continuePosterComplete(scopedRewatch, seriesComplete: false))
+        assert(PreviewPresentation.continuePosterProgress(scopedRewatch, seriesComplete: false) == 2)
+        assert(PreviewPresentation.continuePosterComplete(scopedRewatch, seriesComplete: true))
+        assert(PreviewPresentation.continuePosterProgress(scopedRewatch, seriesComplete: true) == nil)
+        assert(PreviewPresentation.continueEpisodeSubtitle(scopedRewatch, next: false).contains("42s"))
+        assert(!PreviewPresentation.continuePosterComplete(scoped, seriesComplete: true))
+        assert(PreviewPresentation.continueEpisodeSubtitle(finished, next: true).contains("Replay"))
+        assert(PreviewPresentation.artworkComplete(scopedRewatch))
+        assert(PreviewPresentation.episodeRowProgress(scopedRewatch) == 0.02)
         assert(PreviewPresentation.episodePlaybackRoute(itemID: episodeID, kind: "Episode", resume: String(PreviewPresentation.resumeMS(scopedRewatch)), context: "Rewatch") == ["smart-resume", episodeID, "Episode", "42000", "", "episode", "Rewatch"])
         let focusSeasons = try (1...13).map { number in
             try item("""
@@ -1110,7 +1122,7 @@ import Foundation
         assert(reverseMenu.contains { $0.title == "Remove from Favorites" } && !reverseMenu.contains { $0.title == "Add to Favorites" })
         cellContext[2] = "hero"; cellContext[18] = bID; cellContext[19] = "Episode"; cellContext[22] = aID; cellContext[39] = "0"
         var seasonTargetMenu = cellContext + ["1"]
-        seasonTargetMenu[2] = "season"; seasonTargetMenu[25] = bID; seasonTargetMenu[26] = "Episode"; seasonTargetMenu[27] = "0"
+        seasonTargetMenu[2] = "season"; seasonTargetMenu[23] = "Series"; seasonTargetMenu[25] = bID; seasonTargetMenu[26] = "Episode"; seasonTargetMenu[27] = "0"
         seasonTargetMenu[42] = "0"
         assert(PreviewPresentation.contextMenuEntries(seasonTargetMenu).first?.title == "Replay")
         seasonTargetMenu[43] = "0"; seasonTargetMenu[42] = "1"

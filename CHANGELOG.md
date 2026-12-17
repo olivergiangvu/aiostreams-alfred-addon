@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.3-beta.4 — CW poster identity and test fixture
+
+- Fix beta.3 season context-menu fixture: declare parent kind Series; keep assertion and route validation.
+- Continue Watching series artwork uses verified parent completion, not the represented episode's watched tick. Active episode offset and playback identity remain independent; completed show posters do not show a rewatch progress bar. Explicit Replay/offset text remains episode-scoped.
+- Verify parent completion only for eligible visible rows in existing bounded metadata pulses, cache briefly, and share fresh detail evidence. Remove ambiguous watched count from CW footer. Native QA pending; stable unchanged.
+
 ## 2.1.3-beta.3 — independent episode rewatch progress
 
 - Owner accepted Movie UI in beta.2. Extend the same independent watched/resume semantics to episodes, including CW artwork, episode row, playback label and scoped Next Up rewatch target.
