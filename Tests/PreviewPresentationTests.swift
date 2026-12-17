@@ -514,6 +514,13 @@ import Foundation
         assert(PreviewPresentation.compactPosterSubtitle(watchedMovieRewatch, hasArtwork: true).contains("12s"))
         assert(PreviewPresentation.resumeMS(watchedMovieFinished) == 0)
         assert(PreviewPresentation.moviePlaybackLabel(resume: 0, watched: true) == "Replay")
+        assert(PreviewPresentation.movieDetailPlaybackLabel(resume: 0, watched: false) == "Play")
+        assert(PreviewPresentation.movieDetailPlaybackLabel(resume: 0, watched: true) == "Replay")
+        assert(PreviewPresentation.movieDetailPlaybackLabel(resume: 2_880_000, watched: false) == "Resume · 48m")
+        assert(PreviewPresentation.movieDetailPlaybackLabel(resume: 2_880_000, watched: true) == "Resume · 48m")
+        assert(PreviewPresentation.artworkComplete(watchedMovieRewatch))
+        assert(PreviewPresentation.artworkProgress(watchedMovieRewatch) == 1)
+        assert(PreviewPresentation.artworkProgress(watchedMovieFinished) == nil)
         let unknown = try item("""
         {"Id":"4","Name":"Example","Type":"Movie","ProductionYear":1997}
         """)
@@ -677,6 +684,12 @@ import Foundation
         assert(PreviewPresentation.progressPercent(noRuntime) == nil)
         assert(PreviewPresentation.artworkComplete(watchedProgress))
         assert(PreviewPresentation.artworkProgress(watchedProgress) == nil)
+        let movieRewatch48 = try item("""
+        {"Id":"movie-rewatch48","Name":"Rewatch","Type":"Movie","RunTimeTicks":60000000000,"UserData":{"Played":true,"PlayedPercentage":100,"PlaybackPositionTicks":28800000000}}
+        """)
+        assert(PreviewPresentation.artworkComplete(movieRewatch48))
+        assert(PreviewPresentation.artworkProgress(movieRewatch48) == 48)
+        assert(PreviewPresentation.movieDetailPlaybackLabel(resume: PreviewPresentation.resumeMS(movieRewatch48), watched: true) == "Resume · 48m")
         assert(PreviewPresentation.artworkComplete(overflowProgress))
         assert(PreviewPresentation.artworkProgress(overflowProgress) == nil)
         assert(PreviewPresentation.artworkProgress(aggregate) == 75)

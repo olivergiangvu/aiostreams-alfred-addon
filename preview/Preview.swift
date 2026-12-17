@@ -291,7 +291,7 @@ enum PreviewParentFavorites {
 enum PreviewBrowseCache {
     static let ttl: TimeInterval = 45
     static func directory() -> URL {
-        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("browse-cache-v12", isDirectory: true)
+        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("browse-cache-v13", isDirectory: true)
     }
     static func file(account: PreviewAccount, mode: String, key: String, offset: Int) -> URL {
         let parts = [account.server, account.deviceID, account.login.User.Id, mode, key, String(offset)]
@@ -469,7 +469,7 @@ enum PreviewFavorites {
 
 enum PreviewDetailCache {
     static func root() -> URL {
-        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("detail-cache-v4", isDirectory: true)
+        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("detail-cache-v5", isDirectory: true)
     }
     static func directory(_ account: PreviewAccount) -> URL {
         let parts = [account.server, account.deviceID, account.login.User.Id]
@@ -1932,21 +1932,19 @@ enum PreviewPrefetch {
         if let code = PreviewPresentation.episodeCode(target) {
             playLabel = (targetResume > 0 ? "Resume " : "Play ") + code
         } else if targetType == "Movie" {
-            playLabel = PreviewPresentation.moviePlaybackLabel(resume: targetResume, watched: PreviewPresentation.isWatched(target))
+            playLabel = PreviewPresentation.movieDetailPlaybackLabel(resume: targetResume, watched: PreviewPresentation.isWatched(target))
         } else { playLabel = targetResume > 0 ? "Resume" : "Play" }
         let allSeasonItems = (seasonPage?.Items ?? []).filter { $0.Type == "Season" && (try? AIOStreamsLink.normalizedID($0.Id)) != nil }
         let preferredIndex = PreviewPresentation.preferredSeasonIndex(allSeasonItems, explicitID: preferredSeasonID,
             episode: resolvedEpisode, manualPage: false)
         let preferredID = preferredIndex.flatMap { index in try? AIOStreamsLink.normalizedID(allSeasonItems[index].Id) } ?? ""
         let seasonItems = allSeasonItems
-        // Only request episodes when the aired-only ratio cannot establish
-        // total progress. One bounded batch for the entire show, not N seasons.
+        // A plausible aggregate can still contradict the actual episode list.
+        // Always consult the existing bounded, navigation-cached series batch.
+        // No request per season.
         let watchDirectory = PreviewArtwork.cacheDirectory(account: account)
         let cachedHeaderSummary = series ? PreviewArtwork.cachedWatchSummary(item, directory: watchDirectory) : nil
-        let needsCounts = seasonItems.contains {
-            $0.ChildCount ?? 0 > 0 && PreviewPresentation.seasonTotalProgress($0) == nil
-        } || (series && cachedHeaderSummary == nil && PreviewPresentation.needsSeriesWatchSummary(item))
-        let countPage = needsCounts ? (try? await client.seasonProgressEpisodes(seriesID: id)) : nil
+        let countPage = series ? (try? await client.seasonProgressEpisodes(seriesID: id)) : nil
         let countEpisodes: [JellyfinItem]? = countPage.flatMap { page in
             guard let total = page.TotalRecordCount, total == page.Items.count else { return nil }
             return page.Items
@@ -1957,7 +1955,9 @@ enum PreviewPrefetch {
         let headerSummary = liveSummary ?? cachedHeaderSummary
         let hasUnaired = (headerSummary?.unaired ?? 0) > 0
         let headerWatched: Bool? = series ? PreviewPresentation.seriesArtworkComplete(item, summary: headerSummary) : nil
-        let headerProgress: Int? = series && headerWatched == false ? headerSummary.flatMap { $0.percent > 0 ? $0.percent : nil } : nil
+        let headerProgress: Int? = series
+            ? (headerWatched == false ? headerSummary.flatMap { $0.percent > 0 ? $0.percent : nil } : nil)
+            : PreviewPresentation.artworkProgress(item)
         // The exact season list just viewed is stronger evidence than the
         // separate aggregate/batch snapshot. Reuse it on Back for 30 seconds.
         func seasonEvidence(_ season: JellyfinItem) -> [JellyfinItem]? {
@@ -1970,7 +1970,10 @@ enum PreviewPrefetch {
         }
         var seasonProgress: [String: Int] = [:]
         for season in seasonItems {
-            seasonProgress[season.Id] = PreviewPresentation.seasonTotalProgress(season, episodes: seasonEvidence(season))
+            let evidence = seasonEvidence(season)
+            let percent = PreviewPresentation.seasonTotalProgress(season, episodes: evidence)
+            // An aggregate alone must not decorate a season as completed.
+            seasonProgress[season.Id] = evidence == nil && percent == 100 ? nil : percent
         }
         // No-season fallback keeps header handling synchronous; the episode
         // renderer owns the only pulse for that screen.

@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.1.3-beta.1"
+    static let version = "2.1.3-beta.2"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -1191,6 +1191,16 @@ enum PreviewPresentation {
     }
 
     static func artworkProgress(_ item: JellyfinItem) -> Int? {
+        // Watched history and an active movie rewatch are independent.
+        if item.Type == "Movie", isWatched(item), resumeMS(item) > 0 {
+            if let position = item.UserData?.PlaybackPositionTicks, let runtime = item.RunTimeTicks, runtime > 0, position < runtime {
+                return min(99, max(1, Int((100 * Double(position) / Double(runtime)).rounded())))
+            }
+            if let percent = item.UserData?.PlayedPercentage, percent.isFinite, percent > 0, percent < 100 {
+                return min(99, max(1, Int(percent.rounded())))
+            }
+            return nil
+        }
         guard !artworkComplete(item), let percent = progressPercent(item), percent > 0, percent <= 100 else { return nil }
         return percent
     }
@@ -1296,6 +1306,11 @@ enum PreviewPresentation {
 
     static func moviePlaybackLabel(resume: Int64, watched: Bool) -> String {
         resume > 0 ? "Resume" : (watched ? "Replay" : "Play")
+    }
+
+    static func movieDetailPlaybackLabel(resume: Int64, watched: Bool) -> String {
+        let label = moviePlaybackLabel(resume: resume, watched: watched)
+        return resume > 0 ? label + " · " + durationLabel(resume) : label
     }
 
     static func durationLabel(_ ms: Int64) -> String {
@@ -1720,10 +1735,10 @@ enum PreviewPresentation {
         <style>
         *{box-sizing:border-box}html,body{margin:0;height:100%;background:transparent;color:CanvasText;font:12px -apple-system,BlinkMacSystemFont,sans-serif;overflow:hidden}
         #rail{display:flex;gap:5px;overflow-x:auto;overflow-y:hidden;height:100%;padding:3px 2px 8px;overscroll-behavior-x:contain}
-        .card{flex:0 0 140px;min-width:0;height:182px;display:flex;flex-direction:column;align-items:center;gap:2px;color:inherit;background:none;border:0;padding:2px;outline:none;font:inherit}
-        .poster{width:100px;height:146px;flex:none;position:relative;display:flex;align-items:center;justify-content:center;border:2px solid transparent;border-radius:7px;background:#7773;overflow:hidden}
+        .card{flex:0 0 140px;min-width:0;height:174px;display:flex;flex-direction:column;align-items:center;gap:2px;color:inherit;background:none;border:0;padding:2px;outline:none;font:inherit}
+        .poster{width:88px;height:128px;flex:none;position:relative;display:flex;align-items:center;justify-content:center;border:2px solid transparent;border-radius:7px;background:#7773;overflow:hidden}
         .poster img{width:100%;height:100%;object-fit:cover;border-radius:4px}.placeholder{font-size:22px;opacity:.5}.badge{position:absolute;top:3px;right:3px;border-radius:10px;background:#8062c7;color:white;padding:2px 6px;font-size:11px}
-        .card.selected .poster{border-color:CanvasText}.card b,.card small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.card b{font-weight:600}.card small{font-size:10px;opacity:.75}
+        .card.selected .poster{border-color:CanvasText}.card b,.card small{flex:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:12px}.card b{font-weight:600;line-height:14px}.card small{font-size:10px;opacity:.75}
         </style></head><body><div id="rail" role="list" aria-label="Seasons">\(rows)</div>
         <script>
         const cards=[...document.querySelectorAll('.card')];let selected=\(initial),seq=0;

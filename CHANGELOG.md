@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.3-beta.2 — movie resume and season evidence
+
+- Movie Detail displays the resume offset and renders the progress bar, including watched movies with active rewatch positions. Keep watched history independent of progress and dismissal.
+- Always consult the bounded series episode-count batch (navigation cached); an aggregate alone cannot decorate a season as completed. Reserve room for all three season card text lines.
+- Owner/native QA pending. Stable 2.1.2 unchanged.
+
 ## 2.1.3-beta.1 — watch-state consistency
 
 - Continue Watching movie dismissal is available independent of resume position. Completed movies without a resume point show Replay; active rewatch positions remain playable without changing watched history. Series/episode dismissal unchanged.
