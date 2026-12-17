@@ -18,7 +18,7 @@ tag="v$version"
 name="aiostreams-addon-$version-candidate"
 installer="AIOStreams-Addon-$version.alfredworkflow"
 # Promotion commit is a direct child of the frozen candidate.
-test "$(git rev-parse "$GITHUB_SHA^" 2>/dev/null || gh api "repos/$repo/commits/$GITHUB_SHA" --jq '.parents[0].sha')" = "$candidate"
+gh api "repos/$repo/commits/$GITHUB_SHA" | jq -e --arg sha "$candidate" '(.parents | length) == 1 and .parents[0].sha == $sha' >/dev/null
 test "$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)" = "$before"
 test "$(gh api "repos/$repo/git/ref/heads/release/$version" --jq .object.sha)" = "$candidate"
 test "$(gh api "repos/$repo/compare/$before...$candidate" --jq .status)" = ahead
@@ -26,7 +26,24 @@ gh api "repos/$repo/actions/runs/$run" | jq -e --arg sha "$candidate" --arg bran
 gh api "repos/$repo/actions/artifacts/$artifact" | jq -e --arg name "$name" --arg digest "$digest" --arg sha "$candidate" --argjson run "$run" '.name == $name and .digest == $digest and .expired == false and .workflow_run.id == $run and .workflow_run.head_sha == $sha' >/dev/null
 # Download the immutable exact run artifact; the accepted installer hash
 # and all individual asset checksums must match before public release.
-gh run download "$run" --repo "$repo" --name "$name" --dir release-files
+# Match the actual archive bytes to the immutable artifact ID and digest.
+gh api "repos/$repo/actions/artifacts/$artifact/zip" > candidate.zip
+test "sha256:$(sha256sum candidate.zip | cut -d' ' -f1)" = "$digest"
+python3 - "$installer" <<'PY'
+import sys
+from pathlib import Path
+from zipfile import ZipFile
+expected = {sys.argv[1], "SHA256SUMS.txt", "BUILD-INFO.txt", "THIRD-PARTY-NOTICES.md", "RELEASE-NOTES.md"}
+with ZipFile("candidate.zip") as archive:
+    if len(archive.namelist()) != len(expected) or set(archive.namelist()) != expected:
+        raise SystemExit("Unexpected candidate archive entries")
+    if archive.testzip() is not None:
+        raise SystemExit("Corrupt candidate archive")
+    target = Path("release-files")
+    target.mkdir()
+    for name in expected:
+        (target / name).write_bytes(archive.read(name))
+PY
 cd release-files
 test "$(find . -maxdepth 1 -type f | wc -l | tr -d ' ')" = 5
 grep -Fx "Version: $version" BUILD-INFO.txt
