@@ -935,6 +935,25 @@ import Foundation
         var unrelatedRefresh = sourceArgs
         unrelatedRefresh[0] = "movie"
         assert(PreviewPresentation.contextualRefreshCommand(unrelatedRefresh) == nil)
+        let extraRefresh = ["", episodeID, episodeID, episodeID, "12", episodeID, episodeID,
+                            "series", "anime", episodeID, "", "0", "", "infoRows", "info-0", "", ""]
+        for mode in ["search", "catalog", "resume", "next", "watchlist"] {
+            let args = ["grid", mode, "key", "12", episodeID, "0", "0"] + sourceFields + extraRefresh
+            assert(PreviewPresentation.contextualRefreshCommand(args) == ["screen-refresh"] + args)
+        }
+        for view in ["list", "catalogPicker", "season", "movie", "hero", "info", "settings"] {
+            let args = [view, "search", "all|Example", "12", episodeID, "0", "0"] + sourceFields + extraRefresh
+            assert(PreviewPresentation.contextualRefreshCommand(args) == ["screen-refresh"] + args)
+        }
+        assert(PreviewPresentation.contextualRefreshCommand(sourceArgs + extraRefresh) == ["source-refresh", "source"] + sourceFields)
+        assert(PreviewPresentation.contextualRefreshCommand(refreshArgs + sourceFields + extraRefresh) == ["similar-refresh"] + refreshArgs)
+        var blockedScreen = ["grid", "catalog", "key", "0", episodeID, "1", "0"] + sourceFields + extraRefresh
+        assert(PreviewPresentation.contextualRefreshCommand(blockedScreen) == nil)
+        blockedScreen[5] = "0"; blockedScreen[6] = "1"
+        assert(PreviewPresentation.contextualRefreshCommand(blockedScreen) == nil)
+        assert(PreviewPresentation.posterJobPriority(visible: true, metadataOnly: false) == 0)
+        assert(PreviewPresentation.posterJobPriority(visible: true, metadataOnly: true) == 1)
+        assert(PreviewPresentation.posterJobPriority(visible: false, metadataOnly: false) == 2)
         var overlayRefresh = sourceArgs
         overlayRefresh[6] = "1"
         assert(PreviewPresentation.contextualRefreshCommand(overlayRefresh) == nil)

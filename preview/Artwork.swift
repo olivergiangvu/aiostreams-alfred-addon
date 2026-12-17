@@ -118,6 +118,10 @@ struct PreviewArtwork {
             .appendingPathComponent(digest(state) + ".json")
     }
 
+    static func clearWatchSummaries(account: PreviewAccount) {
+        try? FileManager.default.removeItem(at: cacheDirectory(account: account).appendingPathComponent("watch-summary-v2-regular", isDirectory: true))
+    }
+
     static func cachedWatchSummary(_ item: JellyfinItem, directory: URL) -> PreviewPresentation.EpisodeWatchSummary? {
         let file = watchSummaryFile(item, directory: directory)
         guard let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,

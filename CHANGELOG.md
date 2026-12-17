@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.4-beta.1 — refresh and artwork responsiveness
+
+- Cmd+R reloads the active data-backed screen from AIOStreams, preserving browse page/filter and available selections; Sources and More Like This keep their existing live refresh paths. Settings reloads local preferences. Loading/help guards remain.
+- Split poster work into visible image, verified watch-summary and speculative lookahead phases. No episode-count network request blocks a visible image batch. Keep regular-season-only watch calculations and artwork cache.
+- Candidate pending local runtime QA and CI. No measured latency claim yet.
+
 ## 2.0.3 — Stable
 
 - Consolidates the accepted Beta.4 series watch-state, planned-progress and Specials exclusion fixes. Catalog and Series Details use verified regular-season totals; Season 0 remains independently tracked. Caught-up titles with upcoming episodes display a clock, not a completion tick.

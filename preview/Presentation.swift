@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.3"
+    static let version = "2.0.4-beta.1"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -789,13 +789,36 @@ enum PreviewPresentation {
     }
     // Normalize both begin and load to the same existing route.
     static func contextualRefreshCommand(_ a: [String]) -> [String]? {
-        guard a.count == 14, a[5] != "1", a[6] != "1" else { return nil }
+        guard [14, 31].contains(a.count), a[5] != "1", a[6] != "1" else { return nil }
         if a[0] == "source" {
             guard !a[7].isEmpty, ["Movie", "Episode"].contains(a[8]) else { return nil }
             return ["source-refresh", a[0]] + Array(a[7...13])
         }
-        return similarRefreshCommand(Array(a.prefix(7)))
+        if a[0] == "grid", a[1] == "similar" {
+            return similarRefreshCommand(Array(a.prefix(7)))
+        }
+        guard a.count == 31 else { return nil }
+        switch a[0] {
+        case "grid", "list":
+            guard ["search", "catalog", "resume", "next", "watchlist", "filmography"].contains(a[1]) else { return nil }
+            if a[1] == "filmography", FilmographyContext.decode(a[2]) == nil { return nil }
+            if ["search", "catalog"].contains(a[1]), a[2].isEmpty { return nil }
+        case "season", "movie":
+            guard (try? AIOStreamsLink.normalizedID(a[16].isEmpty ? a[15] : a[16])) != nil else { return nil }
+        case "hero", "info":
+            guard (try? AIOStreamsLink.normalizedID(a[15])) != nil else { return nil }
+        case "person-profile":
+            guard FilmographyContext.decode(a[24]) != nil else { return nil }
+        case "catalogPicker", "settings": break
+        default: return nil
+        }
+        return ["screen-refresh"] + a
     }
+    // Prioritize all visible images, then watch metadata, then lookahead.
+    static func posterJobPriority(visible: Bool, metadataOnly: Bool) -> Int {
+        visible ? (metadataOnly ? 1 : 0) : 2
+    }
+
     static func discoveryDepth(mode: String, key: String) -> Int {
         if mode == "similar" { return SimilarContext.decode(key)?.depth ?? 6 }
         if mode == "filmography" { return FilmographyContext.decode(key)?.depth ?? 6 }

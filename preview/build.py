@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.3"
+VERSION = "2.0.4-beta.1"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -39,7 +39,7 @@ SHORTCUT_GROUPS = (
         ("⌘S", "Select source", ("sources", "heroSources", "heroEpisodeSources")),
         ("⌘P", "Play / Resume", ("heroPlay", "episodePlay")), ("⌘↑", "Seasons", ("heroSeasonBack",)),
         ("⌘⇧M", "More Like This", ("heroSimilar",)),
-        ("⌘R", "Refresh sources / recommendations", ("sourceRefresh", "similarRefresh")), ("⌘⇧D", "Desktop source selector", ("sourceNative",)),
+        ("⌘R", "Refresh current screen", ("sourceRefresh", "similarRefresh")), ("⌘⇧D", "Desktop source selector", ("sourceNative",)),
         ("⌘C", "Copy stream link (Sources) / field (Info)", ("sourceCopyLink",)),
         ("⌘⇧C", "Copy all metadata (Info)", ()),
         ("⌘⇧B", "Add / remove title from Favorites", ("watchToggle",)),
@@ -358,7 +358,13 @@ def ui():
                              "{var:browseOffset}", "{value:posters.selected.uid}",
                              "{var:sourceLoadingActive}", "{var:helpOpen}",
                              "{var:sourceOriginID}", "{var:sourceKind}", "{var:sourceResume}",
-                             "{var:sourceReturn}", "{var:sourceTitle}", "{value:sourceRows.selected.uid}", "{var:sourceFilterTerm}")
+                             "{var:sourceReturn}", "{var:sourceTitle}", "{value:sourceRows.selected.uid}", "{var:sourceFilterTerm}",
+                              "{value:results.selected.uid}", "{var:heroID}", "{var:heroOriginID}",
+                              "{var:heroSeasonID}", "{var:heroOffset}", "{value:seasonGrid.selected.itemID}",
+                              "{value:heroRows.selected.uid}", "{var:catalogGroup}", "{var:catalogTerm}",
+                              "{value:catalogRows.selected.uid}", "{var:personProfileReturn}", "{var:personProfileOffset}",
+                              "{var:personProfileSelection}", "{var:focusZone}", "{value:infoRows.selected.uid}",
+                              "{value:castRows.selected.uid}", "{value:crewRows.selected.uid}")
     similar_refresh = refresh_context
     # Same native button + single shortcut scope pattern as the accepted hero actions.
     similar_refresh_row = button("similarRefresh", "Refresh", similar_refresh, bordered=True,
@@ -1251,7 +1257,7 @@ def validate_navigation_layout(document):
     assert components["sourceHeaderTitle"]["type"] == components["sourceLoadingTitle"]["type"] == "label"
     assert global_keys["⌘K"]["args"][1] == "help-toggle"
     assert global_keys["⌘↓"]["args"][1] == "focus-zone"
-    assert len(global_keys["⌘R"][1]["args"]) == 17
+    assert len(global_keys["⌘R"][1]["args"]) == 34
     for identifier in ("resultsZone", "postersZone"):
         scoped = {key["shortcut"] for key in components[identifier]["shortcuts"]}
         assert "⇥" in scoped and "⇧⇥" in scoped, identifier

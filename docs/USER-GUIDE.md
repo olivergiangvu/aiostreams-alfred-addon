@@ -59,3 +59,7 @@ No direct stream player or Trakt writer; playback is handled by Desktop and serv
 ## Series watch indicators (2.0.3)
 
 Regular-season episodes determine series progress, including known unaired episodes. Specials (Season 0) are excluded from the series totals but remain accessible with independent counts. A numeric badge denotes aired unwatched episodes; a clock denotes future episodes with none of the aired regular episodes remaining; completed terminal series use a checkmark. An ongoing series with all known aired episodes watched is Caught up, not completed. For example, 17/20 regular episodes watched and three unaired means 85% and a clock even if 20 Specials are unwatched. Series metadata may arrive after the initial grid render; unverified indicators are withheld rather than guessed.
+
+## Refresh current screen (2.0.4 candidate)
+
+Press Cmd+R to retrieve fresh server data for the active view, rather than navigating away and back. The current browse page, filter and available selection are retained where supported. Settings reloads local preferences. Poster images now load before episode watch-summary verification; accurate progress may arrive later. No change to watch history or saved accounts.

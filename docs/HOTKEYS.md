@@ -47,3 +47,7 @@ Focused Cmd+C or the row copy icon copies the exact source link in Sources; in I
 - Plain Right in global Search and local filters is reserved for navigation; use editing modifiers where supported. Read-only long-text reader retains native scrolling.
 
 Historical Alpha/Beta navigation notes remain available in Git history.
+
+## Global refresh (2.0.4 candidate)
+
+Cmd+R refreshes the current data-backed view: Search, Continue Watching, Catalogs and catalog contents, Favorites, Series/Movie Details, Episodes, Info, Person Profile, Filmography, More Like This and Sources. Settings reloads local preferences. Source loading and shortcut help remain protected; cancel/close first. Artwork cache and account credentials are retained.
