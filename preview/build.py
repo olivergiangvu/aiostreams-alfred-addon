@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.1.0-alpha.2.2"
+VERSION = "2.1.0-alpha.3"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -294,7 +294,11 @@ def ui():
             "{value:heroRows.selected.itemID}", "{value:heroRows.selected.kind}", "{value:heroRows.selected.resume}", "{value:heroRows.selected.sourceContext}",
             "{var:heroID}", "{var:heroKind}", "{var:heroOffset}", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", "{var:heroSourceTitle}",
             "{value:catalogRows.selected.uid}", "{value:catalogRows.selected.catalogName}", "{var:catalogGroup}", "{var:catalogTerm}",
-            "{value:seasonGrid.selected.itemID}", "{var:heroSeasonID}"]}
+            "{value:seasonGrid.selected.itemID}", "{var:heroSeasonID}",
+            "{value:posters.selected.menuWatched}", "{value:posters.selected.menuFavorite}",
+            "{value:results.selected.menuWatched}", "{value:results.selected.menuFavorite}",
+            "{value:heroRows.selected.menuWatched}", "{var:heroMenuFavorite}",
+            "{value:catalogRows.selected.menuPinned}", "{var:heroMenuWatched}"]}
     more_actions = menu_open()
     def cell_context_menu(collection):
         target = collection["id"]
@@ -311,6 +315,13 @@ def ui():
         }
         start, names = fields[target]
         args[start:start + len(names)] = ["{data:" + name + "}" for name in names]
+        state_fields = {"posters": (37, ("menuWatched", "menuFavorite")),
+                        "results": (39, ("menuWatched", "menuFavorite")),
+                        "heroRows": (41, ("menuWatched",)),
+                        "catalogRows": (43, ("menuPinned",))}
+        if target in state_fields:
+            state_index, state_names = state_fields[target]
+            args[state_index:state_index + len(state_names)] = ["{data:" + name + "}" for name in state_names]
         args += ["{data:uid}", "{value:" + target + ".selected.uid}"]
         fallback = [{"text": "More Actions…", "action": {"type": "script", "src": "run", "async": False, "args": args}}]
         root["menu"] = fallback
@@ -501,8 +512,8 @@ def ui():
             region(label("episodeListHeading", size=12, secondary=True), "top", {"height": 22}),
             region(inline("horizontal", [
                 button("heroSeasonBack", "‹ Seasons", action("hero-seasons", "{var:heroOriginID}", "{var:heroSeasonID}"), tooltip="⌘↑"),
-                button("heroPrevious", "‹", page_key("previous"), tooltip="Previous episode page"),
-                button("heroNext", "›", page_key("next"), tooltip="Next episode page")
+                button("heroPrevious", "‹", page_key("previous"), tooltip="Previous episode page", hidden=True, enabled=False),
+                button("heroNext", "›", page_key("next"), tooltip="Next episode page", hidden=True, enabled=False)
             ], spacing=5), "bottom", {"height": 28}, top=5),
             region(hero_rows_zone, "centre")
         ]), "left", {"width": 366}, right=12),
@@ -1044,7 +1055,7 @@ def ui():
                  not initial[identifier].get("enabled", True)) else "0"}
                 for identifier in dynamic_controls for prop in ("Hidden", "Disabled")},
             "helpOriginFocus": {"default": ""},
-            "heroSourceTitle": {"default": ""}, "heroName": {"default": ""}, "similarHasRows": {"default": "0"}, "similarTopUIDs": {"default": ""}, "canPrevious": {"default": "0"}, "canNext": {"default": "0"},
+            "heroSourceTitle": {"default": ""}, "heroName": {"default": ""}, "heroMenuFavorite": {"default": ""}, "heroMenuWatched": {"default": ""}, "similarHasRows": {"default": "0"}, "similarTopUIDs": {"default": ""}, "canPrevious": {"default": "0"}, "canNext": {"default": "0"},
             "settingsOriginView": {"default": ""}, "settingsOriginUID": {"default": ""},
             "lastHandlerSeconds": {"default": ""}, "lastSourceSeconds": {"default": ""},
             "diagnosticReport": {"default": ""}},
@@ -1209,7 +1220,7 @@ def validate_navigation_layout(document):
     assert set(global_keys) == ROOT_SHORTCUTS, (set(global_keys) ^ ROOT_SHORTCUTS)
     assert components["moreActions"]["events"][0]["action"] == global_keys["⌘⇧A"]
     assert global_keys["⌘⇧A"]["args"][:4] == ["ui", "menu-open", "{var:requestID}", ""]
-    assert len(global_keys["⌘⇧A"]["args"]) == 37
+    assert len(global_keys["⌘⇧A"]["args"]) == 45
     for target, index in (("posters", 10), ("results", 15), ("heroRows", 20), ("seasonGrid", 35), ("catalogRows", 31)):
         node = components[target]
         root = node["cell"]["root"]
@@ -1217,7 +1228,7 @@ def validate_navigation_layout(document):
         assert "menu" not in node
         assert len(menu) == 1 and menu[0]["action"]["args"][:4] == ["ui", "menu-cell-open", "{var:requestID}", target]
         args = menu[0]["action"]["args"]
-        assert len(args) == 39 and args[-2:] == ["{data:uid}", "{value:" + target + ".selected.uid}"]
+        assert len(args) == 47 and args[-2:] == ["{data:uid}", "{value:" + target + ".selected.uid}"]
         assert args[index] in ("{data:itemID}", "{data:uid}")
         assert node["cell"]["init"][root["id"] + ".menu"] == menu
     rendered_buttons = {identifier for identifier, node in components.items() if node["type"] == "button"}

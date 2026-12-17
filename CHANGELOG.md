@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.0-alpha.3 — dynamic state and continuous episodes
+
+- Replace paired or combined context entries with exact current-state actions; explicit desired-state mutation, verified parent Series favorites, no guessed unknown state. Native watched-up-to for aired episodes.
+- Fetch complete season into one continuous native list, hide episode-only page controls, keep progressive artwork and selection; other grid pagination unchanged. Toolbar migration pending. Native QA pending.
+
 ## 2.1.0-alpha.2.2 — unified Continue Watching removal
 
 - One Remove from Continue Watching action: movie clears resume; episode/series uses native series drop and clears the clicked episode resume first when nonzero. Preflight capability and parent before mutation, preserve watch history, explicitly report partial failure. No bulk resume reset. Invalidate old browse menu cache. Native QA pending.

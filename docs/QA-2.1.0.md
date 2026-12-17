@@ -38,3 +38,9 @@ Owner confirmed direct native popup on selected and non-selected posters with no
 ## Alpha.2.2 — one Continue Watching removal action
 
 Owner requested one UX action for Resume and Next Up. Movie clears resume; Series/episode preflights native drop support and parent identity, clears the clicked episode's nonzero resume if present, then drops the series. No watched/unwatched or favorite writes. Drop failure after clearing is explicitly reported; no silent retry or rollback. Other resume points for the same series are not bulk cleared. Test Movie resume, Episode resume and Next Up with a disposable title, including unsupported server and stale selection. Confirm shelf after refresh; runtime QA pending.
+
+## Alpha.3 — dynamic menu and continuous episodes
+
+- Real state: one Mark Watched/Unwatched, one Add/Remove Favorites, one Pin/Unpin. Unknown state is not guessed; the corresponding action is omitted until refresh. Episode poster favorites are resolved with a bounded batch lookup of parent Series, not the episode flag. Explicit actions are idempotent, not blind toggles.
+- Episode list has no UI pagination; fetch all server pages (100 per request, max 2000), render one native scrollable list and whole-list summary. Preserve selection and existing progressive artwork. Mark Watched Until Here uses the native capability-gated PlayedUpTo endpoint (includes preceding regular seasons per server semantics); no fallback bulk writes. Test with disposable content.
+- Verify JoJo S02 all 48 rows, crossing E12/E13, scrolling, selection on Back, and unchanged other grids. Toolbar migration remains separate pending acceptance. Native QA pending.

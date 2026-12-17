@@ -244,7 +244,7 @@ enum PreviewSimilarSnapshot {
 enum PreviewBrowseCache {
     static let ttl: TimeInterval = 45
     static func directory() -> URL {
-        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("browse-cache-v7", isDirectory: true)
+        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("browse-cache-v8", isDirectory: true)
     }
     static func file(account: PreviewAccount, mode: String, key: String, offset: Int) -> URL {
         let parts = [account.server, account.deviceID, account.login.User.Id, mode, key, String(offset)]
@@ -1322,7 +1322,7 @@ enum PreviewPrefetch {
         guard let view = PreviewPresentation.cellMenuView(target),
               let uid = row["uid"] as? String else { return [] }
         func field(_ key: String) -> String { row[key] as? String ?? "" }
-        var a = Array(repeating: "", count: 35)
+        var a = Array(repeating: "", count: 43)
         a[2] = view; a[5] = mode; a[6] = key; a[7] = String(offset)
         a[22] = seriesID; a[23] = "Series"; a[24] = String(offset); a[25] = heroTargetID; a[34] = seasonID
         a[31] = catalogGroup; a[32] = catalogTerm
@@ -1335,6 +1335,13 @@ enum PreviewPrefetch {
         case "seasonGrid": a[33] = field("itemID")
         case "catalogRows": a[29] = uid; a[30] = field("catalogName")
         default: return []
+        }
+        switch target {
+        case "posters": a[35] = field("menuWatched"); a[36] = field("menuFavorite")
+        case "results": a[37] = field("menuWatched"); a[38] = field("menuFavorite")
+        case "heroRows": a[39] = field("menuWatched")
+        case "catalogRows": a[41] = field("menuPinned")
+        default: break
         }
         let selection = "{value:" + target + ".selected.uid}"
         return PreviewPresentation.cellMenuEntries(a, target: target, uid: uid, selection: selection).map { entry in
@@ -1353,6 +1360,8 @@ enum PreviewPrefetch {
                        preloadItems: [JellyfinItem] = [], expandContinue: Bool = false) async -> UI {
         let diagnostics = page.Items.filter(diagnostic).count
         let media = page.Items.filter { !diagnostic($0) }
+        let parentIDs = media.filter { $0.Type == "Episode" }.compactMap { $0.SeriesId }.compactMap { try? AIOStreamsLink.normalizedID($0) }
+        let parentFavorites = parentIDs.isEmpty ? [:] : ((try? await client.favoriteStates(itemIDs: parentIDs)) ?? [:])
         if requestID.map(PreviewRequest.current) == true {
             for item in media.prefix(12) { PreviewArtwork.rememberSourceContext(item, account: account) }
         }
@@ -1397,6 +1406,9 @@ enum PreviewPrefetch {
                            "browseBackdropKey": backdropKey ?? "",
                            "browseBackdropPath": backdropPath,
                            "posterImage.hidden": artwork[item.Id] == nil]
+            row["menuWatched"] = item.UserData?.Played.map { $0 ? "1" : "0" } ?? ""
+            let favorite = type == "Episode" ? item.SeriesId.flatMap { try? AIOStreamsLink.normalizedID($0) }.flatMap { parentFavorites[$0] } : item.UserData?.IsFavorite
+            row["menuFavorite"] = favorite.map { $0 ? "1" : "0" } ?? ""
             row[grid ? "posterRow.menu" : "resultRow.menu"] = nativeCellMenu(target: grid ? "posters" : "results", row: row, mode: mode, key: key, offset: offset)
             row.merge(watchBadgeProperties("posterCount", item: item, summary: summary)) { _, new in new }
             if type == "Series" {
@@ -1940,6 +1952,8 @@ enum PreviewPrefetch {
                              "heroResume": String(targetResume), "heroTargetID": targetID, "heroTargetKind": targetType,
                              "heroOriginID": originID, "heroSourceTitle": PreviewPresentation.sourceContext(target),
                              "heroName": PreviewPresentation.sourceText(item.Name) ?? "",
+                             "heroMenuFavorite": item.UserData?.IsFavorite.map { $0 ? "1" : "0" } ?? "",
+                             "heroMenuWatched": item.UserData?.Played.map { $0 ? "1" : "0" } ?? "",
                              "heroSeasonID": "", "heroOffset": "0"]
         if series {
             let seasonArt = images
@@ -1994,7 +2008,7 @@ enum PreviewPrefetch {
 
     static func heroEpisodes(seriesID: String, seasonID: String, offset: Int,
                              account: PreviewAccount, client: JellyfinClient, preferredID: String = "", requestID: String? = nil) async throws -> UI {
-        let page = try await client.episodes(seriesID: seriesID, seasonID: seasonID.isEmpty ? nil : seasonID, start: offset, limit: 12)
+        let page = try await client.allEpisodes(seriesID: seriesID, seasonID: seasonID.isEmpty ? nil : seasonID)
         let items = page.Items.filter { $0.Type == "Episode" }
         if requestID.map(PreviewRequest.current) == true {
             for item in items { PreviewArtwork.rememberSourceContext(item, account: account) }
@@ -2026,7 +2040,8 @@ enum PreviewPrefetch {
                     "previewOverview": PreviewPresentation.episodeOverview(item),
                     "previewImage": path,
                     "previewPlay": PreviewPresentation.episodeActionLabel(item)]
-            row["heroRow.menu"] = nativeCellMenu(target: "heroRows", row: row, offset: offset, seriesID: seriesID, seasonID: seasonID)
+            row["menuWatched"] = item.UserData?.Played.map { $0 ? "1" : "0" } ?? ""
+            row["heroRow.menu"] = nativeCellMenu(target: "heroRows", row: row, offset: 0, seriesID: seriesID, seasonID: seasonID)
             if progressive && artwork[item.Id] == nil {
                 jobs.append(["role": "episode", "item": posterArtworkDescriptor(item), "row": row])
             }
@@ -2035,12 +2050,11 @@ enum PreviewPrefetch {
         let preferred = (try? AIOStreamsLink.normalizedID(preferredID)) ?? ""
         let selected = rows.first(where: { ($0["uid"] as? String) == preferred }) ?? rows.first
         let selectedID = selected?["uid"] as? String ?? ""
-        let more = page.Items.count >= 12 && (page.TotalRecordCount.map { offset + page.Items.count < $0 } ?? true)
         let aired = items.filter { !PreviewPresentation.isUnaired($0) }
         let watched = aired.filter(PreviewPresentation.isWatched).count
         let future = items.count - aired.count
         let episodeSummary = "\(watched)/\(aired.count) watched" + (future > 0 ? " · \(future) unaired" : "")
-        let range = rows.isEmpty ? "No episodes" : "\(offset + 1)–\(offset + page.Items.count) / \(page.TotalRecordCount.map(String.init) ?? "?")"
+        let range = rows.isEmpty ? "No episodes" : "\(rows.count) episodes"
         var ids: UI = [
             "hero": ["hidden": true], "episodePanel": ["hidden": false],
             "resultsZone": ["hidden": true], "postersZone": ["hidden": true], "infoPanel": ["hidden": true], "catalogPanel": ["hidden": true],
@@ -2057,8 +2071,8 @@ enum PreviewPrefetch {
             "episodeDesktop": ["enabled": !rows.isEmpty],
             "heroEpisodeSources": ["enabled": !rows.isEmpty],
             "heroSeasonBack": ["enabled": !seasonID.isEmpty],
-            "heroPrevious": ["enabled": offset > 0],
-            "heroNext": ["enabled": more],
+            "heroPrevious": ["enabled": false, "hidden": true],
+            "heroNext": ["enabled": false, "hidden": true],
             "previousPage": ["enabled": false], "nextPage": ["enabled": false],
             "status": ["text": range]
         ]
@@ -2068,7 +2082,7 @@ enum PreviewPrefetch {
         let ordered = jobs.filter { ($0["row"] as? UI)?["uid"] as? String == selectedID }
                     + jobs.filter { ($0["row"] as? UI)?["uid"] as? String != selectedID }
         return scheduleDetailArtwork(ordered, mode: "episode-artwork", requestID: requestID,
-            result: ["variables": ["activeView": "hero", "heroSeasonID": seasonID, "heroOffset": String(offset),
+            result: ["variables": ["activeView": "hero", "heroSeasonID": seasonID, "heroOffset": "0",
                               "clickArm": PreviewPresentation.initialClickArm(target: "heroRows", uid: selectedID)],
                 "update": ["relayout": true, "ids": ids]])
     }
@@ -2195,7 +2209,7 @@ enum PreviewPrefetch {
     }
 
     static func catalogPicker(group: String, term: String, account: PreviewAccount, client: JellyfinClient,
-                              requestID: String? = nil, fresh: Bool = false, toggleID: String? = nil) async throws -> UI {
+                              requestID: String? = nil, fresh: Bool = false, toggleID: String? = nil, desiredPin: Bool? = nil) async throws -> UI {
         // Catalog definitions are not playback/watch-state snapshots. Reuse only
         // a short-lived, account-scoped decoded UserViews page while filtering.
         // Explicit Catalogs navigation always fetches live data.
@@ -2226,9 +2240,11 @@ enum PreviewPrefetch {
                 let wasPinned = saved.contains(id)
                 do {
                     if let requestID, !PreviewRequest.current(requestID) { return [:] }
-                    try PreviewFavorites.save(next, account: account)
-                    saved = next
-                    feedback = wasPinned ? "Catalog unpinned" : "Catalog pinned"
+                    if desiredPin == nil || desiredPin != wasPinned {
+                        try PreviewFavorites.save(next, account: account)
+                        saved = next
+                    }
+                    feedback = saved.contains(id) ? "Catalog pinned" : "Catalog unpinned"
                 } catch { feedback = "Could not save favorites" }
             } else { feedback = "Choose a valid catalog (maximum 256 favorites)" }
         }
@@ -2246,6 +2262,7 @@ enum PreviewPrefetch {
                          "catalogRowTitle.text": item.Name,
                          "catalogRowType.text": PreviewPresentation.catalogGroupLabel(kind),
                          "catalogRowIcon.image": ["type": "symbol", "src": favorites.contains(id) ? "pin.fill" : symbol]]
+            row["menuPinned"] = favorites.contains(id) ? "1" : "0"
             row["catalogCard.menu"] = nativeCellMenu(target: "catalogRows", row: row, catalogGroup: category, catalogTerm: term)
             rows.append(row)
         }
@@ -2465,9 +2482,9 @@ enum PreviewPrefetch {
         }
         if command == "menu-open" || command == "menu-cell-open" {
             let cell = command == "menu-cell-open"
-            guard a.count == (cell ? 37 : 35), PreviewRequest.current(a[0]), a[3] != "1", a[4] != "1" else { return [:] }
+            guard a.count == (cell ? 45 : 43), PreviewRequest.current(a[0]), a[3] != "1", a[4] != "1" else { return [:] }
             let entries = cell
-                ? PreviewPresentation.cellMenuEntries(Array(a.prefix(35)), target: a[1], uid: a[35], selection: a[36])
+                ? PreviewPresentation.cellMenuEntries(Array(a.prefix(43)), target: a[1], uid: a[43], selection: a[44])
                 : PreviewPresentation.contextMenuEntries(a)
             guard !entries.isEmpty else {
                 return ["update": ["relayout": false, "ids": ["status": ["text": "Choose a media item or catalog first."]]]]
@@ -3004,12 +3021,12 @@ enum PreviewPrefetch {
                                 grid: true, mode: "watchlist", key: "", offset: pageOffset, pageSize: 12, requestID: requestID)
         case "media-state":
             guard a.count == 11, let requestID, PreviewRequest.current(requestID),
-                  ["grid", "list", "hero", "movie"].contains(a[1]),
+                  ["grid", "list", "hero", "movie", "season"].contains(a[1]),
                   let clicked = try? AIOStreamsLink.normalizedID(a[2]) else { return [:] }
             let operation = a[0], view = a[1], kind = a[3]
             let browse = ["grid", "list"].contains(view)
             let mode = a[4], key = a[5], page = a[6], selection = a[10]
-            guard ["watched", "unwatched", "dismiss", "favorite-series"].contains(operation) else { return [:] }
+            guard ["watched", "unwatched", "dismiss", "favorite-add", "favorite-remove", "watched-up-to"].contains(operation) else { return [:] }
             // Resolve actual item only after an explicit action. Opening the menu never calls the server.
             let item = try await client.item(itemID: clicked)
             guard item.Type == kind, (try? AIOStreamsLink.normalizedID(item.Id)) == clicked,
@@ -3023,18 +3040,32 @@ enum PreviewPrefetch {
                 let series = try await client.item(itemID: id)
                 return series.Type == "Series" && (try? AIOStreamsLink.normalizedID(series.Id)) == id ? id : nil
             }
-            if operation == "favorite-series" {
-                guard browse, kind == "Episode", let parent = try await parentSeries(),
-                      PreviewRequest.current(requestID) else {
-                    return update(["status": ["text": "Parent series unavailable. No favorite changed."]])
-                }
-                let poster = view == "grid" ? [parent, "Series"] : ["", ""]
-                let list = view == "list" ? [parent, "Series"] : ["", ""]
-                return try await handle(["watch-toggle", view] + poster + list + ["", "", mode, key, page, "0", "0", selection], requestID: requestID)
-            }
             var message = ""
             do {
                 switch operation {
+                case "favorite-add", "favorite-remove":
+                    let target: String
+                    if kind == "Episode" {
+                        guard let parent = try await parentSeries() else {
+                            return update(["status": ["text": "Parent series unavailable. No favorite changed."]])
+                        }
+                        target = parent
+                    } else {
+                        guard ["Movie", "Series"].contains(kind) else { return [:] }
+                        target = clicked
+                    }
+                    let desired = operation == "favorite-add"
+                    let current = try await client.favoriteState(itemID: target)
+                    guard PreviewRequest.current(requestID) else { return [:] }
+                    if current != desired { _ = try await client.setFavorite(itemID: target, favorite: desired) }
+                    message = desired ? "Added to Favorites" : "Removed from Favorites"
+                case "watched-up-to":
+                    guard view == "hero", kind == "Episode", !PreviewPresentation.isUnaired(item),
+                          let parent = try? AIOStreamsLink.normalizedID(item.SeriesId ?? ""),
+                          parent == (try? AIOStreamsLink.normalizedID(a[7])),
+                          PreviewRequest.current(requestID) else { return [:] }
+                    try await client.markWatchedUpTo(itemID: clicked)
+                    message = "Marked watched until here"
                 case "watched", "unwatched":
                     guard ["Movie", "Episode"].contains(kind), !PreviewPresentation.isUnaired(item),
                           PreviewRequest.current(requestID) else { return [:] }
@@ -3107,7 +3138,7 @@ enum PreviewPrefetch {
                     refreshed = try await heroEpisodes(seriesID: series, seasonID: a[8],
                         offset: max(0, Int(a[9]) ?? 0), account: account, client: client, preferredID: selection, requestID: requestID)
                 } else {
-                    refreshed = try await detail(clicked, account: account, client: client, requestID: requestID)
+                    refreshed = try await detail(clicked, account: account, client: client, preferredSeasonID: view == "season" ? a[8] : "", requestID: requestID)
                 }
                 guard PreviewRequest.current(requestID) else { return [:] }
                 var changes = refreshed["update"] as? UI ?? [:]
@@ -3166,6 +3197,11 @@ enum PreviewPrefetch {
             return try await catalogPicker(group: a.count > 1 ? a[1] : "all", term: a.first ?? "", account: account, client: client, requestID: requestID, fresh: true)
         case "catalog-filter":
             return try await catalogPicker(group: a.first ?? "all", term: a.count > 1 ? a[1] : "", account: account, client: client, requestID: requestID)
+        case "catalog-state":
+            guard a.count == 6, a[0] == "catalogPicker", ["0", "1"].contains(a[4]),
+                  let requestID, PreviewRequest.current(requestID) else { return [:] }
+            let result = try await catalogPicker(group: a[2], term: a[3], account: account, client: client, requestID: requestID, toggleID: a[1], desiredPin: a[4] == "1")
+            return restoreBrowseSelection(result, preferred: a[5], targets: ["catalogRows"])
         case "catalog-favorite":
             guard [6, 7].contains(a.count), a[0] == "catalogPicker", !a[1].isEmpty, a[4] != "1", a[5] != "1" else { return [:] }
             let result = try await catalogPicker(group: a[2], term: a[3], account: account, client: client, requestID: requestID, toggleID: a[1])
@@ -3479,8 +3515,7 @@ enum PreviewPrefetch {
             return try await detail(a[0], account: account, client: client, seasonOffset: next, requestID: requestID)
         case "hero-episode-page":
             guard a.count == 4, let old = Int(a[2]), old >= 0, old < 100_000 else { return [:] }
-            let next = max(0, old + (a[3] == "next" ? 12 : -12))
-            return try await heroEpisodes(seriesID: a[0], seasonID: a[1], offset: next, account: account, client: client, requestID: requestID)
+            return [:] // Episode lists are continuous; legacy page events do nothing.
         case "hero-seasons":
             guard let id = a.first else { return [:] }
             return try await detail(id, account: account, client: client, preferredSeasonID: a.count > 1 ? a[1] : "", requestID: requestID)

@@ -958,15 +958,16 @@ import Foundation
         assert(PreviewPresentation.menuProbeResult(cellID: "11111111111111111111111111111111", selectedID: "") == "NO SELECTION")
         assert(PreviewPresentation.menuProbeResult(cellID: "11111111111111111111111111111111", selectedID: "11111111111111111111111111111111") == "MATCH")
         assert(PreviewPresentation.menuProbeResult(cellID: "22222222222222222222222222222222", selectedID: "11111111111111111111111111111111") == "DIFFERENT")
-        var menuContext = Array(repeating: "", count: 35)
+        var menuContext = Array(repeating: "", count: 43)
         menuContext[2] = "grid"
         menuContext[5] = "resume"
         menuContext[8] = "11111111111111111111111111111111"
         menuContext[9] = "Movie"
         menuContext[10] = "12000"
         menuContext[12] = "Movie"
+        menuContext[35] = "0"; menuContext[36] = "0"
         let movieMenu = PreviewPresentation.contextMenuEntries(menuContext)
-        assert(movieMenu.map(\.title) == ["Resume", "Select Source…", "View Details", "Open in Desktop", "Add / Remove Favorites", "Mark Watched", "Mark Unwatched", "Remove from Continue Watching"])
+        assert(movieMenu.map(\.title) == ["Resume", "Select Source…", "View Details", "Open in Desktop", "Add to Favorites", "Mark Watched", "Remove from Continue Watching"])
         assert(movieMenu[0].route == ["smart-resume", "11111111111111111111111111111111", "Movie", "12000", "", "grid", "Movie"])
         menuContext[3] = "1"
         assert(PreviewPresentation.contextMenuEntries(menuContext).isEmpty)
@@ -976,23 +977,27 @@ import Foundation
         menuContext[19] = "Unaired"
         menuContext[22] = "33333333333333333333333333333333"
         menuContext[23] = "Series"
-        assert(PreviewPresentation.contextMenuEntries(menuContext).map(\.title) == ["Open Series", "Add / Remove Favorites"])
+        assert(PreviewPresentation.contextMenuEntries(menuContext).map(\.title) == [])
         menuContext[2] = "catalogPicker"
         menuContext[29] = "44444444444444444444444444444444"
         menuContext[30] = "Shows"
-        assert(PreviewPresentation.contextMenuEntries(menuContext).map(\.title) == ["Open Catalog", "Pin / Unpin Catalog"])
+        menuContext[41] = "0"
+        assert(PreviewPresentation.contextMenuEntries(menuContext).map(\.title) == ["Open Catalog", "Pin Catalog"])
+        menuContext[41] = "1"
+        assert(PreviewPresentation.contextMenuEntries(menuContext).map(\.title) == ["Open Catalog", "Unpin Catalog"])
         let aID = "11111111111111111111111111111111", bID = "22222222222222222222222222222222"
-        var cellContext = Array(repeating: "", count: 35)
+        var cellContext = Array(repeating: "", count: 43)
         cellContext[2] = "grid"; cellContext[5] = "resume"
         cellContext[8] = bID; cellContext[9] = "Movie"; cellContext[10] = "12000"
+        cellContext[35] = "0"; cellContext[36] = "0"
         let cellMenu = PreviewPresentation.cellMenuEntries(cellContext, target: "posters", uid: bID, selection: aID)
         assert(cellMenu.first?.route[1] == bID)
-        assert(cellMenu.first(where: { $0.route.first == "watch-toggle" })?.route[2] == bID)
-        assert(cellMenu.first(where: { $0.route.first == "watch-toggle" })?.route.last == aID)
+        assert(cellMenu.first(where: { $0.route.count > 1 && $0.route[1] == "favorite-add" })?.route[3] == bID)
+        assert(cellMenu.first(where: { $0.route.count > 1 && $0.route[1] == "favorite-add" })?.route.last == aID)
         assert(cellMenu.last?.route[3] == bID && cellMenu.last?.route.last == aID)
         cellContext[9] = "Episode"
         let episodeMenu = PreviewPresentation.cellMenuEntries(cellContext, target: "posters", uid: bID, selection: aID)
-        let parentFavorite = episodeMenu.first { $0.route.count > 1 && $0.route[1] == "favorite-series" }
+        let parentFavorite = episodeMenu.first { $0.route.count > 1 && $0.route[1] == "favorite-add" }
         assert(parentFavorite?.route[3] == bID && parentFavorite?.route.last == aID)
         assert(!episodeMenu.contains { $0.title == "Drop Series from Next Up" })
         assert(episodeMenu.filter { $0.title == "Remove from Continue Watching" }.count == 1)
@@ -1005,7 +1010,15 @@ import Foundation
         assert(PreviewPresentation.cellMenuEntries(cellContext, target: "posters", uid: "", selection: aID).isEmpty)
         assert(PreviewPresentation.cellMenuEntries(cellContext, target: "results", uid: bID, selection: aID).isEmpty)
         cellContext[9] = "Series"
-        assert(PreviewPresentation.cellMenuEntries(cellContext, target: "posters", uid: bID, selection: aID).map(\.title) == ["Open Series", "Open in Desktop", "Add / Remove Favorites", "Remove from Continue Watching"])
+        assert(PreviewPresentation.cellMenuEntries(cellContext, target: "posters", uid: bID, selection: aID).map(\.title) == ["Open Series", "Open in Desktop", "Add to Favorites", "Remove from Continue Watching"])
+        cellContext[9] = "Episode"; cellContext[35] = "1"; cellContext[36] = "1"
+        let reverseMenu = PreviewPresentation.cellMenuEntries(cellContext, target: "posters", uid: bID, selection: aID)
+        assert(reverseMenu.contains { $0.title == "Mark Unwatched" } && !reverseMenu.contains { $0.title == "Mark Watched" })
+        assert(reverseMenu.contains { $0.title == "Remove from Favorites" } && !reverseMenu.contains { $0.title == "Add to Favorites" })
+        cellContext[2] = "hero"; cellContext[18] = bID; cellContext[19] = "Episode"; cellContext[22] = aID; cellContext[39] = "0"
+        let episodeRowMenu = PreviewPresentation.cellMenuEntries(cellContext, target: "heroRows", uid: bID, selection: aID)
+        assert(episodeRowMenu.contains { $0.title == "Mark Watched Until Here" && $0.route[3] == bID })
+        assert(!episodeRowMenu.contains { $0.title == "Mark Unwatched" })
         cellContext[2] = "season"; cellContext[22] = aID; cellContext[33] = bID
         assert(PreviewPresentation.cellMenuEntries(cellContext, target: "seasonGrid", uid: bID, selection: aID).first?.route == ["hero-season", aID, bID, ""])
         assert(PreviewPresentation.acceptsCellMenu(view: "grid", expectedView: "grid", loading: "0", help: "0", uid: bID, expectedUID: bID))

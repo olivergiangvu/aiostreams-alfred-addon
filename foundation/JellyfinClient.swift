@@ -272,6 +272,8 @@ struct JellyfinClient {
         return req
     }
 
+    private struct EmptyResponse: Decodable {}
+
     private func request<T: Decodable>(_ path: String, query: [URLQueryItem] = [], body: Data? = nil, authenticated: Bool = true, timeout: TimeInterval? = nil, method: String? = nil) async throws -> T {
         var req = URLRequest(url: try endpoint(path, query: query))
         if let timeout { req.timeoutInterval = timeout }
@@ -287,6 +289,7 @@ struct JellyfinClient {
         let (data, response) = try await session.data(for: req)
         guard let http = response as? HTTPURLResponse else { throw AIOClientError.invalidResponse }
         guard (200..<300).contains(http.statusCode) else { throw AIOClientError.http(http.statusCode) }
+        if data.isEmpty, let empty = EmptyResponse() as? T { return empty }
         return try JSONDecoder().decode(T.self, from: data)
     }
 
@@ -505,6 +508,30 @@ struct JellyfinClient {
         let aiostreams: Extensions?
     }
 
+    func favoriteStates(itemIDs: [String]) async throws -> [String: Bool] {
+        guard let login else { throw AIOClientError.unauthenticated }
+        let ids = Array(Set(try itemIDs.map(AIOStreamsLink.normalizedID))).sorted()
+        guard !ids.isEmpty, ids.count <= 100 else { return [:] }
+        let page: JellyfinPage = try await request("Items", query: [
+            .init(name: "UserId", value: login.User.Id), .init(name: "Ids", value: ids.joined(separator: ",")),
+            .init(name: "EnableUserData", value: "true"), .init(name: "Limit", value: String(ids.count))
+        ], timeout: 3)
+        var result: [String: Bool] = [:]
+        for item in page.Items where item.Type == "Series" {
+            if let id = try? AIOStreamsLink.normalizedID(item.Id), ids.contains(id), let flag = item.UserData?.IsFavorite {
+                result[id] = flag
+            }
+        }
+        return result
+    }
+
+    func markWatchedUpTo(itemID: String) async throws {
+        let info: PublicFeatures = try await request("System/Info/Public", timeout: 5)
+        guard (info.aiostreams?.features?["playedUpTo"] ?? 0) > 0 else { throw AIOClientError.invalidResponse }
+        let id = try AIOStreamsLink.normalizedID(itemID)
+        let _: EmptyResponse = try await request("AIOStreams/PlayedUpTo/\(id)", method: "POST")
+    }
+
     func supportsSeriesDrop() async throws -> Bool {
         let info: PublicFeatures = try await request("System/Info/Public", timeout: 5)
         return (info.aiostreams?.features?["dropped"] ?? 0) > 0
@@ -610,6 +637,35 @@ struct JellyfinClient {
             .init(name: "StartIndex", value: "0"),
             .init(name: "Limit", value: "2000")
         ], key: "counts-" + id, timeout: 3)
+    }
+
+    // Fetch all server pages; the UI receives a single continuous list.
+    func allEpisodes(seriesID: String, seasonID: String?) async throws -> JellyfinPage {
+        var items: [JellyfinItem] = []
+        var seen = Set<String>()
+        var offset = 0
+        var expected: Int?
+        for _ in 0..<20 {
+            let page = try await episodes(seriesID: seriesID, seasonID: seasonID, start: offset, limit: 100)
+            if let total = page.TotalRecordCount {
+                guard total >= 0, total <= 2000, expected == nil || expected == total else { throw AIOClientError.invalidResponse }
+                expected = total
+            }
+            for item in page.Items {
+                guard let id = try? AIOStreamsLink.normalizedID(item.Id), seen.insert(id).inserted else { throw AIOClientError.invalidResponse }
+                items.append(item)
+            }
+            offset += page.Items.count
+            if let expected, offset >= expected {
+                guard offset == expected else { throw AIOClientError.invalidResponse }
+                return JellyfinPage(Items: items, TotalRecordCount: expected)
+            }
+            if page.Items.isEmpty || (expected == nil && page.Items.count < 100) {
+                guard expected == nil else { throw AIOClientError.invalidResponse }
+                return JellyfinPage(Items: items, TotalRecordCount: items.count)
+            }
+        }
+        throw AIOClientError.invalidResponse
     }
 
     func episodes(seriesID: String, seasonID: String? = nil, start: Int = 0, limit: Int = 100) async throws -> JellyfinPage {
