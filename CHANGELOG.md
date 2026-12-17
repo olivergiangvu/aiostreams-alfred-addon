@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.0-alpha.2.2 — unified Continue Watching removal
+
+- One Remove from Continue Watching action: movie clears resume; episode/series uses native series drop and clears the clicked episode resume first when nonzero. Preflight capability and parent before mutation, preserve watch history, explicitly report partial failure. No bulk resume reset. Invalidate old browse menu cache. Native QA pending.
+
 ## 2.1.0-alpha.2.1 — expanded context actions candidate
 
 - Owner confirmed direct native context menus. Episode Favorites now resolve to the verified parent Series on explicit invocation, reusing the server favorite handler. Episode list exposes parent Favorites too.

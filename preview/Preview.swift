@@ -244,7 +244,7 @@ enum PreviewSimilarSnapshot {
 enum PreviewBrowseCache {
     static let ttl: TimeInterval = 45
     static func directory() -> URL {
-        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("browse-cache-v6", isDirectory: true)
+        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("browse-cache-v7", isDirectory: true)
     }
     static func file(account: PreviewAccount, mode: String, key: String, offset: Int) -> URL {
         let parts = [account.server, account.deviceID, account.login.User.Id, mode, key, String(offset)]
@@ -3009,7 +3009,7 @@ enum PreviewPrefetch {
             let operation = a[0], view = a[1], kind = a[3]
             let browse = ["grid", "list"].contains(view)
             let mode = a[4], key = a[5], page = a[6], selection = a[10]
-            guard ["watched", "unwatched", "dismiss", "drop", "favorite-series"].contains(operation) else { return [:] }
+            guard ["watched", "unwatched", "dismiss", "favorite-series"].contains(operation) else { return [:] }
             // Resolve actual item only after an explicit action. Opening the menu never calls the server.
             let item = try await client.item(itemID: clicked)
             guard item.Type == kind, (try? AIOStreamsLink.normalizedID(item.Id)) == clicked,
@@ -3041,18 +3041,48 @@ enum PreviewPrefetch {
                     _ = try await client.setPlayed(itemID: clicked, played: operation == "watched")
                     message = operation == "watched" ? "Marked watched" : "Marked unwatched"
                 case "dismiss":
-                    guard browse, ["resume", "next"].contains(mode), ["Movie", "Episode"].contains(kind),
+                    guard browse, ["resume", "next"].contains(mode), ["Movie", "Episode", "Series"].contains(kind),
                           PreviewRequest.current(requestID) else { return [:] }
-                    _ = try await client.clearResume(itemID: clicked)
-                    message = "Resume point removed"
-                case "drop":
-                    guard browse, ["resume", "next"].contains(mode), ["Episode", "Series"].contains(kind),
-                          let parent = try await parentSeries(), try await client.supportsSeriesDrop(),
-                          PreviewRequest.current(requestID) else {
-                        return update(["status": ["text": "Series drop unavailable on this server. No change made."]])
+                    if kind == "Movie" {
+                        _ = try await client.clearResume(itemID: clicked)
+                        message = "Resume point removed"
+                    } else {
+                        // Preflight support and resolve the exact parent before changing anything.
+                        guard let parent = try await parentSeries(), try await client.supportsSeriesDrop(),
+                              PreviewRequest.current(requestID) else {
+                            return update(["status": ["text": "Series removal unavailable on this server. No change made."]])
+                        }
+                        var cleared = false
+                        if kind == "Episode" {
+                            // Clear only this episode's actual resume point. Never mark unwatched.
+                            guard let position = item.UserData?.PlaybackPositionTicks else {
+                                return update(["status": ["text": "Resume state unavailable. No change made."]])
+                            }
+                            if position > 0 {
+                                _ = try await client.clearResume(itemID: clicked)
+                                cleared = true
+                            }
+                        }
+                        // Drop after clearing: a resume write could otherwise supersede the drop.
+                        guard PreviewRequest.current(requestID) else {
+                            PreviewBrowseCache.clear()
+                            PreviewDetailCache.clear()
+                            PreviewPrefetch.clear()
+                            return [:]
+                        }
+                        do {
+                            try await client.dropSeries(itemID: parent)
+                            message = "Series removal accepted · Continue Watching refreshed"
+                        } catch {
+                            PreviewBrowseCache.clear()
+                            PreviewDetailCache.clear()
+                            PreviewPrefetch.clear()
+                            PreviewArtwork.clearWatchSummaries(account: account)
+                            return update(["status": ["text": cleared
+                                ? "Resume cleared; series removal not confirmed. Refresh to check."
+                                : "Series removal not confirmed. Refresh to check."]])
+                        }
                     }
-                    try await client.dropSeries(itemID: parent)
-                    message = "Drop request accepted · Next Up refreshed"
                 default: return [:]
                 }
             } catch {

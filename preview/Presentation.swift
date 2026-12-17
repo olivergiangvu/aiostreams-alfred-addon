@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.1.0-alpha.2.1"
+    static let version = "2.1.0-alpha.2.2"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -878,11 +878,9 @@ enum PreviewPresentation {
             }
             playedActions(selected[0], selected[1])
             if ["resume", "next"].contains(mode) {
-                if ["Movie", "Episode"].contains(selected[1]), (Int(selected[2]) ?? 0) > 0 {
+                if ["Episode", "Series"].contains(selected[1]) ||
+                    (selected[1] == "Movie" && (Int(selected[2]) ?? 0) > 0) {
                     state("Remove from Continue Watching", "dismiss", selected[0], selected[1])
-                }
-                if ["Episode", "Series"].contains(selected[1]) {
-                    state("Drop Series from Next Up", "drop", selected[0], selected[1])
                 }
             }
         case "movie", "season":

@@ -34,3 +34,7 @@ Owner confirmed direct native popup on selected and non-selected posters with no
 - Confirm Mark Watched/Unwatched on a disposable Movie/Episode; verify server/Desktop and undo as appropriate. Unaired episode cannot be marked from the episode list.
 - Remove from Continue Watching clears only resume; it may reappear as Next Up. Drop Series from Next Up is distinct and may sync to trackers; test on a disposable series only. No unsupported-server mutation.
 - Verify retained selection, refresh, paging, old cache invalidation and no regression in existing routes. Native macOS tests pending.
+
+## Alpha.2.2 — one Continue Watching removal action
+
+Owner requested one UX action for Resume and Next Up. Movie clears resume; Series/episode preflights native drop support and parent identity, clears the clicked episode's nonzero resume if present, then drops the series. No watched/unwatched or favorite writes. Drop failure after clearing is explicitly reported; no silent retry or rollback. Other resume points for the same series are not bulk cleared. Test Movie resume, Episode resume and Next Up with a disposable title, including unsupported server and stale selection. Confirm shelf after refresh; runtime QA pending.

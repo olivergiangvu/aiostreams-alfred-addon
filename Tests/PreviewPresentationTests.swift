@@ -994,14 +994,18 @@ import Foundation
         let episodeMenu = PreviewPresentation.cellMenuEntries(cellContext, target: "posters", uid: bID, selection: aID)
         let parentFavorite = episodeMenu.first { $0.route.count > 1 && $0.route[1] == "favorite-series" }
         assert(parentFavorite?.route[3] == bID && parentFavorite?.route.last == aID)
-        assert(episodeMenu.contains { $0.title == "Drop Series from Next Up" })
-        assert(episodeMenu.contains { $0.title == "Remove from Continue Watching" })
+        assert(!episodeMenu.contains { $0.title == "Drop Series from Next Up" })
+        assert(episodeMenu.filter { $0.title == "Remove from Continue Watching" }.count == 1)
+        assert(episodeMenu.last?.route[1] == "dismiss")
+        cellContext[10] = "0"
+        assert(PreviewPresentation.cellMenuEntries(cellContext, target: "posters", uid: bID, selection: aID).filter { $0.title == "Remove from Continue Watching" }.count == 1)
+        cellContext[10] = "12000"
         cellContext[9] = "Movie"
         assert(PreviewPresentation.cellMenuEntries(cellContext, target: "posters", uid: aID, selection: aID).isEmpty)
         assert(PreviewPresentation.cellMenuEntries(cellContext, target: "posters", uid: "", selection: aID).isEmpty)
         assert(PreviewPresentation.cellMenuEntries(cellContext, target: "results", uid: bID, selection: aID).isEmpty)
         cellContext[9] = "Series"
-        assert(PreviewPresentation.cellMenuEntries(cellContext, target: "posters", uid: bID, selection: aID).map(\.title) == ["Open Series", "Open in Desktop", "Add / Remove Favorites", "Drop Series from Next Up"])
+        assert(PreviewPresentation.cellMenuEntries(cellContext, target: "posters", uid: bID, selection: aID).map(\.title) == ["Open Series", "Open in Desktop", "Add / Remove Favorites", "Remove from Continue Watching"])
         cellContext[2] = "season"; cellContext[22] = aID; cellContext[33] = bID
         assert(PreviewPresentation.cellMenuEntries(cellContext, target: "seasonGrid", uid: bID, selection: aID).first?.route == ["hero-season", aID, bID, ""])
         assert(PreviewPresentation.acceptsCellMenu(view: "grid", expectedView: "grid", loading: "0", help: "0", uid: bID, expectedUID: bID))
