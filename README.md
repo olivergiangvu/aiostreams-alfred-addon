@@ -1,100 +1,70 @@
-<p align="center"><img src="docs/assets/workflow-icon.svg" width="112" alt="AIOStreams Add-on"></p>
+<p align="center"><img src="docs/assets/workflow-icon.svg" width="100" alt="AIOStreams Add-on"></p>
 
 # AIOStreams Add-on for Alfred 6
 
-Find your next movie or episode, browse catalogs and choose a stream from a keyboard-first macOS window. Playback opens in AIOStreams Desktop.
+A keyboard-first macOS companion for AIOStreams. Search movies and shows, manage your library, choose sources and hand off playback to AIOStreams Desktop.
 
 [![Stable](https://img.shields.io/badge/Stable-v2.1.0-7253c6)](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.1.0)
 
-**[Download Alfred workflow](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v2.1.0/AIOStreams-Addon-2.1.0.alfredworkflow)** · [User guide](docs/USER-GUIDE.md) · [Keyboard shortcuts](docs/HOTKEYS.md)
+**[Download Stable 2.1.0](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v2.1.0/AIOStreams-Addon-2.1.0.alfredworkflow)** · [User guide](docs/USER-GUIDE.md) · [Screenshots](docs/screenshots/README.md)
 
-![Continue Watching — native context menu](docs/screenshots/2.1.0-continue-watching.webp)
+![Continue Watching with native context menu](docs/screenshots/2.1.0-continue-watching.webp)
 
-*Actual 2.1.0 final release candidate acceptance capture, from the installer promoted unchanged to Stable. [Full screenshot gallery](docs/screenshots/README.md).*
+*Actual 2.1.0 release-candidate capture; the same installer was promoted unchanged to Stable.*
 
-## Features
+## Install
 
-- Search movies and series; browse Continue Watching, Next Up and catalogs.
-- Expanded Continue Watching: up to 150 candidates before deduplication, 12 posters per page, two-page artwork preload and cached reopening.
-- Server Favorites and local Pinned Catalogs.
-- Title and episode details, artwork and resume.
-- Source selection with quality, audio, subtitle and filename details.
-- Native playback handoff and customizable keyboard shortcuts.
+Requires Alfred 6 with workflow support, AIOStreams Desktop and a compatible authenticated HTTPS Jellyfin endpoint. The universal helper targets macOS 13+ (Alfred or Desktop may require a newer OS).
 
-## New in 2.0
+1. Download and double-click the workflow to import into Alfred. Existing users import as an update.
+2. Run `aiop-connect` in Alfred and connect to the same server/profile as Desktop.
+3. Run `aiop` to browse, or `aiop Toy Story` to search.
 
-- Intelligent Continue Watching: resume a previously handed-off source when still offered; otherwise choose a source.
-- Cinematic source loading, exact-source Copy Link, copyable metadata and long-text reader.
-- More Like This recommendations, cast/crew profiles and filmography browsing.
-- Keyboard-first physical navigation across search, toolbar, content, filters, settings and footer; focus restoration skips unavailable controls.
-- Contextual refresh for Sources and More Like This, and improved empty-state navigation.
+No Terminal, Python or Xcode needed for the released installer. Set your optional global launcher in Alfred Preferences.
+
+## What you can do
+
+- Browse Search, Continue Watching, Next Up, Catalogs, Favorites and Pinned Catalogs.
+- Use native right-click menus or keyboard More Actions, with state-aware watch/favorite/pin actions.
+- Open Movie/Series Details, manage favorites and watch state, and scroll through a whole season.
+- Resume a remembered source when still available, or inspect video, audio and subtitle details in the source picker.
+- Explore More Like This, cast/crew and filmographies.
+- Refresh the current screen, retain selection where possible and reuse cached artwork.
 
 ## New in 2.1.0
 
-- Native right-click menus target the clicked item independently of keyboard selection; Cmd+Shift+A opens More Actions for the selected item.
-- State-aware Favorites, watched/unwatched, catalog pin/unpin and a single Continue Watching removal action.
-- Compact heart and watch-state icons on Movie/Series Details; confirmed full-series watch changes, and Mark Watched Until Here on aired episodes.
-- Continuous scrolling through an entire season's Episode List; no episode-page buttons.
-- Simplified header, retained keyboard shortcuts, cache-first Continue Watching refresh and bounded parent-series favorite lookups.
+Native context menus, simplified toolbar, title-level heart/checkmark controls, Mark Watched Until Here, continuous Episode List and faster cache-first Continue Watching refresh. Series-wide watch changes require confirmation. Some actions require native server support.
 
-## New in 2.0.4
-
-- Global Cmd+R refresh with visible feedback, preserving context where available.
-- Prioritize visible poster images, then verified watch metadata; restore cached artwork directly on Back.
-- Keep the last complete Continue Watching snapshot on failed refresh.
-
-## Fixed in 2.0.3
-
-Series watch indicators now distinguish completed shows from caught-up shows. Progress uses verified regular-season episode totals, including upcoming episodes but excluding Season 0 Specials. A clock replaces the remaining-count badge when only unaired episodes remain. Specials retain their own watch indicators. Metadata is enriched progressively; unavailable or incomplete totals are not fabricated.
-
-## Fixed in 2.0.2
-
-Cinematic source loading now uses one continuous window-level backdrop, with underlying artwork and content hidden until lookup completes or is cancelled. Playback routing and selection behavior are unchanged.
-
-## Fixed in 2.0.1
-
-Episode List Play/Resume, Return, confirmed mouse activation and Cmd+P now use the same live remembered-source validation and native picker fallback as Continue Watching. Sources always opens the picker; Desktop explicitly opens Desktop details. Resume position and the selected episode are preserved.
-
-## Install in three steps
-
-**Requirements:** Alfred 6 with workflow support, AIOStreams Desktop, and access to a compatible authenticated HTTPS Jellyfin endpoint. Runtime targets macOS 13+ on Apple Silicon and Intel; Alfred/Desktop may require a newer OS.
-
-1. Download and double-click the `.alfredworkflow` file to import into Alfred.
-2. Run `aiop-connect` in Alfred and connect your server/profile through the secure dialog.
-3. Run `aiop` to browse, or `aiop Toy Story` to search.
-
-No Terminal or compiler is needed for the prebuilt package. Use the same server and profile as Desktop. Existing users import as an update; keep the same workflow identity.
-
-## Keyboard-first navigation
-
-| Shortcut | Action |
+| Series Details | Episode List |
 | --- | --- |
-| ⌘1 / ⌘L | Previous search / focus search |
-| ⌘2 | Continue Watching |
-| ⌘3 | Catalogs |
+| ![Series Details](docs/screenshots/2.1.0-series-detail.webp) | ![Episode List](docs/screenshots/2.1.0-episode-list.webp) |
+
+## Essential shortcuts
+
+| Key | Action |
+| --- | --- |
+| ⌘L / ⌘1 | Focus search / previous search |
+| ⌘2 / ⌘3 | Continue Watching / Catalogs |
 | ⌘4 / ⌘5 | Favorites / Pinned Catalogs |
-| ⌘R | Refresh current screen |
-| ⌘⇧A | More Actions for selected item |
-| ⌘⇧B | Toggle Favorites |
-| ⌘⇧W | Movie/Series Details watch state |
-| ⌘⇧M | More Like This from title details |
-| ⌘⇧↑ / ⌘⇧↓ | Focus header / footer |
-| ⌘K | Keyboard directory |
+| ⌘P / ⌘S / ⌘D | Play or resume / Sources / Desktop |
+| ⌘⇧A | More Actions |
+| ⌘R / ⌘K | Refresh / Shortcut directory |
 
-![Source selection](docs/screenshots/2.0.0-beta.5-sources.webp)
+See the [complete navigation guide](docs/HOTKEYS.md).
 
-*2.0.0-beta.5 — source selection with technical metadata and Copy Link.*
+## Documentation
 
-![Single-backdrop cinematic source loading](docs/screenshots/2.0.2-beta.1-loading-gilded-age.webp)
+| For users | For developers |
+| --- | --- |
+| [User guide](docs/USER-GUIDE.md) | [Architecture](docs/ARCHITECTURE.md) |
+| [Keyboard shortcuts](docs/HOTKEYS.md) | [Release process](docs/RELEASE-PROCESS.md) |
+| [Troubleshooting](docs/TROUBLESHOOTING.md) | [Release verification](docs/RELEASE-CHECKLIST.md) |
+| [Screenshot gallery](docs/screenshots/README.md) | [Development history](docs/history/README.md) |
 
-*Original 2.0.2-beta.1 QA capture; same UI promoted to Stable 2.0.2.*
+[Changelog](CHANGELOG.md) · [Release notes](docs/RELEASE-NOTES-2.1.0.md) · [Third-party notices](docs/THIRD-PARTY-NOTICES.md)
 
-Explore [cinematic loading](docs/screenshots/README.md#202-cinematic-loading), [cast and metadata](docs/screenshots/README.md#cast-crew-and-metadata), [person profiles](docs/screenshots/README.md#person-profile) and [filmography](docs/screenshots/README.md#filmography).
+## Privacy and compatibility
 
-## Help and privacy
+Passwords and sessions are handled through the secure dialog and macOS Keychain. Playback and tracker synchronization are handled by Desktop/server; this workflow is not a media player or direct tracker client. Do not share credentials or signed source URLs. The helper is ad-hoc signed, not notarized; clean-machine and Intel execution are not independently certified.
 
-[User guide](docs/USER-GUIDE.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Screenshot gallery](docs/screenshots/README.md) · [Changelog](CHANGELOG.md) · [Third-party notices and privacy](docs/THIRD-PARTY-NOTICES.md).
-
-Passwords and sessions are handled through the secure dialog and macOS Keychain; do not paste private URLs or credentials into issues. Playback is handed off to Desktop, not played by Alfred. Clean-machine compatibility and Developer ID notarization are not certified.
-
-Independent community project. Native UI primitives derived from [Popped by Emilio Ayala](https://github.com/ayala/popped). [Developer architecture](docs/ARCHITECTURE.md).
+Independent community project. Native UI primitives derived from [Popped by Emilio Ayala](https://github.com/ayala/popped).

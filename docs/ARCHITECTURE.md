@@ -1,4 +1,4 @@
-# Current architecture — 2.0.4
+# Current architecture — 2.1.0
 
 The active product is the native Alfred 6 companion, not the inherited Popped runtime.
 
@@ -55,8 +55,17 @@ Historical foundation decisions and acceptance evidence: [archive](history/found
 
 ## Global refresh and image-first pipeline (2.0.4)
 
-An explicit refresh starts a new request, bypasses decoded metadata caches, and preserves artwork, navigation context and the last complete Continue Watching snapshot. Header feedback (or the existing Sources loading scene) covers the live request. Artwork pulses prioritize six visible images, then up to four verified regular-episode summaries, then bounded lookahead. Restored browse snapshots resolve disk hits before rendering. No speculative episode-count calls for lookahead.
+An explicit refresh starts a new request and revalidates server metadata; it preserves artwork, navigation context and the last complete Continue Watching snapshot. Header feedback (or the existing Sources loading scene) covers the live request. Artwork pulses prioritize six visible images, then up to four verified regular-episode summaries, then bounded lookahead. Restored browse snapshots resolve disk hits before rendering. No speculative episode-count calls for lookahead.
 
 ## Release lifecycle
 
 See [Build Once — Test — Promote](RELEASE-PROCESS.md). Only the candidate stage uses macOS; publication uses verified artifacts on Ubuntu.
+
+
+## Native actions and continuous episodes (2.1.0)
+
+Native cell menus encode the clicked UID independently of keyboard selection. More Actions uses the selected UID. Shared presentation routes encode explicit desired states; runtime validates media identity and scope before server mutation. Whole-series watch changes require confirmation and actual Series targets. Episode-level watched-up-to uses the capability-gated native endpoint. Unified Continue Watching removal clears the clicked resume where applicable and drops the series without bulk clearing unrelated resume points. No direct tracker writes.
+
+Episode metadata is fetched in server batches of up to 100, bounded to 2,000, and presented as one continuous native list. Artwork is progressive, not fully viewport-lazy. Other grids retain pagination. Toolbar compatibility controls stay hidden and nonfocusable; visible title heart/checkmark controls retain existing navigation.
+
+Warm CW refresh restores the existing snapshot before guarded live revalidation. Parent favorite states are account-scoped, cached for 60 seconds, with a bounded optional 1.2-second batch timeout; unknown state is not guessed. Successful favorite-only changes preserve verified watch-summary cache. Actual watch mutations invalidate affected caches. Active temporary browse/detail cache schemas are v11/v3. Persistent preferences, pins, remembered source choices and artwork remain separate from temporary request data.

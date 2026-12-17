@@ -83,3 +83,7 @@ Owner explicitly reported Beta.3 8/8 PASS, including both CW menus, title contro
 ## RC1 acceptance / Stable publication
 
 Owner explicitly approved RC1 4/4 and immutable candidate run 50049659649, source 7f87e2da6232b1106f217f71a6dfe19892e5c4b5. Artifact 17114492916 passed archive and installer checksum verification. Promotion 50051962074 succeeded without rebuilding; public Latest v2.1.0 published 2026-12-17 12:23:32 UTC, five assets verified, tag and main initially matched candidate. Screenshot refresh is documentation-only; two original Beta.3 captures available locally, three additional screenshots requested but original bytes not exposed in current file listing. No clean-machine/Intel runtime certification.
+
+## Documentation closeout
+
+The owner-provided screenshot update was pushed on main after publication (725e31fd2ab529fb2a195256a44310bbaa0e0ad9). All three final 2.1.0 images and two Beta.3 historical images are present; release tag and installer unchanged. User-facing documentation is consolidated for Stable 2.1.0; earlier QA evidence remains historical.

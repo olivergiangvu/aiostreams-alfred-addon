@@ -1,35 +1,26 @@
 # Product screenshots
 
-[Stable v2.1.0](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.1.0) · [User guide](../USER-GUIDE.md) · [Keyboard shortcuts](../HOTKEYS.md)
+[Home](../../README.md) · [Stable v2.1.0](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.1.0) · [User guide](../USER-GUIDE.md)
 
-<!-- 2.1.0-GALLERY-START -->
-## 2.1.0 native actions and continuous episodes
+## Stable 2.1.0
 
-Original owner-provided acceptance captures. The first three show the accepted final 2.1.0 build; two Beta.3 captures are retained for historical reference with original version labels. Timing and watch progress are examples.
+Three original owner-provided acceptance captures from the exact installer promoted to Stable. Original version labels are preserved. Timing and watch progress are examples.
 
 ### Continue Watching — native context menu
 
-![Continue Watching — native context menu](2.1.0-continue-watching.webp)
-
-### Continuous Episode List — episode actions
-
-![Continuous Episode List — episode actions](2.1.0-episode-list.webp)
+![Continue Watching](2.1.0-continue-watching.webp)
 
 ### Series Details — Favorites and Watch State
 
-![Series Details — Favorites and Watch State](2.1.0-series-detail.webp)
-
-### Beta.3 historical captures
-
-### Continue Watching — native context menu
-
-![Continue Watching — native context menu](2.1.0-beta.3-continue-watching.webp)
+![Series Details](2.1.0-series-detail.webp)
 
 ### Continuous Episode List — episode actions
 
-![Continuous Episode List — episode actions](2.1.0-beta.3-episode-list.webp)
+![Episode List](2.1.0-episode-list.webp)
 
-<!-- 2.1.0-GALLERY-END -->
+## Earlier acceptance captures
+
+[Beta.3 Continue Watching](2.1.0-beta.3-continue-watching.webp) · [Beta.3 Episode List](2.1.0-beta.3-episode-list.webp). Original labels retained.
 
 ## 2.0 feature gallery
 

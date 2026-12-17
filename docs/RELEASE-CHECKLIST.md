@@ -1,15 +1,23 @@
-# Release readiness — 2.0.4
+# Release verification — Stable 2.1.0
 
-- [x] Owner accepted 7/7 Beta.2 checks on `834515bd155a1f7026eb6d04db718caa153c5199`.
-- [x] Local Beta.2 build and [hosted CI](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/49982425805) passed.
-- [x] Final RC numeric-version build and immutable artifact verified.
-- [x] Owner installs that exact candidate artifact and explicitly authorizes stable publication.
-- [x] Ubuntu-only promotion verifies source/run/artifact/installer, uploads five assets, publishes and fast-forwards main.
-- [x] Existing screenshot gallery retained; no new captures claimed.
-- [ ] Clean-machine, Intel runtime, redistribution and full history/privacy audit independently unverified.
-
-Previous [2.0.3 record](history/RELEASE-CHECKLIST-2.0.3.md). Follow [release process](RELEASE-PROCESS.md); no rebuild after final acceptance.
+- [x] Beta.3 owner QA 8/8 and CI #142.
+- [x] Final numeric-version RC built and verified.
+- [x] Owner accepted exact artifact, RC1 4/4, and explicitly approved publication.
+- [x] Ubuntu promotion without rebuilding; five asset digests verified.
+- [x] Public Latest release and immutable tag verified.
+- [x] Three final-version acceptance screenshots published on main.
+- [ ] Clean-machine, Intel execution and complete redistribution/privacy audit independently unverified.
 
 ## Publication record
 
-Published 2026-12-17 05:43:29 UTC (12:43:29 Vietnam). Final source `88f2f179791b1486c70973a1ed737d877adfd09f`; [build 49983859388](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/49983859388) and [Ubuntu promotion 49985925138](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/49985925138) succeeded. Owner confirmed 4/4 Final RC checks and explicitly approved exact artifact 17083892997. Archive SHA256 `48be672dd2bef77a4f132e8473367cea5662d904edd92a523645f682fd30f37c`; installer SHA256 `b3394caba4bbd70922aedeae1dba47ad4bcaab5e27a8b7bb274e54622f3dc10f`. Public release is Latest, non-draft, non-prerelease; five uploaded assets verified by promotion and installer digest matched independently. Tag and main verified at candidate SHA before this documentation-only commit. No rebuild after acceptance.
+2026-12-17 12:23:32 UTC (19:23:32 Vietnam). [Stable v2.1.0](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.1.0).
+
+- Frozen source: `7f87e2da6232b1106f217f71a6dfe19892e5c4b5`
+- [Candidate CI](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/50049659649), artifact 17114492916
+- [Promotion CI](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/50051962074)
+- Archive SHA256: `65f541fdb16dfa9965138872b519e03cbad968a0d7de02c508685f340018f8fd`
+- Installer SHA256: `a7b4f73387ac03239ef324ad33d0507c467b835476ed1865dd10d1e05aea39e9`
+
+Main advanced to the frozen candidate before documentation-only updates. Tag and assets remain unchanged. No rebuild after acceptance.
+
+[Approval record](release-approvals/2.1.0.json) · [Release process](RELEASE-PROCESS.md) · [Previous 2.0.4 record](history/RELEASE-CHECKLIST-2.0.4.md)
