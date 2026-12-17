@@ -7,3 +7,7 @@ Owner screenshot of Stable 2.1.0 (Two and a Half Men S02E09) shows episode synop
 - Right from list still reaches Play; Right from Play reaches Synopsis; Left from reader returns to list; Tab cycles without focus trap; native Up/Down in reader does not invoke playback.
 - Back from Source Selection restores episode; native menus, watch state and playback unchanged. Compare warm timings, no new server request on reader focus/scroll.
 - Validate actual native scrollbar, text contrast and layout on macOS. Static schema tests cannot prove native scroll behavior.
+
+## Beta 1 acceptance / RC1 freeze
+
+Owner reported 6/6 PASS: full long synopsis, short layout, reset on selection, keyboard and trackpad navigation, playback/source/back/context menu regression, and no noticeable additional episode-selection latency. macOS CI run 50078592188 succeeded on accepted commit 0c8bc815c59887719fbb23b48287543fd42e25ed. Initial duplicate test fixture declaration corrected in this commit. Freeze the accepted runtime with final numeric version only; update user docs and notes. Separate owner acceptance of the exact immutable RC artifact is required before promotion. No Live TV implementation, no changes to server or Keychain.

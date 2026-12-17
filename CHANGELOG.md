@@ -1,8 +1,12 @@
 # Changelog
 
+## 2.1.1 — release candidate
+
+- Beta 1 accepted by owner 6/6; macOS CI 50078592188 passed. Freeze the accepted runtime with final numeric version; documentation updated. Exact candidate artifact requires separate approval before publication.
+
 ## 2.1.1-beta.1 — episode synopsis reader
 
-- Replace the clipped episode description label with the existing native read-only, scrollable text reader pattern. Preserve full text, reset reader position when episode changes, keep artwork and playback controls fixed. Keyboard access through Play → Synopsis and Tab; no extra metadata fetch or separate episode detail screen. macOS native QA pending. Stable 2.1.0 and v3.0 Live TV research remain independent.
+- Replace the clipped episode description label with the existing native read-only, scrollable text reader pattern. Preserve full text, reset reader position when episode changes, keep artwork and playback controls fixed. Keyboard access through Play → Synopsis and Tab; no extra metadata fetch or separate episode detail screen. macOS native QA passed 6/6 on corrected test fixture commit 0c8bc81. Stable 2.1.0 and v3.0 Live TV research remain independent.
 
 ## 2.1.0 — Stable (2026-12-17)
 

@@ -4,9 +4,9 @@
 
 A keyboard-first macOS companion for AIOStreams. Search movies and shows, manage your library, choose sources and hand off playback to AIOStreams Desktop.
 
-[![Stable](https://img.shields.io/badge/Stable-v2.1.0-7253c6)](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.1.0)
+[![Stable](https://img.shields.io/badge/Stable-v2.1.1-7253c6)](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.1.1)
 
-**[Download Stable 2.1.0](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v2.1.0/AIOStreams-Addon-2.1.0.alfredworkflow)** · [User guide](docs/USER-GUIDE.md) · [Screenshots](docs/screenshots/README.md)
+**[Download Stable 2.1.1](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v2.1.1/AIOStreams-Addon-2.1.1.alfredworkflow)** · [User guide](docs/USER-GUIDE.md) · [Screenshots](docs/screenshots/README.md)
 
 ![Continue Watching with native context menu](docs/screenshots/2.1.0-continue-watching.webp)
 
@@ -30,6 +30,10 @@ No Terminal, Python or Xcode needed for the released installer. Set your optiona
 - Resume a remembered source when still available, or inspect video, audio and subtitle details in the source picker.
 - Explore More Like This, cast/crew and filmographies.
 - Refresh the current screen, retain selection where possible and reuse cached artwork.
+
+## New in 2.1.1
+
+Read the full episode synopsis in place with native scrolling and text selection. The synopsis resets when changing episodes; artwork and playback controls stay fixed. No extra metadata request or separate detail screen.
 
 ## New in 2.1.0
 
@@ -61,7 +65,7 @@ See the [complete navigation guide](docs/HOTKEYS.md).
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | [Release verification](docs/RELEASE-CHECKLIST.md) |
 | [Screenshot gallery](docs/screenshots/README.md) | [Development history](docs/history/README.md) |
 
-[Changelog](CHANGELOG.md) · [Release notes](docs/RELEASE-NOTES-2.1.0.md) · [Third-party notices](docs/THIRD-PARTY-NOTICES.md)
+[Changelog](CHANGELOG.md) · [Release notes](docs/RELEASE-NOTES-2.1.1.md) · [Third-party notices](docs/THIRD-PARTY-NOTICES.md)
 
 ## Privacy and compatibility
 

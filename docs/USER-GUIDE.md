@@ -1,6 +1,6 @@
-# User guide — Stable 2.1.0
+# User guide — 2.1.1
 
-[Home](../README.md) · [Download](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.1.0) · [Shortcuts](HOTKEYS.md)
+[Home](../README.md) · [Download](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.1.1) · [Shortcuts](HOTKEYS.md)
 
 ## 1. Install and connect
 
@@ -28,7 +28,7 @@ The heart on Movie/Series Details changes the title's server Favorite (Cmd+Shift
 
 ![Episode List](screenshots/2.1.0-episode-list.webp)
 
-Episode List scrolls continuously inside the selected season. Mark Watched/Unwatched affects the chosen episode; Mark Watched Until Here uses the native server endpoint and may include preceding regular seasons. Back from Sources restores the selected episode. Cmd+Up returns to Seasons. Other grids retain pagination.
+Episode List scrolls continuously inside the selected season. The episode synopsis has its own scrollable reader. Scroll over the description to read long text; changing episodes resets the reader to the top. From the episode list, Right reaches Play and Right again reaches the synopsis. Left returns to the list. Text can be selected without opening a new screen. Mark Watched/Unwatched affects the chosen episode; Mark Watched Until Here uses the native server endpoint and may include preceding regular seasons. Back from Sources restores the selected episode. Cmd+Up returns to Seasons. Other grids retain pagination.
 
 Remove from Continue Watching is one action, not Mark Unwatched: for an episode it clears the relevant resume point if present and drops the parent series; for movies it clears resume. It does not bulk-clear other episode resume points. Some operations require native server capabilities; unsupported or partially failed actions report status.
 
