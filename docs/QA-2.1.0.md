@@ -57,3 +57,7 @@ Owner reported 8/8 PASS: dynamic watched, favorites and pin labels; watched unti
 ## Alpha.4 acceptance / Alpha.4.1 targeted refinement
 
 Owner reported 7/8 PASS. All migrated controls, shortcuts, navigation, context actions, continuous episodes and previous functionality accepted; header layout not accepted. Additional feedback: UI refinement and refresh/loading performance. Alpha.4.1 removes legacy header action scopes from the active layout (retains hidden compatibility IDs), checks exact width budget of the six visible controls, overlaps parent favorite lookup with artwork cache processing, and restores warm Continue Watching immediately before revalidation through the existing request-guarded pulse. Cold refresh remains live. No change to watch mutation or source resolver. Measure actual warm/cold timings, check header and refresh error state; do not claim server-side speedup without measurements.
+
+## Alpha.4.1.1 — static validation repair
+
+Owner local build of 8188d09 stopped at the obsolete three-child root assertion (before Swift compilation or installer generation). Update the exact root inventory to include the hidden compatibility container and assert its four hidden scopes and children. Preserve the artwork planes, foreground order, header budget and all runtime code. Re-run full validation/build; native UI and speed QA still pending.

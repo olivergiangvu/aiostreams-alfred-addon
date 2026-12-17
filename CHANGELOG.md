@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.0-alpha.4.1.1 — validation hotfix
+
+- Update the strict root layout assertion for the hidden compatibility container introduced in alpha.4.1, including checks of its scope inventory and hidden state. No runtime changes.
+
 ## 2.1.0-alpha.4.1 — header and refresh refinement
 
 - Owner accepted 7/8 Alpha.4 QA; header remains open. Isolate hidden legacy controls from actual toolbar layout, explicitly budget button widths, preserve full Continue Watching text and search space. No action/shortcut changes.

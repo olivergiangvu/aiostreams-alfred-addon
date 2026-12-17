@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.1.0-alpha.4.1"
+VERSION = "2.1.0-alpha.4.1.1"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -1308,7 +1308,14 @@ def validate_navigation_layout(document):
     assert components["sourceLoadingWash"]["hidden"] is True
     # Single artwork plane during loading. Parent visibility suppresses
     # normal child artwork/content without destroying selection or image state.
-    assert [n.get("id") for n in components["root"]["components"]] == ["normalBackdropLayer", "loadingBackdropLayer", "foreground"]
+    assert [n.get("id") for n in components["root"]["components"]] == [
+        "normalBackdropLayer", "loadingBackdropLayer", "migratedHeaderControls", "foreground"]
+    compatibility = components["migratedHeaderControls"]
+    assert compatibility["hidden"] is True
+    assert [n.get("id") for n in compatibility["components"]] == [
+        identifier + "SecondaryZone" for identifier in ("details", "desktop", "sources", "watchToggle")]
+    assert all(n.get("hidden") is True and all(child.get("hidden") is True for child in n["components"])
+               for n in compatibility["components"])
     assert [n.get("id") for n in components["normalBackdropLayer"]["components"]] == ["windowBackdrop", "windowBackdropWash", "browseBackdropLayer"]
     assert [n.get("id") for n in components["loadingBackdropLayer"]["components"]] == ["sourceLoadingBackdrop", "sourceLoadingWash"]
     assert components["loadingBackdropLayer"]["hidden"] is True
