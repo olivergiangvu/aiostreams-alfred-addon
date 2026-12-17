@@ -291,7 +291,7 @@ enum PreviewParentFavorites {
 enum PreviewBrowseCache {
     static let ttl: TimeInterval = 45
     static func directory() -> URL {
-        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("browse-cache-v10", isDirectory: true)
+        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("browse-cache-v11", isDirectory: true)
     }
     static func file(account: PreviewAccount, mode: String, key: String, offset: Int) -> URL {
         let parts = [account.server, account.deviceID, account.login.User.Id, mode, key, String(offset)]
@@ -469,7 +469,7 @@ enum PreviewFavorites {
 
 enum PreviewDetailCache {
     static func root() -> URL {
-        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("detail-cache-v2", isDirectory: true)
+        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("detail-cache-v3", isDirectory: true)
     }
     static func directory(_ account: PreviewAccount) -> URL {
         let parts = [account.server, account.deviceID, account.login.User.Id]
@@ -3120,7 +3120,7 @@ enum PreviewPrefetch {
             let operation = a[0], view = a[1], kind = a[3]
             let browse = ["grid", "list"].contains(view)
             let mode = a[4], key = a[5], page = a[6], selection = a[10]
-            guard ["watched", "unwatched", "dismiss", "favorite-add", "favorite-remove", "favorite-check", "watched-up-to", "watch-check", "series-watch-check", "series-watched-confirmed", "series-unwatched-confirmed"].contains(operation) else { return [:] }
+            guard ["watched", "unwatched", "dismiss", "favorite-add", "favorite-remove", "favorite-check", "watched-up-to", "watch-check", "series-watched-confirmed", "series-unwatched-confirmed"].contains(operation) else { return [:] }
             // Resolve actual item only after an explicit action. Opening the menu never calls the server.
             let item = try await client.item(itemID: clicked)
             guard item.Type == kind, (try? AIOStreamsLink.normalizedID(item.Id)) == clicked,
@@ -3182,22 +3182,20 @@ enum PreviewPrefetch {
                           PreviewRequest.current(requestID) else { return [:] }
                     try await client.markWatchedUpTo(itemID: clicked)
                     message = "Marked watched until here"
-                case "watch-check", "series-watch-check":
-                    let target: JellyfinItem
-                    if operation == "series-watch-check" {
-                        guard kind == "Episode", let parent = try await parentSeries() else { return [:] }
-                        target = try await client.item(itemID: parent)
-                    } else { target = item }
-                    guard let played = target.UserData?.Played, PreviewRequest.current(requestID) else {
+                case "watch-check":
+                    guard ["Movie", "Series"].contains(kind),
+                          let played = item.UserData?.Played, PreviewRequest.current(requestID) else {
                         return update(["status": ["text": "Watch state unavailable. Refresh to try again."]])
                     }
-                    if target.Type == "Series" {
+                    if kind == "Series" {
+                        guard PreviewPresentation.allowsSeriesWatchMutation(view: view, kind: kind) else { return [:] }
                         return statePopup(played ? "Confirm: mark all series episodes unwatched" : "Confirm: mark all series episodes watched (including specials / unaired)",
                                           operation: played ? "series-unwatched-confirmed" : "series-watched-confirmed")
                     }
                     return statePopup(played ? "Mark Unwatched" : "Mark Watched", operation: played ? "unwatched" : "watched")
                 case "watched", "unwatched":
                     if kind == "Series" {
+                        guard PreviewPresentation.allowsSeriesWatchMutation(view: view, kind: kind) else { return [:] }
                         return statePopup(operation == "watched" ? "Confirm: mark all series episodes watched (including specials / unaired)" : "Confirm: mark all series episodes unwatched",
                                           operation: operation == "watched" ? "series-watched-confirmed" : "series-unwatched-confirmed")
                     }
@@ -3206,10 +3204,12 @@ enum PreviewPrefetch {
                     _ = try await client.setPlayed(itemID: clicked, played: operation == "watched")
                     message = operation == "watched" ? "Marked watched" : "Marked unwatched"
                 case "series-watched-confirmed", "series-unwatched-confirmed":
-                    guard ["Series", "Episode"].contains(kind), let parent = try await parentSeries(),
+                    // A bulk action must carry an actual Series ID from a title context.
+                    // Old Episode-derived routes are rejected even if a menu was cached.
+                    guard PreviewPresentation.allowsSeriesWatchMutation(view: view, kind: kind),
                           PreviewRequest.current(requestID) else { return [:] }
                     let desired = operation == "series-watched-confirmed"
-                    _ = try await client.setPlayed(itemID: parent, played: desired)
+                    _ = try await client.setPlayed(itemID: clicked, played: desired)
                     message = desired ? "Series marked watched" : "Series marked unwatched"
                 case "dismiss":
                     guard browse, ["resume", "next"].contains(mode), ["Movie", "Episode", "Series"].contains(kind),
@@ -3266,7 +3266,11 @@ enum PreviewPrefetch {
             PreviewBrowseCache.clear()
             PreviewDetailCache.clear()
             PreviewPrefetch.clear()
-            PreviewArtwork.clearWatchSummaries(account: account)
+            // Favorite changes cannot change episode watch counts. Retain the
+            // verified summary cache; actual watch mutations still invalidate it.
+            if !["favorite-add", "favorite-remove"].contains(operation) {
+                PreviewArtwork.clearWatchSummaries(account: account)
+            }
             guard PreviewRequest.current(requestID) else { return [:] }
             do {
                 var refreshed: UI

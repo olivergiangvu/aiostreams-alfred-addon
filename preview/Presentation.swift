@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.1.0-beta.2"
+    static let version = "2.1.0-beta.3"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -822,6 +822,10 @@ enum PreviewPresentation {
         return clicked == expected
     }
 
+    static func allowsSeriesWatchMutation(view: String, kind: String) -> Bool {
+        kind == "Series" && ["grid", "list", "season"].contains(view)
+    }
+
     static func titleStateOperation(kind: String, flag: String) -> String? {
         switch kind {
         case "favorite": return flag == "1" ? "favorite-remove" : (flag == "0" ? "favorite-add" : "favorite-check")
@@ -881,9 +885,6 @@ enum PreviewPresentation {
             add("Open in Desktop", ["details"] + selected)
             favorite(selected[0], selected[1])
             playedActions(selected[0], selected[1])
-            if selected[1] == "Episode" && ["resume", "next"].contains(mode) {
-                state("Series Watch State…", "series-watch-check", selected[0], "Episode")
-            }
             if ["resume", "next"].contains(mode) {
                 if ["Episode", "Series"].contains(selected[1]) ||
                     (selected[1] == "Movie" && (Int(selected[2]) ?? 0) > 0) {

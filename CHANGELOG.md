@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.0-beta.3 — feature freeze and final menu cleanup
+
+- Beta.2 accepted 8/8; CI #141 passed. Remove out-of-scope Series Watch State… from Continue Watching episodes and reject legacy Episode-derived bulk routes. Preserve title-level controls and confirmed series actions on Series titles.
+- Invalidate serialized menu caches; retain verified watch summaries after successful favorite-only changes. Add exact CW action inventory/parity and bulk-target scope regression tests. No new features; native QA pending.
+
 ## 2.1.0-beta.2 — title-level Favorites and watch state
 
 - Beta.1 accepted 7/7. Compact heart/checkmark controls in Movie/Series Detail; explicit state actions, keyboard navigation, existing Favorites shortcut and new Cmd+Shift+W. Keep secondary toolbar cleanup.
