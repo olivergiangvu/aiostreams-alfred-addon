@@ -1,4 +1,4 @@
-# Keyboard shortcuts — 2.1.2
+# Keyboard shortcuts — 2.1.3
 
 [Home](../README.md) · [User guide](USER-GUIDE.md)
 
@@ -13,7 +13,7 @@ In Alfred Preferences → Workflows → AIOStreams Add-on, open the native Hotke
 | ⌘L / ⌘1 | Focus Search / restore previous search |
 | ⌘2 / ⌘3 | Continue Watching / Catalogs |
 | ⌘4 / ⌘5 | Favorites / Pinned Catalogs |
-| ⌘P | Contextual Play / Resume |
+| ⌘P | Contextual Play / Resume / Replay |
 | ⌘S / ⌘D | Sources / Desktop details |
 | ⌘⇧A | More Actions for selected item |
 | ⌘⇧B | Toggle title Favorite |

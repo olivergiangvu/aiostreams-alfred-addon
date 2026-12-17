@@ -4,9 +4,7 @@
 
 A keyboard-first macOS companion for AIOStreams. Search movies and shows, manage your library, choose sources and hand off playback to AIOStreams Desktop.
 
-[![Stable](https://img.shields.io/badge/Stable-v2.1.2-7253c6)](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.1.2)
-
-**[Download Stable 2.1.2](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v2.1.2/AIOStreams-Addon-2.1.2.alfredworkflow)** · [User guide](docs/USER-GUIDE.md) · [Screenshots](docs/screenshots/README.md)
+**[Download the latest published Stable](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/latest)** · [User guide](docs/USER-GUIDE.md) · [Screenshots](docs/screenshots/README.md)
 
 ![Continue Watching with native context menu](docs/screenshots/2.1.0-continue-watching.webp)
 
@@ -31,7 +29,11 @@ No Terminal, Python or Xcode needed for the released installer. Set your optiona
 - Explore More Like This, cast/crew and filmographies.
 - Refresh the current screen, retain selection where possible and reuse cached artwork.
 
-## Current release — 2.1.2
+## 2.1.3 — Watch-state hotfix
+
+Keep movie and episode watch history independent of active rewatch positions. Detail playback labels distinguish Play, Resume with position, and Replay. Continue Watching show posters use verified series completion instead of an individual episode's watched state. Completed movies remain dismissible from Continue Watching without resetting watch history. See [2.1.3 release notes](docs/RELEASE-NOTES-2.1.3.md).
+
+### 2.1.2 — Continuous Seasons
 
 Browse all seasons in a continuous horizontal poster rail, with trackpad scrolling, arrow-key selection and restored season focus. Open episodes or the contextual menu without switching pages. Watch badges and artwork remain visible. Episode lists and long synopses retain their independent scrolling.
 
@@ -69,7 +71,7 @@ See the [complete navigation guide](docs/HOTKEYS.md).
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | [Release verification](docs/RELEASE-CHECKLIST.md) |
 | [Screenshot gallery](docs/screenshots/README.md) | [Development history](docs/history/README.md) |
 
-[Changelog](CHANGELOG.md) · [Release notes](docs/RELEASE-NOTES-2.1.2.md) · [Third-party notices](docs/THIRD-PARTY-NOTICES.md)
+[Changelog](CHANGELOG.md) · [Release notes](docs/RELEASE-NOTES-2.1.3.md) · [Third-party notices](docs/THIRD-PARTY-NOTICES.md)
 
 ## Privacy and compatibility
 

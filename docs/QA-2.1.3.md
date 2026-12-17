@@ -24,3 +24,7 @@ Owner reports completed movies in Continue Watching missing dismissal and showin
 - Midnight Diner CW: no series tick while S3 incomplete; Details and Season rail remain correct. Episode menu and Replay/Resume remain episode-scoped.
 - Ended and fully watched show: verified parent tick and no CW bar, even during episode rewatch; episode list still shows tick + playback bar and offset.
 - Check CW cold/warm artwork, back from Details, explicit refresh, and Movie regression. Unknown parent completion must never show a false tick. No network parent verification in initial CW render.
+
+## Beta.4 acceptance and RC1 freeze
+
+Owner explicitly accepted all 18 checks: B01 Build, CW01 Midnight Diner, CW02 Series Details, CW03 Back/Refresh, CW04 completed series, EP01 unwatched, EP02 watched, EP03 partial, EP04 rewatch, EP05 playback handoff, EP06 context menu, R01 Movie regression; F01 movie dismissal, F02 series dismissal, F03 Specials/unaired, F04 multi-season rail, F05 continuous episodes, F06 general regression. All PASS. Development macOS CI [50123206040](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/50123206040) completed successfully on 047ab433bcd92f79f13fbed8edef05ecd15d5117. Freeze only version metadata and documentation; no runtime logic changes. RC1 exact candidate artifact requires separate owner acceptance. No publication authorized by beta acceptance.

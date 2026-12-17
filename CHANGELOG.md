@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.3 — RC1 candidate
+
+- Beta.4 accepted by owner 18/18 (12 core + 6 final regression); development macOS CI 50123206040 succeeded on `047ab433bcd92f79f13fbed8edef05ecd15d5117`.
+- Freeze the accepted watch-state hotfix with final numeric version and updated documentation only. Movie and episode rewatch positions remain independent of watch history; CW series poster completion is independently verified. No new runtime changes.
+- Exact immutable candidate artifact, RC1 owner acceptance and explicit Stable approval remain required. No publication yet.
+
 ## 2.1.3-beta.4 — CW poster identity and test fixture
 
 - Fix beta.3 season context-menu fixture: declare parent kind Series; keep assertion and route validation.

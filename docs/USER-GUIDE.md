@@ -1,6 +1,6 @@
-# User guide — 2.1.2
+# User guide — 2.1.3
 
-[Home](../README.md) · [Download](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.1.2) · [Shortcuts](HOTKEYS.md)
+[Home](../README.md) · [Download](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/latest) · [Shortcuts](HOTKEYS.md)
 
 ## 1. Install and connect
 
@@ -16,7 +16,7 @@ Right-click targets the clicked item even if another is selected. Cmd+Shift+A op
 
 ## 3. Play and choose sources
 
-Play/Resume or Cmd+P uses the contextual playback action. Continue Watching and Episode List validate the last source handed off by Alfred against current PlaybackInfo; if unavailable, open the native picker. This is not Desktop source-history synchronization. Cmd+S always opens Sources; Cmd+D opens Desktop details. Source lookup is cancellable and unaired episodes cannot start playback. In Sources, Cmd+F filters, Cmd+Shift+F clears, and focused Cmd+C copies the exact source link.
+Play, Resume, Replay or Cmd+P uses the contextual playback action. Movie and episode details show the active resume offset when available; Replay starts a completed item without an active position from the beginning. A watched movie or episode can retain its checkmark while an active rewatch has its own progress bar. Continue Watching and Episode List validate the last source handed off by Alfred against current PlaybackInfo; if unavailable, open the native picker. This is not Desktop source-history synchronization. Cmd+S always opens Sources; Cmd+D opens Desktop details. Source lookup is cancellable and unaired episodes cannot start playback. In Sources, Cmd+F filters, Cmd+Shift+F clears, and focused Cmd+C copies the exact source link.
 
 [Source picker and cinematic loading examples](screenshots/README.md#20-feature-gallery)
 
@@ -33,6 +33,8 @@ The heart on Movie/Series Details changes the title's server Favorite (Cmd+Shift
 Episode List scrolls continuously inside the selected season. The episode synopsis has its own scrollable reader. Scroll over the description to read long text; changing episodes resets the reader to the top. From the episode list, Right reaches Play and Right again reaches the synopsis. Left returns to the list. Text can be selected without opening a new screen. Mark Watched/Unwatched affects the chosen episode; Mark Watched Until Here uses the native server endpoint and may include preceding regular seasons. Back from Sources restores the selected episode. Cmd+Up returns to Seasons. Other grids retain pagination.
 
 Remove from Continue Watching is one action, not Mark Unwatched: for an episode it clears the relevant resume point if present and drops the parent series; for movies it clears resume. It does not bulk-clear other episode resume points. Some operations require native server capabilities; unsupported or partially failed actions report status.
+
+Continue Watching represents a show visually while playback and context actions target its selected episode. The show poster's checkmark requires verified completed series state; a completed show does not show an episode rewatch progress bar on that poster. In Episode List the selected episode keeps its own watched checkmark, resume offset and playback progress. Series and season completion are independent of rewatch position.
 
 Regular-season watch progress excludes Specials, which retain their own counts. A number denotes aired unwatched episodes, a clock indicates only future episodes remain, and completed terminal series use a checkmark. Unverified progress is withheld.
 
