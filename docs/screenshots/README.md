@@ -1,10 +1,10 @@
 # Product screenshots
 
-[Home](../../README.md) · [Stable v2.1.1](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.1.1) · [User guide](../USER-GUIDE.md)
+[Home](../../README.md) · [Stable v2.1.2](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.1.2) · [User guide](../USER-GUIDE.md)
 
 ## 2.1.0 feature gallery
 
-These captures remain representative of 2.1.1; original version labels retained.
+Historical captures with original version labels retained. The 2.1.2 season rail scrolls horizontally without paging; 2.1.1 introduced the scrollable episode synopsis. New 2.1.2 screenshots are not included yet.
 
 Three original owner-provided acceptance captures from the exact installer promoted to Stable. Original version labels are preserved. Timing and watch progress are examples.
 

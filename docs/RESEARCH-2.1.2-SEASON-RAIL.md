@@ -13,3 +13,7 @@ References: https://www.alfredapp.com/help/alfredui/components/dataview/ and htt
 ## PoC acceptance and integration beta
 
 Owner QA 5/5 passed: trackpad, left/right, auto-scroll, Return/click and independent context identity. Beta 1 replaces only the season rail with local HTML; bridge validates per-render UUID, current request and membership. First click selects, selected click or Return opens; context menu uses existing native popup anchor. No extra season API or playback on selection. Bounded season artwork batch is awaited on cold loads to avoid replacing active HTML; missing images use placeholders. Verify warm/cold timings and native focus/Back/Refresh. No full runtime claim until Mac QA.
+
+## Integration acceptance
+
+Owner QA 8/8 PASS and macOS CI #145 passed. The horizontal rail is accepted for 2.1.2; final numeric RC artifact still requires owner approval. Live TV 3.0 remains separate research.

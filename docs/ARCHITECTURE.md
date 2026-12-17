@@ -1,4 +1,4 @@
-# Current architecture — 2.1.1
+# Current architecture — 2.1.2
 
 The active product is the native Alfred 6 companion, not the inherited Popped runtime.
 
@@ -71,4 +71,4 @@ Episode metadata is fetched in server batches of up to 100, bounded to 2,000, an
 Warm CW refresh restores the existing snapshot before guarded live revalidation. Parent favorite states are account-scoped, cached for 60 seconds, with a bounded optional 1.2-second batch timeout; unknown state is not guessed. Successful favorite-only changes preserve verified watch-summary cache. Actual watch mutations invalidate affected caches. Active temporary browse/detail cache schemas are v11/v3. Persistent preferences, pins, remembered source choices and artwork remain separate from temporary request data.
 
 
-Episode synopsis (2.1.1): native read-only textarea uses already loaded episode Overview, resets on selection and adds no metadata request. Season cards still use six-item pages; horizontal rail feasibility is tracked separately.
+Episode synopsis (2.1.1): native read-only textarea uses already loaded episode Overview, resets on selection and adds no metadata request. Season cards use a continuous horizontal WebKitView rail. All season metadata is reused from the existing request. Local HTML embeds bounded cached JPEG data, with no remote web content. Per-render token, current request and season membership validate fragment events. Existing native actions handle opening and context menus. Cold season artwork uses a bounded batch before rendering, while header artwork remains progressive. Other grids keep pagination.

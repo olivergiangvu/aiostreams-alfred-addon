@@ -1,8 +1,12 @@
 # Changelog
 
+## 2.1.2 — release candidate
+
+- Beta 1 accepted by owner 8/8, macOS CI #145 passed. Freeze the accepted runtime with final numeric version and updated user documentation. Separate acceptance of the exact RC artifact required before publication.
+
 ## 2.1.2-beta.1 — continuous horizontal season rail
 
-- Owner approved isolated horizontal WebKit PoC 5/5. Replace season pages with fixed-width horizontally scrollable cards, local selection and explicit open, validated native context bridge, and existing watch badges/artwork. Remove season paging only. Cold artwork uses a bounded batch before rail render to avoid scroll-resetting updates. Native integration QA pending; Stable 2.1.1 remains unchanged.
+- Owner approved isolated horizontal WebKit PoC 5/5. Replace season pages with fixed-width horizontally scrollable cards, local selection and explicit open, validated native context bridge, and existing watch badges/artwork. Remove season paging only. Cold artwork uses a bounded batch before rail render to avoid scroll-resetting updates. Native integration QA passed 8/8; Stable 2.1.1 remains unchanged until promotion.
 
 ## 2.1.1 — Stable (2026-12-17)
 

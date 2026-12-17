@@ -4,13 +4,13 @@
 
 A keyboard-first macOS companion for AIOStreams. Search movies and shows, manage your library, choose sources and hand off playback to AIOStreams Desktop.
 
-[![Stable](https://img.shields.io/badge/Stable-v2.1.1-7253c6)](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.1.1)
+[![Stable](https://img.shields.io/badge/Stable-v2.1.2-7253c6)](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.1.2)
 
-**[Download Stable 2.1.1](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v2.1.1/AIOStreams-Addon-2.1.1.alfredworkflow)** · [User guide](docs/USER-GUIDE.md) · [Screenshots](docs/screenshots/README.md)
+**[Download Stable 2.1.2](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v2.1.2/AIOStreams-Addon-2.1.2.alfredworkflow)** · [User guide](docs/USER-GUIDE.md) · [Screenshots](docs/screenshots/README.md)
 
 ![Continue Watching with native context menu](docs/screenshots/2.1.0-continue-watching.webp)
 
-*Actual 2.1.0 release-candidate capture; the same installer was promoted unchanged to Stable.*
+*Historical 2.1.0 capture; original version label retained. Current season navigation is continuous rather than paginated.*
 
 ## Install
 
@@ -30,6 +30,10 @@ No Terminal, Python or Xcode needed for the released installer. Set your optiona
 - Resume a remembered source when still available, or inspect video, audio and subtitle details in the source picker.
 - Explore More Like This, cast/crew and filmographies.
 - Refresh the current screen, retain selection where possible and reuse cached artwork.
+
+## New in 2.1.2
+
+Browse all seasons in a continuous horizontal poster rail, with trackpad scrolling, arrow-key selection and restored season focus. Open episodes or the contextual menu without switching pages. Watch badges and artwork remain visible. Episode lists and long synopses retain their independent scrolling.
 
 ## New in 2.1.1
 
@@ -65,7 +69,7 @@ See the [complete navigation guide](docs/HOTKEYS.md).
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | [Release verification](docs/RELEASE-CHECKLIST.md) |
 | [Screenshot gallery](docs/screenshots/README.md) | [Development history](docs/history/README.md) |
 
-[Changelog](CHANGELOG.md) · [Release notes](docs/RELEASE-NOTES-2.1.1.md) · [Third-party notices](docs/THIRD-PARTY-NOTICES.md)
+[Changelog](CHANGELOG.md) · [Release notes](docs/RELEASE-NOTES-2.1.2.md) · [Third-party notices](docs/THIRD-PARTY-NOTICES.md)
 
 ## Privacy and compatibility
 

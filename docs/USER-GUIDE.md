@@ -1,6 +1,6 @@
-# User guide — 2.1.1
+# User guide — 2.1.2
 
-[Home](../README.md) · [Download](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.1.1) · [Shortcuts](HOTKEYS.md)
+[Home](../README.md) · [Download](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.1.2) · [Shortcuts](HOTKEYS.md)
 
 ## 1. Install and connect
 
@@ -22,7 +22,9 @@ Play/Resume or Cmd+P uses the contextual playback action. Continue Watching and 
 
 ## 4. Manage your library
 
-![Series Details](screenshots/2.1.0-series-detail.webp)
+![Series Details — historical 2.1.0 capture](screenshots/2.1.0-series-detail.webp)
+
+On Series Details, scroll horizontally across all seasons or use Left/Right to select. Return opens the selected season; clicking a different season selects it, and clicking the selected season opens it. Right-click opens the contextual action for the clicked season. The selected season is brought into view when opening the rail or returning from Episode List. Season paging is no longer required.
 
 The heart on Movie/Series Details changes the title's server Favorite (Cmd+Shift+B). The header heart opens Favorites instead. The checkmark changes the title's watched state (Cmd+Shift+W). Whole-series watch changes require confirmation and may affect specials and unaired episodes under server semantics. Use a test title if unsure. Catalog pins are local (Cmd+Shift+P).
 

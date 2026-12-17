@@ -1,4 +1,4 @@
-# Keyboard shortcuts — 2.1.1
+# Keyboard shortcuts — 2.1.2
 
 [Home](../README.md) · [User guide](USER-GUIDE.md)
 
@@ -22,7 +22,7 @@ In Alfred Preferences → Workflows → AIOStreams Add-on, open the native Hotke
 | ⌘⇧M | More Like This |
 | ⌘R | Refresh current view |
 | ⌘[ | Back |
-| ⌘← / ⌘→ | Page supported collections (not Episode List) |
+| ⌘← / ⌘→ | Page supported collections (not Seasons or Episodes) |
 | ⌘↑ | Return to Seasons from Episode List |
 | ⌘⇧↑ / ⌘⇧↓ | Focus header / footer |
 | ⌘K | Contextual shortcut directory |
@@ -36,7 +36,7 @@ In Alfred Preferences → Workflows → AIOStreams Add-on, open the native Hotke
 
 ## Physical navigation
 
-Use arrows and Return across the toolbar, grids, lists and visible detail controls. Right from Search enters the toolbar; Left from the first toolbar control returns to Search. Up/Down moves between sections; empty collections fall back to Back. Episode List scrolls continuously across the season. From the list, Right reaches Play, then Right reaches the synopsis reader. Left from the reader returns to the list; Tab advances, Shift+Tab returns to Play. Native reader scrolling is independent of episode selection. Source Filter Right reaches available filter/selector controls. Plain Right in input/filter fields may be reserved for navigation; use editing modifiers where supported. The long-text reader retains native scrolling.
+Use arrows and Return across the toolbar, grids, lists and visible detail controls. Right from Search enters the toolbar; Left from the first toolbar control returns to Search. Up/Down moves between sections; empty collections fall back to Back. Season posters scroll horizontally; Left/Right selects, Return opens, and Up/Down moves between sections. Episode List scrolls continuously across the season. From the list, Right reaches Play, then Right reaches the synopsis reader. Left from the reader returns to the list; Tab advances, Shift+Tab returns to Play. Native reader scrolling is independent of episode selection. Source Filter Right reaches available filter/selector controls. Plain Right in input/filter fields may be reserved for navigation; use editing modifiers where supported. The long-text reader retains native scrolling.
 
 Cancel source loading or close shortcut help before refreshing. The in-app Cmd+K directory is authoritative for the current screen.
 
