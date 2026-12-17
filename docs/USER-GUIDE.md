@@ -1,6 +1,6 @@
 # User guide — AIOStreams Add-on
 
-[Home](../README.md) · [Download](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.0.4) · [Full shortcuts](HOTKEYS.md)
+[Home](../README.md) · [Download](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.1.0) · [Full shortcuts](HOTKEYS.md)
 
 ## 1. Install and connect
 
@@ -44,7 +44,7 @@ Favorites are stored on the server; Pinned Catalogs are local. Favorite the pare
 
 Since 2.0.2, cinematic loading uses one window-level backdrop, hiding underlying content until lookup completes or is cancelled.
 
-On the episode list, Return, a confirmed click, Play/Resume and Cmd+P use the same remembered-source validation as Continue Watching. A remembered source is reused only when it still appears in the episode's current source list; otherwise the native source picker opens. Cinematic loading is cancellable. Sources (Cmd+S) always opens the picker; Desktop (Cmd+D) explicitly opens Desktop details. Back from Sources restores the episode and page. Unaired episodes cannot start playback.
+On the episode list, Return, a confirmed click, Play/Resume and Cmd+P use the same remembered-source validation as Continue Watching. A remembered source is reused only when it still appears in the episode's current source list; otherwise the native source picker opens. Cinematic loading is cancellable. Sources (Cmd+S) always opens the picker; Desktop (Cmd+D) explicitly opens Desktop details. Back from Sources restores the selected episode. Unaired episodes cannot start playback.
 
 ## 3. Personalize
 
@@ -67,3 +67,7 @@ Press Cmd+R to retrieve fresh server data for the active view, rather than navig
 ### Refresh feedback and cached posters (2.0.4)
 
 An accepted Cmd+R displays a purple Refreshing indicator in the heading area until the request finishes, without blanking the existing browse/detail content. Sources retains the cancelable loading screen. Finish/error feedback appears in the footer. Back to cached search/catalog pages restores available poster images directly from disk.
+
+## Native actions and continuous episodes (2.1.0)
+
+Right-click the item you want to act on, even if another item is selected. Cmd+Shift+A opens More Actions for the keyboard selection. Menu labels reflect known watched, favorite and pinned states. If parent favorite state is unavailable, Favorites… reads the state before offering the explicit action. Movie/Series Details includes a heart and checkmark; Cmd+Shift+W opens or changes the title watch state. Whole-series watch changes require confirmation and use the server's native bulk semantics, which may include specials and unaired episodes. Episode actions affect only that episode except Mark Watched Until Here, which uses the server's native endpoint and may include earlier regular seasons. Remove from Continue Watching clears the relevant resume point and, for a series, uses native drop support; it is not Mark Unwatched. Unsupported server operations report an error. Scroll through the whole selected season without page buttons; other grids retain pagination. Warm Continue Watching refresh keeps the existing shelf visible while revalidating server state.

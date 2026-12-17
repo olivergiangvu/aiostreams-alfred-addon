@@ -4,9 +4,9 @@
 
 Find your next movie or episode, browse catalogs and choose a stream from a keyboard-first macOS window. Playback opens in AIOStreams Desktop.
 
-[![Stable](https://img.shields.io/badge/Stable-v2.0.4-7253c6)](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.0.4)
+[![Stable](https://img.shields.io/badge/Stable-v2.1.0-7253c6)](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.1.0)
 
-**[Download Alfred workflow](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v2.0.4/AIOStreams-Addon-2.0.4.alfredworkflow)** · [User guide](docs/USER-GUIDE.md) · [Keyboard shortcuts](docs/HOTKEYS.md)
+**[Download Alfred workflow](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v2.1.0/AIOStreams-Addon-2.1.0.alfredworkflow)** · [User guide](docs/USER-GUIDE.md) · [Keyboard shortcuts](docs/HOTKEYS.md)
 
 ![More Like This recommendations](docs/screenshots/2.0.0-beta.5-similar.webp)
 
@@ -28,6 +28,14 @@ Find your next movie or episode, browse catalogs and choose a stream from a keyb
 - More Like This recommendations, cast/crew profiles and filmography browsing.
 - Keyboard-first physical navigation across search, toolbar, content, filters, settings and footer; focus restoration skips unavailable controls.
 - Contextual refresh for Sources and More Like This, and improved empty-state navigation.
+
+## New in 2.1.0
+
+- Native right-click menus target the clicked item independently of keyboard selection; Cmd+Shift+A opens More Actions for the selected item.
+- State-aware Favorites, watched/unwatched, catalog pin/unpin and a single Continue Watching removal action.
+- Compact heart and watch-state icons on Movie/Series Details; confirmed full-series watch changes, and Mark Watched Until Here on aired episodes.
+- Continuous scrolling through an entire season's Episode List; no episode-page buttons.
+- Simplified header, retained keyboard shortcuts, cache-first Continue Watching refresh and bounded parent-series favorite lookups.
 
 ## New in 2.0.4
 
@@ -65,7 +73,10 @@ No Terminal or compiler is needed for the prebuilt package. Use the same server 
 | ⌘2 | Continue Watching |
 | ⌘3 | Catalogs |
 | ⌘4 / ⌘5 | Favorites / Pinned Catalogs |
-| ⌘R | Refresh Sources / More Like This |
+| ⌘R | Refresh current screen |
+| ⌘⇧A | More Actions for selected item |
+| ⌘⇧B | Toggle Favorites |
+| ⌘⇧W | Movie/Series Details watch state |
 | ⌘⇧M | More Like This from title details |
 | ⌘⇧↑ / ⌘⇧↓ | Focus header / footer |
 | ⌘K | Keyboard directory |

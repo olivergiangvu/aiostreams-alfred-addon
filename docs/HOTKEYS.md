@@ -43,7 +43,7 @@ Focused Cmd+C or the row copy icon copies the exact source link in Sources; in I
 - Cmd+Shift+M: More Like This from Movie/Series Details. Cmd+R refreshes the active screen. Cmd+Left/Right pages locally; Cmd+[ returns.
 - Right from global Search enters toolbar; Left from first toolbar button returns to Search. Cmd+Shift+Up focuses current header; Cmd+Shift+Down focuses footer Back.
 - First-row Up returns to the appropriate header; bottom-row Down reaches footer or enabled local pager. Footer Up restores valid entry focus.
-- Catalog Filter Right reaches Pin/Unpin if enabled; Source Filter Right reaches Clear Filter or Desktop selector. Empty collections route to Back. Help restores valid prior focus.
+- Catalog pin/unpin is available via More Actions or Cmd+Shift+P; Source Filter Right reaches Clear Filter or Desktop selector. Empty collections route to Back. Help restores valid prior focus.
 - Plain Right in global Search and local filters is reserved for navigation; use editing modifiers where supported. Read-only long-text reader retains native scrolling.
 
 Historical Alpha/Beta navigation notes remain available in Git history.
@@ -52,6 +52,6 @@ Historical Alpha/Beta navigation notes remain available in Git history.
 
 Cmd+R refreshes the current data-backed view: Search, Continue Watching, Catalogs and catalog contents, Favorites, Series/Movie Details, Episodes, Info, Person Profile, Filmography, More Like This and Sources. Settings reloads local preferences. Source loading and shortcut help remain protected; cancel/close first. Artwork cache and account credentials are retained.
 
-## 2.1.0 Alpha.1
+## 2.1.0 contextual actions
 
-Cmd+Shift+A opens the selected item's native More Actions menu. Right-click on data collections exposes a read-only QA selection probe. All existing shortcuts and buttons remain unchanged during this proof of concept.
+Cmd+Shift+A opens More Actions for the selected item; right-click targets the clicked item independently. Cmd+Shift+B toggles title Favorites, Cmd+Shift+P toggles catalog pin, and Cmd+Shift+W is the Movie/Series Details watch-state action. The heart and checkmark participate in physical arrow navigation. Whole-series watch changes require confirmation. Episode List scrolls continuously; Cmd+Left/Right no longer pages episodes, while other collections retain paging. Cmd+Up returns to Seasons from Episode List. Existing playback, Sources, Desktop, Info and More Like This shortcuts remain available.

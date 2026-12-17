@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.0 — frozen release candidate (not published)
+
+- Beta.3 accepted by owner 8/8; CI #142 succeeded. Freeze the accepted runtime with final numeric version, updated user guide and shortcut documentation, and versioned release notes. Exact candidate artifact must be accepted before promotion. No runtime feature changes beyond version metadata. Stable 2.0.4 remains public.
+
 ## 2.1.0-beta.3 — feature freeze and final menu cleanup
 
 - Beta.2 accepted 8/8; CI #141 passed. Remove out-of-scope Series Watch State… from Continue Watching episodes and reject legacy Episode-derived bulk routes. Preserve title-level controls and confirmed series actions on Series titles.
