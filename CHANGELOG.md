@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.0-alpha.4.1 — header and refresh refinement
+
+- Owner accepted 7/8 Alpha.4 QA; header remains open. Isolate hidden legacy controls from actual toolbar layout, explicitly budget button widths, preserve full Continue Watching text and search space. No action/shortcut changes.
+- Warm Continue Watching refresh restores cached shelf before background revalidation; prioritize metadata over artwork on refresh. Parallelize parent favorite lookup with local artwork work. No claim of measured speedup yet.
+
 ## 2.1.0-alpha.4 — toolbar migration candidate
 
 - Alpha.3 accepted by owner 8/8; macOS CI 50028089291 passed. Move browse Details/Desktop/Sources, favorite toggle, catalog pin, and detail/episode Sources/Desktop out of visible button rows. Preserve global shortcuts and primary structural controls, widen Continue Watching, reclaim Search space, and route focus through More Actions. Legacy controls stay hidden for schema compatibility. Native QA pending.

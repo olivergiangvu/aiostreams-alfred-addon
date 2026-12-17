@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.1.0-alpha.4"
+VERSION = "2.1.0-alpha.4.1"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -101,8 +101,8 @@ def ui():
                         "searchAll", "searchMovies", "searchShows", "catalogFavorite",
                         "sourceFilter", "sourceFilterClear", "previousPage", "nextPage", "diagnosticCopy", "heroSeasonBack")
     secondary_widths = {
-        "resume": 158, "catalogs": 80, "watchlist": 36, "pinnedCatalogs": 36, "moreActions": 36,
-        "details": 36, "desktop": 36, "sources": 36, "watchToggle": 36, "settingsButton": 36,
+        "resume": 166, "catalogs": 76, "watchlist": 32, "pinnedCatalogs": 32, "moreActions": 32,
+        "details": 36, "desktop": 36, "sources": 36, "watchToggle": 36, "settingsButton": 32,
         "searchAll": 52, "searchMovies": 68, "searchShows": 64, "personProfile": 83,
         "cat-all": 113, "cat-series": 122, "cat-movies": 122, "cat-collections": 147,
         "cat-other": 116, "cat-favorites": 125, "catalogFavorite": 110,
@@ -207,7 +207,7 @@ def ui():
         if identifier in ("details", "desktop", "sources", "settingsButton", "watchlist", "watchToggle", "pinnedCatalogs", "find"):
             return button(identifier, "", command,
                           image={"type": "symbol", "src": symbol, "size": {"width": 16}},
-                          constraints={"size": {"width": 36, "height": 28}},
+                          constraints={"size": {"width": secondary_widths.get(identifier, 36), "height": 28}},
                           accessibility={"label": title}, **props)
         return button(identifier, title, command, accessibility={"label": title}, **props)
     def picture_frame(frame_id, image_id, width, height, placeholder=None, badge=None):
@@ -331,13 +331,16 @@ def ui():
         icon_button("catalogs", "Catalogs", "square.grid.2x2", action("catalogs", "")),
         icon_button("watchlist", "Favorites", "heart", action("watchlist")),
         icon_button("pinnedCatalogs", "Pinned Catalogs", "pin", action("catalogs", "", "favorites")),
+        button("moreActions", "", more_actions, image={"type": "symbol", "src": "ellipsis.circle", "size": {"width": 16}}, constraints={"size": {"width": 32, "height": 28}}),
+        icon_button("settingsButton", "Settings", "gearshape", settings_action)
+    ], id="navigationToolbar", spacing=5, constraints={"size": {"height": 30}})
+    # Keep legacy action IDs for runtime compatibility outside the visible row.
+    migrated_header = view("stack", [
         icon_button("details", "Details", "info.circle", dispatch("hero"), hidden=True),
         icon_button("desktop", "Desktop", "display", dispatch("details"), hidden=True),
         icon_button("sources", "Sources", "list.bullet.rectangle", dispatch("sources"), hidden=True),
-        icon_button("watchToggle", "Add / remove Favorites", "plusminus.circle", watch_toggle, hidden=True),
-        button("moreActions", "", more_actions, image={"type": "symbol", "src": "ellipsis.circle", "size": {"width": 16}}, constraints={"size": {"width": 36, "height": 28}}),
-        icon_button("settingsButton", "Settings", "gearshape", settings_action)
-    ], id="navigationToolbar", spacing=6, constraints={"size": {"height": 30}})
+        icon_button("watchToggle", "Add / remove Favorites", "plusminus.circle", watch_toggle, hidden=True)
+    ], id="migratedHeaderControls", hidden=True)
     row = view("border", [
         region(label("rowTitle", size=14, weight="semibold"), "top", {"height": 24}),
         region(label("rowSubtitle", size=12, secondary=True), "centre")
@@ -936,7 +939,7 @@ def ui():
     ], id="headingZone")
     root = inline("vertical", [
         view("border", [
-            region(toolbar, "right", {"width": 416}, left=12),
+            region(toolbar, "right", {"width": 410}, left=10),
             region(view("stack", [
                 view("border", [
                     region(icon_button("find", "Submit search", "magnifyingglass", submit_search), "right", {"width": 36}, left=4),
@@ -977,6 +980,7 @@ def ui():
             {"type": "imageview", "id": "sourceLoadingBackdrop", "resize": "fill", "hidden": True},
             view("stack", [], id="sourceLoadingWash", background="#101018B8", hidden=True)
         ], id="loadingBackdropLayer", background="#16161E", hidden=True),
+        migrated_header,
         root
     ], id="root", cliptobounds=True,
         events=[event("preload", action("init", "{var:query}")),
@@ -1418,6 +1422,15 @@ def validate_navigation_layout(document):
         assert components[identifier]["hidden"] is True
         assert components[identifier + "ArrowZone"]["hidden"] is True
     assert not components["moreActionsSecondaryZone"].get("hidden", False)
+    header_order = ("resume", "catalogs", "watchlist", "pinnedCatalogs", "moreActions", "settingsButton")
+    header = components["navigationToolbar"]
+    assert [child["id"] for child in header["components"]] == [identifier + "SecondaryZone" for identifier in header_order]
+    assert not {"details", "desktop", "sources", "watchToggle"}.intersection(toolbar_ids)
+    assert components["migratedHeaderControls"]["hidden"] is True
+    assert components["resume"]["text"] == "Continue Watching"
+    widths = [components[identifier + "SecondaryZone"]["constraints"]["size"]["width"] for identifier in header_order]
+    assert widths == [166, 76, 32, 32, 32, 32]
+    assert sum(widths) + header["spacing"] * (len(widths) - 1) <= header["constraints"]["size"]["width"]
     scoped = {entry["shortcut"]: entry["action"] for entry in components["searchInputZone"]["shortcuts"]}
     assert "↩" not in scoped and "↩" not in global_keys
     assert [e["triggers"] for e in components["search"]["events"]] == ["actioned"]

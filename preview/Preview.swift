@@ -1376,7 +1376,8 @@ enum PreviewPrefetch {
         let diagnostics = page.Items.filter(diagnostic).count
         let media = page.Items.filter { !diagnostic($0) }
         let parentIDs = media.filter { $0.Type == "Episode" }.compactMap { $0.SeriesId }.compactMap { try? AIOStreamsLink.normalizedID($0) }
-        let parentFavorites = parentIDs.isEmpty ? [:] : ((try? await client.favoriteStates(itemIDs: parentIDs)) ?? [:])
+        // Parent state lookup overlaps local artwork work instead of serializing it.
+        async let parentLookup: [String: Bool] = parentIDs.isEmpty ? [:] : ((try? await client.favoriteStates(itemIDs: parentIDs)) ?? [:])
         if requestID.map(PreviewRequest.current) == true {
             for item in media.prefix(12) { PreviewArtwork.rememberSourceContext(item, account: account) }
         }
@@ -1389,6 +1390,7 @@ enum PreviewPrefetch {
         }
         let artwork = grid ? await artworkStore.paths(for: media, cacheOnly: progressive, watchSummaries: watchSummaries) : [:]
         if !grid { artworkStore.session.finishTasksAndInvalidate() }
+        let parentFavorites = await parentLookup
         let neutralBackdrop = neutralBrowseBackdrop()
         var jobs: [UI] = []
         var seen = Set<String>()
@@ -2897,8 +2899,16 @@ enum PreviewPrefetch {
             case "grid", "list":
                 let selected = a[0] == "grid" ? a[4] : a[14]
                 if ["resume", "next"].contains(a[1]), let requestID {
-                    // Explicit CW refresh requests fresh Resume/Next Up and
-                    // retains the previous complete snapshot if the server fails.
+                    // Warm refresh immediately restores the existing shelf, then
+                    // revalidates both server sources on the existing guarded pulse.
+                    if let cached = PreviewContinueSnapshot.load(account), !cached.items.isEmpty {
+                        var result = await renderContinue(cached, offset: page, account: account, client: client,
+                            requestID: requestID, expand: true, notice: "Refreshing watch state…")
+                        result = restoreBrowseSelection(result, preferred: selected)
+                        // Do not queue cold artwork ahead of an explicit data refresh.
+                        result["pulse"] = continueExpansionPulse()
+                        return result
+                    }
                     return await expandContinue(requestID: requestID, offset: page, selected: selected)
                 }
                 let result = try await handle(["back", a[1], a[2], String(page)], requestID: requestID)
