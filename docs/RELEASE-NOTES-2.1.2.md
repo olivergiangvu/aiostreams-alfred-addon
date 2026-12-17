@@ -13,4 +13,4 @@ Import as an update using the same workflow identity. Existing settings, authent
 
 ## Validation
 
-Owner PoC 5/5 and Beta 1 QA 8/8 passed. macOS CI #145 (50084616237) succeeded. Final numeric-version candidate requires separate owner acceptance before promotion. No rebuild after acceptance. Package provenance: BUILD-INFO.txt and SHA256SUMS.txt. Live TV 3.0 remains separate research.
+Owner PoC 5/5 and Beta 1 QA 8/8 passed. macOS CI #145 (50084616237) succeeded. Owner accepted exact RC1 4/4; published 2026-12-17. See RELEASE-CHECKLIST.md. Released assets are immutable. No rebuild after acceptance. Package provenance: BUILD-INFO.txt and SHA256SUMS.txt. Live TV 3.0 remains separate research.

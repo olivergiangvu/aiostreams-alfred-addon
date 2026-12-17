@@ -1,0 +1,11 @@
+{
+  "version": "2.1.2",
+  "owner_approved": true,
+  "candidate_sha": "530f28abda1550af9d3dbab98ff95e75e1e40a66",
+  "main_before": "d737009ed763dbc2148e1541e2d8a815074d72a4",
+  "run_id": 50087267631,
+  "run_attempt": 2,
+  "artifact_id": 17131794418,
+  "artifact_digest": "sha256:33e805ee5254e4d0a807de622ca63ab668628de88e594ee250884fca380fb0c7",
+  "installer_sha256": "f7c4787e5b7ea341007b2e52ef8697a4aad78b3ac43c70af5d773bb3825ffc20"
+}

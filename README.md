@@ -31,15 +31,15 @@ No Terminal, Python or Xcode needed for the released installer. Set your optiona
 - Explore More Like This, cast/crew and filmographies.
 - Refresh the current screen, retain selection where possible and reuse cached artwork.
 
-## New in 2.1.2
+## Current release — 2.1.2
 
 Browse all seasons in a continuous horizontal poster rail, with trackpad scrolling, arrow-key selection and restored season focus. Open episodes or the contextual menu without switching pages. Watch badges and artwork remain visible. Episode lists and long synopses retain their independent scrolling.
 
-## New in 2.1.1
+### 2.1.1
 
 Read the full episode synopsis in place with native scrolling and text selection. The synopsis resets when changing episodes; artwork and playback controls stay fixed. No extra metadata request or separate detail screen.
 
-## New in 2.1.0
+### 2.1.0
 
 Native context menus, simplified toolbar, title-level heart/checkmark controls, Mark Watched Until Here, continuous Episode List and faster cache-first Continue Watching refresh. Series-wide watch changes require confirmation. Some actions require native server support.
 

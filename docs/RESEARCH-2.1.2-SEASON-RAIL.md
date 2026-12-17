@@ -17,3 +17,5 @@ Owner QA 5/5 passed: trackpad, left/right, auto-scroll, Return/click and indepen
 ## Integration acceptance
 
 Owner QA 8/8 PASS and macOS CI #145 passed. The horizontal rail is accepted for 2.1.2; final numeric RC artifact still requires owner approval. Live TV 3.0 remains separate research.
+
+Stable 2.1.2 published after RC1 4/4 acceptance. No further feature work on 2.1.x is planned; see the separate 3.0 research.

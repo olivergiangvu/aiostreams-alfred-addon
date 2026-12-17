@@ -1,17 +1,17 @@
-# Release verification — Stable 2.1.1
+# Release verification — Stable 2.1.2
 
-- [x] Beta 1 owner QA 6/6 and CI 50078592188.
+- [x] PoC 5/5, Beta 8/8 and macOS CI #145.
 - [x] RC1 owner acceptance 4/4 on exact immutable installer.
-- [x] Candidate archive, manifest, package identity and all asset checksums verified.
-- [x] Promotion without rebuilding; public Latest, tag and installer digest verified.
+- [x] Archive, manifest, package identity and all five release assets verified.
+- [x] No-rebuild promotion; public Latest, tag and installer digest verified.
 - [ ] Independent clean-machine and Intel runtime certification.
 
-Published 2026-12-17 14:56:06 UTC. [Stable 2.1.1](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.1.1).
+Published 2026-12-17 15:53:32 UTC. [Stable 2.1.2](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.1.2).
 
-- Frozen source: `052c9671868e0938719cc21f8643dd58470dfc4e`
-- [Candidate](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/50080142655), artifact 17128993071
-- [Promotion](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/50081683461)
-- Archive SHA256: `cda31b261399d4b95e1773581192f53e4a2855809855f9897610524e766680b3`
-- Installer SHA256: `4ce9acc7e8fa0b461c430bca14f2229c884e8353089df745ac97a941af6267b1`
+- Frozen source: `530f28abda1550af9d3dbab98ff95e75e1e40a66`
+- [Candidate](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/50087267631), attempt 2, artifact 17131794418
+- [Promotion](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/50094066703)
+- Archive SHA256: `33e805ee5254e4d0a807de622ca63ab668628de88e594ee250884fca380fb0c7`
+- Installer SHA256: `f7c4787e5b7ea341007b2e52ef8697a4aad78b3ac43c70af5d773bb3825ffc20`
 
-[Approval](release-approvals/2.1.1.json) · [Release process](RELEASE-PROCESS.md) · [2.1.0 record](history/RELEASE-CHECKLIST-2.1.0.md)
+[Approval](release-approvals/2.1.2.json) · [Release process](RELEASE-PROCESS.md) · [2.1.1 record](history/RELEASE-CHECKLIST-2.1.1.md)
