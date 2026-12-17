@@ -44,3 +44,12 @@ Owner requested one UX action for Resume and Next Up. Movie clears resume; Serie
 - Real state: one Mark Watched/Unwatched, one Add/Remove Favorites, one Pin/Unpin. Unknown state is not guessed; the corresponding action is omitted until refresh. Episode poster favorites are resolved with a bounded batch lookup of parent Series, not the episode flag. Explicit actions are idempotent, not blind toggles.
 - Episode list has no UI pagination; fetch all server pages (100 per request, max 2000), render one native scrollable list and whole-list summary. Preserve selection and existing progressive artwork. Mark Watched Until Here uses the native capability-gated PlayedUpTo endpoint (includes preceding regular seasons per server semantics); no fallback bulk writes. Test with disposable content.
 - Verify JoJo S02 all 48 rows, crossing E12/E13, scrolling, selection on Back, and unchanged other grids. Toolbar migration remains separate pending acceptance. Native QA pending.
+
+## Alpha.3 acceptance
+
+Owner reported 8/8 PASS: dynamic watched, favorites and pin labels; watched until here; JoJo S02 all 48 episodes with continuous keyboard/trackpad scrolling; source Back selection; unified Continue Watching removal and no regression. Exact accepted source b2f3e24c6e1d735444ed1e6dcfe90ef95112cf36; CI 50028089291 succeeded.
+
+## Alpha.4 — toolbar migration
+
+- Header retains Search, Continue Watching, Catalogs, Favorites navigation, Pinned navigation, More Actions, Settings. Secondary controls (Details on browse, Desktop, Sources, favorite toggle, catalog pin) are hidden with their scopes; primary Play/Resume, Info, More Like This and Seasons remain. Existing keyboard bindings stay.
+- Test header at default/min width, complete CW label, keyboard arrows through ellipsis, no focus traps, no duplicate secondary controls on Movie/Series/Episode/Catalog. Test right-click and Cmd+Shift+A actions, Cmd+I/S/D/P, Cmd+Shift+B/P, Back, source cancel, refresh, info/similar and continuous list. Stable 2.0.4 untouched; native QA pending.

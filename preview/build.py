@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.1.0-alpha.3"
+VERSION = "2.1.0-alpha.4"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -101,7 +101,7 @@ def ui():
                         "searchAll", "searchMovies", "searchShows", "catalogFavorite",
                         "sourceFilter", "sourceFilterClear", "previousPage", "nextPage", "diagnosticCopy", "heroSeasonBack")
     secondary_widths = {
-        "resume": 117, "catalogs": 65, "watchlist": 36, "pinnedCatalogs": 36,
+        "resume": 158, "catalogs": 80, "watchlist": 36, "pinnedCatalogs": 36, "moreActions": 36,
         "details": 36, "desktop": 36, "sources": 36, "watchToggle": 36, "settingsButton": 36,
         "searchAll": 52, "searchMovies": 68, "searchShows": 64, "personProfile": 83,
         "cat-all": 113, "cat-series": 122, "cat-movies": 122, "cat-collections": 147,
@@ -331,9 +331,9 @@ def ui():
         icon_button("catalogs", "Catalogs", "square.grid.2x2", action("catalogs", "")),
         icon_button("watchlist", "Favorites", "heart", action("watchlist")),
         icon_button("pinnedCatalogs", "Pinned Catalogs", "pin", action("catalogs", "", "favorites")),
-        icon_button("details", "Details", "info.circle", dispatch("hero")),
-        icon_button("desktop", "Desktop", "display", dispatch("details")),
-        icon_button("sources", "Sources", "list.bullet.rectangle", dispatch("sources")),
+        icon_button("details", "Details", "info.circle", dispatch("hero"), hidden=True),
+        icon_button("desktop", "Desktop", "display", dispatch("details"), hidden=True),
+        icon_button("sources", "Sources", "list.bullet.rectangle", dispatch("sources"), hidden=True),
         icon_button("watchToggle", "Add / remove Favorites", "plusminus.circle", watch_toggle, hidden=True),
         button("moreActions", "", more_actions, image={"type": "symbol", "src": "ellipsis.circle", "size": {"width": 16}}, constraints={"size": {"width": 36, "height": 28}}),
         icon_button("settingsButton", "Settings", "gearshape", settings_action)
@@ -393,7 +393,7 @@ def ui():
                 arrows.append(shortcut("↩", control["events"][0]["action"]))
             # Keep the original buttons and action events; only add a shortcut scope.
             rows.append(view("stack", [control], id=identifier + "ArrowZone", shortcuts=arrows,
-                             constraints={"size": {"width": widths[index], "height": 30 if episode else 28}}))
+                             hidden=control.get("hidden", False), constraints={"size": {"width": widths[index], "height": 30 if episode else 28}}))
         return rows
     similar_action = action("similar-open", "{var:activeView}", "{var:heroID}", "{var:heroKind}",
                             "{var:heroOriginID}", "{value:seasonGrid.selected.itemID}", "{var:heroOffset}",
@@ -424,8 +424,8 @@ def ui():
     hero_buttons = inline("horizontal", arrow_action_row([
         icon_button("heroPlay", "Play", "play.fill", action("open", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", ""),
                     constraints={"size": {"width": 150, "height": 28}}),
-        icon_button("heroSources", "Sources", "list.bullet.rectangle", action("sources", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", "", "{var:activeView}", "{var:heroSourceTitle}")),
-        icon_button("heroDesktop", "Desktop", "display", action("details", "{var:heroID}", "{var:heroKind}", "{var:heroResume}", "")),
+        icon_button("heroSources", "Sources", "list.bullet.rectangle", action("sources", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", "", "{var:activeView}", "{var:heroSourceTitle}"), hidden=True),
+        icon_button("heroDesktop", "Desktop", "display", action("details", "{var:heroID}", "{var:heroKind}", "{var:heroResume}", ""), hidden=True),
         icon_button("heroMore", "Info", "info.circle", action("hero-info", "{var:heroID}")),
         icon_button("heroSimilar", "More Like This", "square.stack", similar_action)
     ], [150, 75, 75, 50, 130]), spacing=6)
@@ -493,8 +493,8 @@ def ui():
     ], background="#19191D", cornerradius=8, cliptobounds=True)
     episode_controls = inline("horizontal", arrow_action_row([
         button("episodePlay", "Play", hero_activate, tooltip="⌘P", constraints={"size": {"width": 150, "height": 30}}),
-        button("heroEpisodeSources", "Sources", action("sources", *hero_selected, "", "episode", "{value:heroRows.selected.sourceContext}"), tooltip="⌘S"),
-        button("episodeDesktop", "Desktop", action("details", *hero_selected, ""), tooltip="⌘D")
+        button("heroEpisodeSources", "Sources", action("sources", *hero_selected, "", "episode", "{value:heroRows.selected.sourceContext}"), tooltip="⌘S", hidden=True),
+        button("episodeDesktop", "Desktop", action("details", *hero_selected, ""), tooltip="⌘D", hidden=True)
     ], [150, 75, 75], episode=True), spacing=7)
     # Border supports one component per region. Keep title and facts in a
     # sequential vertical header, not several competing top regions.
@@ -675,7 +675,7 @@ def ui():
         region(inline("vertical", [
             sized(view("border", [
                 region(inline("horizontal", [label("catalogSummary", size=11, secondary=True, textalign="right"),
-                    button("catalogFavorite", "Pin / Unpin", catalog_favorite, enabled=False)], spacing=6), "right", {"width": 270}, left=8),
+                    button("catalogFavorite", "Pin / Unpin", catalog_favorite, enabled=False, hidden=True)], spacing=6), "right", {"width": 170}, left=8),
                 region(view("stack", [catalog_filter], id="catalogFilterZone", shortcuts=[
                     shortcut("↑", focus("search")), shortcut("↓", collection_down("catalogRows", "catalogFilter")),
                     shortcut("→", secondary_nav("catalogFilter", "right")),
@@ -936,7 +936,7 @@ def ui():
     ], id="headingZone")
     root = inline("vertical", [
         view("border", [
-            region(toolbar, "right", {"width": 548}, left=16),
+            region(toolbar, "right", {"width": 416}, left=12),
             region(view("stack", [
                 view("border", [
                     region(icon_button("find", "Submit search", "magnifyingglass", submit_search), "right", {"width": 36}, left=4),
@@ -1411,6 +1411,13 @@ def validate_navigation_layout(document):
     toolbar_ids = {node.get("id") for node in walk(components["navigationToolbar"])}
     assert {"search", "find"}.issubset(search_group_ids)
     assert not {"search", "find"}.intersection(toolbar_ids)
+    for identifier in ("details", "desktop", "sources", "watchToggle", "catalogFavorite"):
+        assert components[identifier]["hidden"] is True
+        assert components[identifier + "SecondaryZone"]["hidden"] is True
+    for identifier in ("heroSources", "heroDesktop", "heroEpisodeSources", "episodeDesktop"):
+        assert components[identifier]["hidden"] is True
+        assert components[identifier + "ArrowZone"]["hidden"] is True
+    assert not components["moreActionsSecondaryZone"].get("hidden", False)
     scoped = {entry["shortcut"]: entry["action"] for entry in components["searchInputZone"]["shortcuts"]}
     assert "↩" not in scoped and "↩" not in global_keys
     assert [e["triggers"] for e in components["search"]["events"]] == ["actioned"]

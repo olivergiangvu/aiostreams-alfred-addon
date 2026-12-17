@@ -1047,11 +1047,11 @@ enum PreviewPrefetch {
             case "grid", "list":
                 legend = similarVisible ? "↵ Details · ⌘P Play · ⌘R Refresh · ⌘←/→ Page · ⌘[ Back" : filmographyVisible ? "↵ Details · ⌥1 All · ⌥2 Shows · ⌥3 Movies · ⌥4 Profile · ⌘←/→ Page · ⌘[ Back" : (searchVisible ? "⌥1 All · ⌥2 Shows · ⌥3 Movies · ↵ Open · ⌘S Sources · ⌘←/→ Page" : "⌘1 Search results · ⌘2 Continue Watching · ⌘3 Catalogs · ⌘4 Favorites · ⌘5 Pinned · ↵ Open")
             case "catalogPicker":
-                legend = "↵ Open · ⌘⇧P Pin / Unpin · ⌥1–6 Category · ⌘F Filter · ⌘[ Back"
+                legend = "↵ Open · ⌘⇧P Pin / Unpin · ⌥1–6 Category · ⌘⇧A Actions · ⌘F Filter"
             case "season":
                 legend = "↑↓ Sections · ←→ Select · ↵ Episodes / Action · ⌘P Play / Resume · ⌘⇧M Similar · ⌘[ Back"
             case "hero":
-                legend = "↑↓ Episodes · ←→ List / Actions · ⌘P Play / Resume · ⌘↑ Seasons · ⌘←/→ Page"
+                legend = "↑↓ Episodes · ←→ List / Play · ⌘P Play / Resume · ⌘↑ Seasons · ⌘⇧A Actions"
             case "movie":
                 legend = "⌘P Play / Resume · ⌘S Sources · ⌘I Info · ⌘⇧M Similar · ⌘[ Back"
             case "source":
@@ -1130,7 +1130,7 @@ enum PreviewPrefetch {
             vars["navFooterReturn"] = ""
             let browse = view == "grid" || view == "list"
             var watchControl = ids["watchToggle"] as? UI ?? [:]
-            watchControl["hidden"] = !(browse || ["movie", "season", "hero", "info"].contains(view))
+            watchControl["hidden"] = true
             if browse { watchControl["image"] = ["type": "symbol", "src": "plusminus.circle", "size": ["width": 16]] as UI }
             ids["watchToggle"] = watchControl
             for pager in ["previousPage", "nextPage"] {
@@ -1160,8 +1160,23 @@ enum PreviewPrefetch {
                 updated = true
             }
             var revisedIDs = ids
+            // Compatibility controls remain in the UI schema for their existing
+            // action contracts; they must never become visible or focusable.
+            for id in PreviewPresentation.migratedSecondaryControls.union(PreviewPresentation.migratedDetailControls) {
+                if ids[id] != nil || variables["activeView"] != nil {
+                    var props = ids[id] as? UI ?? [:]
+                    props["hidden"] = true
+                    props["focus"] = false
+                    props["enabled"] = false
+                    revisedIDs[id] = props
+                    if PreviewPresentation.migratedDetailControls.contains(id) {
+                        revisedIDs[id + "ArrowZone"] = ["hidden": true]
+                    }
+                    updated = true
+                }
+            }
             for id in PreviewPresentation.secondaryDynamicControls {
-                guard let props = ids[id] as? UI else { continue }
+                guard let props = revisedIDs[id] as? UI else { continue }
                 if let hidden = props["hidden"] as? Bool {
                     variables["navHidden_" + id] = hidden ? "1" : "0"
                     // All dynamic buttons except the source textfield have a
@@ -3182,7 +3197,7 @@ enum PreviewPrefetch {
                     return refreshed
                 } catch { return update(["status": ["text": message + " · Reopen to refresh display."]]) }
             }
-            return update(["status": ["text": message], "watchToggle": ["image": ["type": "symbol", "src": current ? "plus.circle" : "minus.circle", "size": ["width": 16]]]])
+            return ["variables": ["heroMenuFavorite": current ? "0" : "1"], "update": ["ids": ["status": ["text": message]]]]
         case "resume", "next", "resume-cached":
             return try await continuePage(offset: offset, account: account, client: client, requestID: requestID,
                                           reuseSnapshot: pagingSearch || restoringBack || command == "resume-cached")

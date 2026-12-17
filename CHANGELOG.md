@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.0-alpha.4 — toolbar migration candidate
+
+- Alpha.3 accepted by owner 8/8; macOS CI 50028089291 passed. Move browse Details/Desktop/Sources, favorite toggle, catalog pin, and detail/episode Sources/Desktop out of visible button rows. Preserve global shortcuts and primary structural controls, widen Continue Watching, reclaim Search space, and route focus through More Actions. Legacy controls stay hidden for schema compatibility. Native QA pending.
+
 ## 2.1.0-alpha.3 — dynamic state and continuous episodes
 
 - Replace paired or combined context entries with exact current-state actions; explicit desired-state mutation, verified parent Series favorites, no guessed unknown state. Native watched-up-to for aired episodes.

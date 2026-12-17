@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.1.0-alpha.3"
+    static let version = "2.1.0-alpha.4"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -563,6 +563,9 @@ enum PreviewPresentation {
     }
     // Fixed order shared with the generated shortcut arguments. Flags retain
     // native hidden/enabled state across partial updates (e.g. diagnostics).
+    static let migratedSecondaryControls: Set<String> = ["details", "desktop", "sources", "watchToggle", "catalogFavorite"]
+    static let migratedDetailControls: Set<String> = ["heroSources", "heroDesktop", "heroEpisodeSources", "episodeDesktop"]
+
     static let secondaryDynamicControls = ["details", "desktop", "sources", "watchToggle", "personProfile",
         "searchAll", "searchMovies", "searchShows", "catalogFavorite", "sourceFilter", "sourceFilterClear",
         "previousPage", "nextPage", "diagnosticCopy", "heroSeasonBack"]
@@ -581,13 +584,8 @@ enum PreviewPresentation {
         if help { return "shortcutDone" }
         let search = view == "grid" && mode == "similar" ? "similarSearch" : "search"
         let browse = ["grid", "list"].contains(view)
-        let toolbar = ["resume", "catalogs", "watchlist", "pinnedCatalogs", "details", "desktop",
-                       "sources", "watchToggle", "settingsButton"].filter { id in
-            if blocked.contains(id) { return false }
-            if ["details", "desktop", "sources"].contains(id) { return browse }
-            if id == "watchToggle" { return browse || ["movie", "season", "hero", "info"].contains(view) }
-            return true
-        }
+        let toolbar = ["resume", "catalogs", "watchlist", "pinnedCatalogs", "moreActions", "settingsButton"]
+            .filter { !blocked.contains($0) }
         var categories: [String] = []
         if view == "grid" && ["search", "filmography"].contains(mode) {
             categories = ["searchAll", "searchMovies", "searchShows"]
@@ -631,20 +629,13 @@ enum PreviewPresentation {
             return horizontal(toolbar, from: origin)
         }
         if view == "catalogPicker" {
-            if origin == "catalogFilter", direction == "right" {
-                return blocked.contains("catalogFavorite") ? origin : "catalogFavorite"
-            }
-            if origin == "catalogFavorite" {
-                if direction == "left" { return "catalogFilter" }
-                if direction == "up" { return search }
-                if direction == "down" { return categories.last ?? body }
-                return origin
-            }
+            if origin == "catalogFilter", direction == "right" { return origin }
+            if origin == "catalogFavorite" { return "catalogFilter" }
         }
         if categories.contains(origin) {
             if direction == "up" {
                 if view == "catalogPicker" {
-                    return ["cat-other", "cat-favorites"].contains(origin) && !blocked.contains("catalogFavorite") ? "catalogFavorite" : "catalogFilter"
+                    return "catalogFilter"
                 }
                 return search
             }
@@ -736,9 +727,7 @@ enum PreviewPresentation {
         let similar = view == "grid" && mode == "similar"
         let search = similar ? "similarSearch" : "search"
         let browse = ["grid", "list"].contains(view)
-        var allowed: Set<String> = [search, "resume", "catalogs", "watchlist", "pinnedCatalogs", "settingsButton", "back", "shortcutHelp"]
-        if browse { allowed.formUnion(["details", "desktop", "sources"]) }
-        if browse || ["movie", "season", "hero", "info"].contains(view) { allowed.insert("watchToggle") }
+        var allowed: Set<String> = [search, "resume", "catalogs", "watchlist", "pinnedCatalogs", "moreActions", "settingsButton", "back", "shortcutHelp"]
         if browse || view == "season" {
             if previous { allowed.insert("previousPage") }
             if next { allowed.insert("nextPage") }
@@ -748,14 +737,14 @@ enum PreviewPresentation {
             if mode == "filmography" { allowed.insert("personProfile") }
         }
         if view == "catalogPicker" {
-            allowed.formUnion(["catalogFilter", "catalogFavorite", "cat-all", "cat-series", "cat-movies", "cat-collections", "cat-other", "cat-favorites"])
+            allowed.formUnion(["catalogFilter", "cat-all", "cat-series", "cat-movies", "cat-collections", "cat-other", "cat-favorites"])
         }
         if similar { allowed.insert("similarRefresh") }
         if view == "hero" {
             allowed.insert("heroSeasonBack")
             if previous { allowed.insert("heroPrevious") }
             if next { allowed.insert("heroNext") }
-            if content == "heroRows" { allowed.formUnion(["episodeDesktop", "heroEpisodeSources", "episodePlay"]) }
+            if content == "heroRows" { allowed.insert("episodePlay") }
         }
         let restored = restoredFocus(view: view, previous: previousFocus, content: content)
         if restored == previousFocus && !["search", "similarSearch", "similarRefresh"].contains(previousFocus) {
@@ -1042,9 +1031,9 @@ enum PreviewPresentation {
         let controls: [String]
         switch view {
         case "season", "movie":
-            controls = playable ? ["heroPlay", "heroSources", "heroDesktop", "heroMore", "heroSimilar"] : ["heroDesktop", "heroMore", "heroSimilar"]
+            controls = playable ? ["heroPlay", "heroMore", "heroSimilar"] : ["heroMore", "heroSimilar"]
         case "hero":
-            controls = ["episodePlay", "heroEpisodeSources", "episodeDesktop"]
+            controls = ["episodePlay"]
         default: return nil
         }
         // Vertical transitions are explicit: do not use stale contentFocus.
@@ -1486,9 +1475,9 @@ enum PreviewPresentation {
         let targets = [
             "grid": ["posters", "search", "similarRefresh", "similarSearch"], "list": ["results", "search"],
             "hero": ["heroRows", "episodePlay", "search"],
-            "season": ["seasonGrid", "heroPlay", "heroSources", "heroDesktop", "heroMore", "heroSimilar", "search"],
-            "movie": ["heroPlay", "heroSources", "heroDesktop", "heroMore", "heroSimilar", "search"],
-            "catalogPicker": ["catalogRows", "catalogFilter", "catalogFavorite"],
+            "season": ["seasonGrid", "heroPlay", "heroMore", "heroSimilar", "search"],
+            "movie": ["heroPlay", "heroMore", "heroSimilar", "search"],
+            "catalogPicker": ["catalogRows", "catalogFilter"],
             "source": ["sourceRows", "sourceFilter", "sourceNative", "sourceRefresh", "sourceFilterClear"],
             "settings": ["settingBrowse", "settingDetail", "settingPrefetch", "clearMetadata", "clearArtwork", "settingSearch", "settingHome", "settingTimings", "settingPinOrder", "diagnosticRun", "diagnosticCopy", "settingsDone"],
             "info": ["castRows", "crewRows", "infoRows", "infoReader", "search"], "person-profile": ["profilePortrait", "infoRows", "infoReader", "search"]
@@ -1677,9 +1666,7 @@ enum PreviewPresentation {
            direction != "previous" || start > 0 {
             return ["hero-season-page", origin.isEmpty ? series : origin, episodeOffset, direction]
         }
-        if view == "hero", let start = Int(episodeOffset), start >= 0, direction != "previous" || start > 0 {
-            return ["hero-episode-page", series, season, episodeOffset, direction]
-        }
+        // Episodes are continuous; page commands only apply to other collections.
         return nil
     }
 
