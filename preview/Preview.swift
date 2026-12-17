@@ -1098,7 +1098,7 @@ enum PreviewPrefetch {
             case "season":
                 legend = "↑↓ Sections · ←→ Select · ↵ Episodes / Action · ⌘P Play / Resume · ⌘⇧M Similar · ⌘[ Back"
             case "hero":
-                legend = "↑↓ Episodes · ←→ List / Play · ⌘P Play / Resume · ⌘↑ Seasons · ⌘⇧A Actions"
+                legend = "↑↓ Episodes · → Play / Synopsis · ⌘P Play / Resume · ⌘↑ Seasons · ⌘⇧A Actions"
             case "movie":
                 legend = "⌘P Play / Resume · ⌘S Sources · ⌘I Info · ⌘⇧M Similar · ⌘[ Back"
             case "source":

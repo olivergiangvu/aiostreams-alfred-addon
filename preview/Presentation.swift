@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.1.0"
+    static let version = "2.1.1-beta.1"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -1055,7 +1055,7 @@ enum PreviewPresentation {
         case "season", "movie":
             controls = playable ? ["heroPlay", "heroFavorite", "heroWatched", "heroMore", "heroSimilar"] : ["heroFavorite", "heroWatched", "heroMore", "heroSimilar"]
         case "hero":
-            controls = ["episodePlay"]
+            controls = ["episodePlay", "episodeOverview"]
         default: return nil
         }
         // Vertical transitions are explicit: do not use stale contentFocus.
@@ -1066,7 +1066,7 @@ enum PreviewPresentation {
         if view == "season", current == "seasonGrid", direction == "up" {
             return controls.first
         }
-        if direction == "down", controls.contains(current) {
+        if direction == "down", controls.contains(current) && current != "episodeOverview" {
             if view == "season" { return "seasonGrid" }
             if view == "hero" || view == "movie" { return "back" }
             return nil
@@ -1086,7 +1086,7 @@ enum PreviewPresentation {
         }
         let next = ["posters": "search", "results": "search", "seasonGrid": "heroMore",
                     "heroRows": "episodePlay", "heroMore": "search", "heroPlay": "search", "heroFavorite": "search", "heroWatched": "search",
-                    "episodePlay": "search", "catalogRows": "catalogFilter", "sourceRows": "sourceFilter"]
+                    "episodePlay": "episodeOverview", "episodeOverview": "search", "catalogRows": "catalogFilter", "sourceRows": "sourceFilter"]
         if current != "search", let target = next[current] { return target }
         return contentFocusTarget(view: view, preferred: content)
     }
@@ -1496,7 +1496,7 @@ enum PreviewPresentation {
     static func contentFocusTarget(view: String, preferred: String = "") -> String {
         let targets = [
             "grid": ["posters", "search", "similarRefresh", "similarSearch"], "list": ["results", "search"],
-            "hero": ["heroRows", "episodePlay", "search"],
+            "hero": ["heroRows", "episodePlay", "episodeOverview", "search"],
             "season": ["seasonGrid", "heroPlay", "heroFavorite", "heroWatched", "heroMore", "heroSimilar", "search"],
             "movie": ["heroPlay", "heroFavorite", "heroWatched", "heroMore", "heroSimilar", "search"],
             "catalogPicker": ["catalogRows", "catalogFilter"],

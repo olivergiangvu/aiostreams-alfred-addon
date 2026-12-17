@@ -682,6 +682,11 @@ import Foundation
         let fixedNow = Date(timeIntervalSince1970: 1797120000)
         assert(PreviewPresentation.episodeRelease(epMetadata, now: fixedNow) == "Aired 1 Dec 2020")
         assert(PreviewPresentation.episodeOverview(epMetadata) == "An episode synopsis.")
+        let longSynopsis = String(repeating: "A longer description of the episode. ", count: 100) + "Final sentence."
+        let longEpisode = try item("""
+        {"Id":"long","Name":"Long synopsis","Type":"Episode","Overview":"\(longSynopsis)"}
+        """)
+        assert(PreviewPresentation.episodeOverview(longEpisode) == longSynopsis)
         assert(PreviewPresentation.episodePreviewFacts(epMetadata).contains("TV-MA"))
         assert(!PreviewPresentation.episodePreviewFacts(epMetadata).contains("★"))
         assert(PreviewPresentation.episodeRating(epMetadata) == "★ 8.5")
@@ -1071,7 +1076,11 @@ import Foundation
         assert(PreviewPresentation.titleStateOperation(kind: "favorite", flag: "0") == "favorite-add")
         assert(PreviewPresentation.titleStateOperation(kind: "favorite", flag: "1") == "favorite-remove")
         assert(PreviewPresentation.titleStateOperation(kind: "watched", flag: "") == "watch-check")
-        assert(PreviewPresentation.detailActionNeighbor(view: "hero", current: "episodePlay", direction: "right", playable: true) == nil)
+        assert(PreviewPresentation.detailActionNeighbor(view: "hero", current: "episodePlay", direction: "right", playable: true) == "episodeOverview")
+        assert(PreviewPresentation.detailActionNeighbor(view: "hero", current: "episodeOverview", direction: "down", playable: true) == nil)
+        assert(PreviewPresentation.restoredFocus(view: "hero", previous: "episodeOverview", content: "heroRows") == "episodeOverview")
+        assert(windowTab("hero", "episodePlay") == "episodeOverview")
+        assert(windowTab("hero", "episodeOverview") == "search")
         assert(PreviewPresentation.detailActionNeighbor(view: "hero", current: "episodeDesktop", direction: "left", playable: true) == nil)
         assert(PreviewPresentation.seriesPlaybackTarget(seriesID: showID, candidates: [wrongShow, finished, special]) == nil)
         assert(PreviewPresentation.seriesPlaybackTarget(seriesID: showID, candidates: []) == nil)

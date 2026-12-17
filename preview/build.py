@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.1.0"
+VERSION = "2.1.1-beta.1"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -517,7 +517,15 @@ def ui():
     episode_copy = view("border", [
         region(episode_detail_header, "top", {"height": 42}, bottom=4),
         region(view("border", [region(episode_controls, "left")]), "bottom", {"height": 32}),
-        region(label("episodeOverview", size=12, linebreak="wordwrap"), "centre", bottom=4)
+        region(view("stack", [
+            {"type": "textarea", "id": "episodeOverview", "editable": False, "selectable": True,
+             "background": None, "font": {"size": 12},
+             "behaviour": {"mode": "replace", "scroll": "start"},
+             "textinsets": {"horizontal": 1, "vertical": 1}, "autoadjustcontentinsets": False,
+             "accessibility": {"label": "Episode synopsis. Scroll to read the full description."}}
+        ], id="episodeSynopsisZone", shortcuts=[
+            shortcut("←", focus("heroRows")), shortcut("⇥", focus("search")),
+            shortcut("⇧⇥", focus("episodePlay"))]), "centre", bottom=4)
     ], padding=3)
     episode_panel = view("border", [
         region(view("border", [
@@ -1271,6 +1279,13 @@ def validate_navigation_layout(document):
         assert components[prefix + "Role"]["constraints"]["size"]["height"] == 15
     assert components["crewRows"]["events"][0]["action"][1]["args"][2] == "person-open"
     assert components["infoReader"]["type"] == "textarea" and components["infoReader"]["editable"] is False
+    synopsis = components["episodeOverview"]
+    assert synopsis["type"] == "textarea" and synopsis["editable"] is False and synopsis["selectable"] is True
+    assert synopsis["behaviour"] == {"mode": "replace", "scroll": "start"}
+    synopsis_keys = {k["shortcut"]: k["action"] for k in components["episodeSynopsisZone"]["shortcuts"]}
+    assert synopsis_keys["←"]["src"]["update"]["ids"] == {"heroRows": {"focus": True}}
+    assert synopsis_keys["⇧⇥"]["src"]["update"]["ids"] == {"episodePlay": {"focus": True}}
+    assert "↑" not in synopsis_keys and "↓" not in synopsis_keys
     assert components["infoRows"]["cell"]["height"] == 28
     assert components["infoRows"]["events"][0]["action"]["args"][1] == "info-selection"
     for identifier, target in (("castZone", "castRows"), ("crewZone", "crewRows"),
