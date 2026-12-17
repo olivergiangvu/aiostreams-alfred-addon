@@ -1,11 +1,5 @@
 # Changelog
 
-## 2.0.4-beta.2 — keyboard-compatible Back
-
-- Add Cmd+B as the primary Back / Done / Cancel action; retain Cmd+[ and Cmd+Shift+Left as aliases. All three close the shortcut overlay when focused. Preserve page navigation and Cmd+Shift+B favorites.
-- Update UI legend, cancel hint, tooltips and shortcut help. Beta.1 refresh and poster performance changes retained.
-- Candidate pending Beta.2 CI and owner Bluetooth keyboard QA.
-
 ## 2.0.4-beta.1 — refresh and artwork responsiveness
 
 - Cmd+R reloads the active data-backed screen from AIOStreams, preserving browse page/filter and available selections; Sources and More Like This keep their existing live refresh paths. Settings reloads local preferences. Loading/help guards remain.

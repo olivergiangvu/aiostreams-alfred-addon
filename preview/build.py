@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.0.4-beta.2"
+VERSION = "2.0.4-beta.1"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -29,8 +29,8 @@ SHORTCUT_GROUPS = (
         ("⌘2", "Continue Watching", ("resume",)), ("⌘3", "Catalogs", ("catalogs",)),
         ("⌘4", "Favorites", ("watchlist",)), ("⌘5", "Pinned Catalogs", ("pinnedCatalogs",)),
         ("⌘↓", "Focus content", ()), ("⌘⇧↑", "Focus screen controls", ()),
-        ("⌘⇧↓", "Focus footer", ()), ("⌘B", "Back / Done / Cancel", ("back", "settingsDone", "sourceCancel")),
-        ("⌘[", "Back (alternative)", ()), ("⌘⇧←", "Back (alternative)", ()), ("⌘←", "Previous page", ("previousPage", "heroPrevious")),
+        ("⌘⇧↓", "Focus footer", ()), ("⌘[", "Back / Done / Cancel", ("back", "settingsDone", "sourceCancel")),
+        ("⌘⇧←", "Back (alternative)", ()), ("⌘←", "Previous page", ("previousPage", "heroPrevious")),
         ("⌘→", "Next page", ("nextPage", "heroNext")), ("⌘K", "Keyboard shortcuts", ("shortcutHelp",)),
         ("⌘⇧K", "Close shortcuts", ("shortcutDone",)),
     )),
@@ -751,7 +751,7 @@ def ui():
                    constraints={"position": "centre", "size": {"width": 30, "height": 30}})
             ], constraints={"size": {"height": 36}}),
             label("sourceLoadingCaption", "Finding available sources…", size=15, textalign="centre", colour="#FFFFFF"),
-            label("sourceLoadingNote", "Waiting for AIOStreams · ⌘B Cancel", size=12, secondary=True, textalign="centre", colour="#B8B8C2"),
+            label("sourceLoadingNote", "Waiting for AIOStreams · ⌘[ Cancel", size=12, secondary=True, textalign="centre", colour="#B8B8C2"),
             view("stack", [dict(button("sourceCancel", "Cancel", back_action()),
                                 constraints={"position": "centre", "size": {"width": 130, "height": 30}})],
                  constraints={"size": {"height": 32}})
@@ -843,8 +843,7 @@ def ui():
             region(label("helpNavigation", "↑ ↓ ← → Move selection    ·    ↵ Open / Play    ·    Tab / ⇧Tab Focus zones", size=11, secondary=True, colour="#B8B8C2"), "bottom", {"height": 20})
         ], padding=15)
     ], id="shortcutOverlay", hidden=True, cornerradius=9,
-        shortcuts=[shortcut("⌘B", help_action(False)), shortcut("⌘[", help_action(False)),
-                   shortcut("⌘⇧←", help_action(False)), shortcut("⎋", help_action(False)),
+        shortcuts=[shortcut("⌘[", help_action(False)), shortcut("⎋", help_action(False)),
                    *tab_focus("shortcutDone"), *tab_focus("shortcutDone", backwards=True)])
     normal_content = view("stack", [results_zone, posters_zone, hero_panel, episode_panel, info_panel, catalog_panel, source_panel, settings_panel], id="normalContentLayer", hidden=False)
     content = view("stack", [normal_content, help_overlay, loading_panel], constraints={"size": {"height": 445}})
@@ -943,7 +942,6 @@ def ui():
                    shortcut("⌘⇧↓", secondary_nav("footer", "enter")),
                    shortcut("⌘←", page_key("previous")),
                    shortcut("⌘→", page_key("next")),
-                   shortcut("⌘B", back_action()),
                    shortcut("⌘[", back_action()),
                    shortcut("⌘⇧←", back_action()),
                    shortcut("⌘1", return_search),
@@ -1140,8 +1138,6 @@ def validate_navigation_layout(document):
     assert global_keys["⌘←"]["args"][0] == "page-key"
     assert global_keys["⌘→"]["args"][0] == "page-key"
     assert global_keys["⌘["][1]["args"][2] == "navigate-back"
-    assert global_keys["⌘B"] == global_keys["⌘["] == global_keys["⌘⇧←"]
-    assert global_keys["⌘B"] != global_keys["⌘←"]
     # All context-key actions share the same Swift command payload. Verify
     # both begin/load forms and the new trailing browse mode, not just Sources.
     for shortcut_key, context_command in (("⌘I", "info"), ("⌘D", "desktop"),

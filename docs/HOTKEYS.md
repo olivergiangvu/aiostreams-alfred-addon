@@ -40,7 +40,7 @@ Focused Cmd+C or the row copy icon copies the exact source link in Sources; in I
 
 ## 2.0 physical navigation
 
-- Cmd+Shift+M: More Like This from Movie/Series Details. Cmd+R refreshes the current screen. Cmd+Left/Right pages locally; Cmd+B returns (Cmd+[ and Cmd+Shift+Left are alternatives).
+- Cmd+Shift+M: More Like This from Movie/Series Details. Cmd+R refreshes Sources or More Like This. Cmd+Left/Right pages locally; Cmd+[ returns.
 - Right from global Search enters toolbar; Left from first toolbar button returns to Search. Cmd+Shift+Up focuses current header; Cmd+Shift+Down focuses footer Back.
 - First-row Up returns to the appropriate header; bottom-row Down reaches footer or enabled local pager. Footer Up restores valid entry focus.
 - Catalog Filter Right reaches Pin/Unpin if enabled; Source Filter Right reaches Clear Filter or Desktop selector. Empty collections route to Back. Help restores valid prior focus.
@@ -51,7 +51,3 @@ Historical Alpha/Beta navigation notes remain available in Git history.
 ## Global refresh (2.0.4 candidate)
 
 Cmd+R refreshes the current data-backed view: Search, Continue Watching, Catalogs and catalog contents, Favorites, Series/Movie Details, Episodes, Info, Person Profile, Filmography, More Like This and Sources. Settings reloads local preferences. Source loading and shortcut help remain protected; cancel/close first. Artwork cache and account credentials are retained.
-
-## Keyboard-compatible Back (2.0.4 Beta.2)
-
-Cmd+B is the primary Back / Done / Cancel shortcut. Cmd+[ and Cmd+Shift+Left remain equivalent. All three close Keyboard Shortcuts when its overlay has focus; in source loading they cancel rather than navigate away. Cmd+Left remains previous page. Cmd+Shift+B still adds/removes Favorites.
