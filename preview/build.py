@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.1.0-beta.1"
+VERSION = "2.1.0-beta.2"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -42,7 +42,8 @@ SHORTCUT_GROUPS = (
         ("⌘R", "Refresh current screen", ("sourceRefresh", "similarRefresh")), ("⌘⇧D", "Desktop source selector", ("sourceNative",)),
         ("⌘C", "Copy stream link (Sources) / field (Info)", ("sourceCopyLink",)),
         ("⌘⇧C", "Copy all metadata (Info)", ()),
-        ("⌘⇧B", "Add / remove title from Favorites", ("watchToggle",)),
+        ("⌘⇧B", "Add / remove title from Favorites", ("watchToggle", "heroFavorite")),
+        ("⌘⇧W", "Mark title watched / unwatched (Detail)", ("heroWatched",)),
         ("⌘⇧A", "More Actions", ("moreActions",)),
     )),
     ("Catalogs", (
@@ -204,7 +205,7 @@ def ui():
         return {**component, "constraints": {"size": size}}
     def icon_button(identifier, title, symbol, command, **props):
         # Alfred overlays button image and text. Use one or the other.
-        if identifier in ("details", "desktop", "sources", "settingsButton", "watchlist", "watchToggle", "pinnedCatalogs", "find"):
+        if identifier in ("details", "desktop", "sources", "settingsButton", "watchlist", "watchToggle", "pinnedCatalogs", "find", "heroFavorite", "heroWatched"):
             return button(identifier, "", command,
                           image={"type": "symbol", "src": symbol, "size": {"width": 16}},
                           constraints={"size": {"width": secondary_widths.get(identifier, 36), "height": 28}},
@@ -284,6 +285,12 @@ def ui():
     watch_toggle = action("watch-toggle", "{var:activeView}", "{value:posters.selected.itemID}", "{value:posters.selected.kind}",
                           "{value:results.selected.itemID}", "{value:results.selected.kind}", "{var:heroID}", "{var:heroKind}",
                           "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}", "{var:sourceLoadingActive}", "{var:helpOpen}")
+    def title_state(kind, flag):
+        return action("title-state", "{var:activeView}", "{var:heroID}", "{var:heroKind}", kind,
+                      flag, "{value:seasonGrid.selected.itemID}", "{var:heroOffset}",
+                      "{var:sourceLoadingActive}", "{var:helpOpen}")
+    title_favorite = title_state("favorite", "{var:heroMenuFavorite}")
+    title_watched = title_state("watched", "{var:heroMenuWatched}")
     # PoC: one shared popup anchor. Capture selection in the synchronous
     # menu-open script; action routes contain the captured IDs, not live getters.
     def menu_open(probe=""):
@@ -391,7 +398,7 @@ def ui():
                 arrows.append(shortcut("←", focus("heroRows")))
             if index + 1 < len(names):
                 arrows.append(shortcut("→", action("detail-arrow", "{var:activeView}", identifier, "right", "{var:heroTargetKind}")))
-            if identifier == "heroSimilar":
+            if identifier in ("heroSimilar", "heroFavorite", "heroWatched"):
                 # Native focus alone does not reliably deliver Return to this button.
                 arrows.append(shortcut("↩", control["events"][0]["action"]))
             # Keep the original buttons and action events; only add a shortcut scope.
@@ -429,9 +436,11 @@ def ui():
                     constraints={"size": {"width": 150, "height": 28}}),
         icon_button("heroSources", "Sources", "list.bullet.rectangle", action("sources", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", "", "{var:activeView}", "{var:heroSourceTitle}"), hidden=True),
         icon_button("heroDesktop", "Desktop", "display", action("details", "{var:heroID}", "{var:heroKind}", "{var:heroResume}", ""), hidden=True),
+        icon_button("heroFavorite", "Favorites", "heart", title_favorite),
+        icon_button("heroWatched", "Watch state", "checkmark.circle", title_watched),
         icon_button("heroMore", "Info", "info.circle", action("hero-info", "{var:heroID}")),
         icon_button("heroSimilar", "More Like This", "square.stack", similar_action)
-    ], [150, 75, 75, 50, 130]), spacing=6)
+    ], [150, 1, 1, 36, 36, 50, 130]), spacing=6)
     hero_text = inline("vertical", [
         sized(view("stack", [
             label("heroTitle", size=24, weight="bold", colour="#FFFFFF",
@@ -1003,6 +1012,7 @@ def ui():
                    shortcut("⌘4", action("watchlist")),
                    shortcut("⌘5", action("catalogs", "", "favorites")),
                    shortcut("⌘⇧B", watch_toggle),
+                   shortcut("⌘⇧W", title_watched),
                    shortcut("⌘⇧A", more_actions),
                    shortcut("⌘⇧P", catalog_favorite),
                    shortcut("⌘I", context_key("info")),
@@ -1338,7 +1348,7 @@ def validate_navigation_layout(document):
     for identifier in ("seasonZone", "heroRowsZone"):
         scoped = {key["shortcut"] for key in components[identifier]["shortcuts"]}
         assert {"↑", "←", "→"}.issubset(scoped) and "⇥" not in scoped, identifier
-    for identifier in ("heroPlay", "heroSources", "heroDesktop", "heroMore", "heroSimilar", "episodePlay", "heroEpisodeSources", "episodeDesktop"):
+    for identifier in ("heroPlay", "heroSources", "heroDesktop", "heroFavorite", "heroWatched", "heroMore", "heroSimilar", "episodePlay", "heroEpisodeSources", "episodeDesktop"):
         scoped = {key["shortcut"] for key in components[identifier + "ArrowZone"]["shortcuts"]}
         assert {"↑", "↓"}.issubset(scoped), identifier
     season_arrows = {entry["shortcut"]: entry["action"] for entry in components["seasonZone"]["shortcuts"]}
@@ -1352,7 +1362,7 @@ def validate_navigation_layout(document):
         assert "↑" not in scoped
         assert scoped["→"]["args"][1] == "secondary-nav"
         assert scoped["→"]["args"][5] == "right"
-    for identifier in ("heroPlay", "heroSources", "heroDesktop", "heroMore", "heroSimilar", "episodePlay", "heroEpisodeSources", "episodeDesktop"):
+    for identifier in ("heroPlay", "heroSources", "heroDesktop", "heroFavorite", "heroWatched", "heroMore", "heroSimilar", "episodePlay", "heroEpisodeSources", "episodeDesktop"):
         down = next(entry["action"] for entry in components[identifier + "ArrowZone"]["shortcuts"] if entry["shortcut"] == "↓")
         assert down["args"] == ["ui", "detail-arrow", "{var:activeView}", identifier, "down", "{var:heroTargetKind}"]
     assert components["heroSimilar"]["events"][0]["action"] == global_keys["⌘⇧M"]
@@ -1465,6 +1475,10 @@ def validate_navigation_layout(document):
     assert components["watchlist"]["events"][0]["action"] == global_keys["⌘4"]
     assert components["pinnedCatalogs"]["events"][0]["action"] == global_keys["⌘5"]
     assert components["watchToggle"]["events"][0]["action"] == global_keys["⌘⇧B"]
+    assert components["heroFavorite"]["image"]["src"] == "heart"
+    assert components["heroWatched"]["image"]["src"] == "checkmark.circle"
+    assert components["heroFavorite"]["events"][0]["action"][0]["args"][1] == "title-state"
+    assert components["heroWatched"]["events"][0]["action"] == global_keys["⌘⇧W"]
     assert components["catalogFavorite"]["events"][0]["action"] == global_keys["⌘⇧P"]
     assert global_keys["⌘5"][1]["args"][2:] == ["catalogs", "", "favorites"]
     assert global_keys["⌥6"][1]["args"][2] == "category-key"

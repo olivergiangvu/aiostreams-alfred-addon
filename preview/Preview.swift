@@ -291,7 +291,7 @@ enum PreviewParentFavorites {
 enum PreviewBrowseCache {
     static let ttl: TimeInterval = 45
     static func directory() -> URL {
-        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("browse-cache-v9", isDirectory: true)
+        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("browse-cache-v10", isDirectory: true)
     }
     static func file(account: PreviewAccount, mode: String, key: String, offset: Int) -> URL {
         let parts = [account.server, account.deviceID, account.login.User.Id, mode, key, String(offset)]
@@ -469,7 +469,7 @@ enum PreviewFavorites {
 
 enum PreviewDetailCache {
     static func root() -> URL {
-        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("detail-cache-v1", isDirectory: true)
+        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("detail-cache-v2", isDirectory: true)
     }
     static func directory(_ account: PreviewAccount) -> URL {
         let parts = [account.server, account.deviceID, account.login.User.Id]
@@ -1875,6 +1875,18 @@ enum PreviewPrefetch {
         return try await hero(selected, account: account, client: client, preferredSeasonID: preferredSeasonID, seasonOffset: seasonOffset, requestID: requestID)
     }
 
+    static func titleFavoriteControl(_ flag: Bool?) -> UI {
+        let label = flag == nil ? "Check Favorites" : (flag == true ? "Remove from Favorites" : "Add to Favorites")
+        return ["image": ["type": "symbol", "src": flag == true ? "heart.fill" : "heart", "size": ["width": 16]],
+                "tooltip": label + " · ⌘⇧B", "accessibility": ["label": label]]
+    }
+
+    static func titleWatchedControl(_ flag: Bool?) -> UI {
+        let label = flag == nil ? "Check Watch State" : (flag == true ? "Mark Unwatched" : "Mark Watched")
+        return ["image": ["type": "symbol", "src": flag == true ? "checkmark.circle.fill" : "checkmark.circle", "size": ["width": 16]],
+                "tooltip": label + " · ⌘⇧W", "accessibility": ["label": label]]
+    }
+
     static func hero(_ item: JellyfinItem, account: PreviewAccount, client: JellyfinClient,
                      episode: JellyfinItem? = nil, preferredSeasonID: String = "", seasonOffset: Int? = nil, requestID: String? = nil) async throws -> UI {
         let id = try AIOStreamsLink.normalizedID(item.Id)
@@ -1968,6 +1980,8 @@ enum PreviewPrefetch {
             "watchToggle": ["image": ["type": "symbol", "src": item.UserData?.IsFavorite == true ? "minus.circle" : "plus.circle", "size": ["width": 16]]],
             
             "heroGenres": ["text": (item.Genres ?? []).joined(separator: " · ")],
+            "heroFavorite": titleFavoriteControl(item.UserData?.IsFavorite),
+            "heroWatched": titleWatchedControl(item.UserData?.Played),
             "heroMore": ["hidden": false], "heroSimilar": ["hidden": !["Movie", "Series"].contains(type)],
             "heroOverview": ["text": item.Overview.flatMap { $0.isEmpty ? nil : $0 } ?? "No synopsis available."],
             "heroImage": image, "heroPlay": ["hidden": !playable, "focus": playable && !series, "text": playLabel], "heroSources": ["hidden": !playable],
@@ -2388,6 +2402,13 @@ enum PreviewPrefetch {
         let restoringBack = command == "back"
         let pagingSearch = command == "page"
         var a = Array(args.dropFirst())
+        if command == "title-state" {
+            guard a.count == 9, ["movie", "season"].contains(a[0]), ["Movie", "Series"].contains(a[2]),
+                  a[7] != "1", a[8] != "1",
+                  let id = try? AIOStreamsLink.normalizedID(a[1]),
+                  let operation = PreviewPresentation.titleStateOperation(kind: a[3], flag: a[4]) else { return [:] }
+            return try await handle(["media-state", operation, a[0], id, a[2], "", "", "0", id, a[5], a[6], id], requestID: requestID)
+        }
         if command == "launch" {
             PreviewProfileStore.clear()
             let launch = PreviewPresentation.launchCommand(query: a.first ?? "", home: PreviewPreferences.load().homeView)
@@ -3099,7 +3120,7 @@ enum PreviewPrefetch {
             let operation = a[0], view = a[1], kind = a[3]
             let browse = ["grid", "list"].contains(view)
             let mode = a[4], key = a[5], page = a[6], selection = a[10]
-            guard ["watched", "unwatched", "dismiss", "favorite-add", "favorite-remove", "favorite-check", "watched-up-to"].contains(operation) else { return [:] }
+            guard ["watched", "unwatched", "dismiss", "favorite-add", "favorite-remove", "favorite-check", "watched-up-to", "watch-check", "series-watch-check", "series-watched-confirmed", "series-unwatched-confirmed"].contains(operation) else { return [:] }
             // Resolve actual item only after an explicit action. Opening the menu never calls the server.
             let item = try await client.item(itemID: clicked)
             guard item.Type == kind, (try? AIOStreamsLink.normalizedID(item.Id)) == clicked,
@@ -3112,6 +3133,15 @@ enum PreviewPrefetch {
                       let id = try? AIOStreamsLink.normalizedID(raw), id != clicked else { return nil }
                 let series = try await client.item(itemID: id)
                 return series.Type == "Series" && (try? AIOStreamsLink.normalizedID(series.Id)) == id ? id : nil
+            }
+            func statePopup(_ title: String, operation next: String) -> UI {
+                var route = ["media-state"] + a
+                route[1] = next
+                let prepare: UI = ["type": "script", "src": "run", "async": false, "args": ["menu-prepare", requestID] + route]
+                let load: UI = ["type": "script", "src": "run", "async": true,
+                    "args": ["focused-load", "{var:requestID}", "{var:focusedReady}"] + route]
+                return ["popupmenu": ["src": "moreActions", "menu": [["text": title, "action": [prepare, load]]]],
+                        "update": ["ids": ["status": ["text": "Choose the explicit watch-state action"]]]]
             }
             var message = ""
             do {
@@ -3152,11 +3182,35 @@ enum PreviewPrefetch {
                           PreviewRequest.current(requestID) else { return [:] }
                     try await client.markWatchedUpTo(itemID: clicked)
                     message = "Marked watched until here"
+                case "watch-check", "series-watch-check":
+                    let target: JellyfinItem
+                    if operation == "series-watch-check" {
+                        guard kind == "Episode", let parent = try await parentSeries() else { return [:] }
+                        target = try await client.item(itemID: parent)
+                    } else { target = item }
+                    guard let played = target.UserData?.Played, PreviewRequest.current(requestID) else {
+                        return update(["status": ["text": "Watch state unavailable. Refresh to try again."]])
+                    }
+                    if target.Type == "Series" {
+                        return statePopup(played ? "Confirm: mark all series episodes unwatched" : "Confirm: mark all series episodes watched (including specials / unaired)",
+                                          operation: played ? "series-unwatched-confirmed" : "series-watched-confirmed")
+                    }
+                    return statePopup(played ? "Mark Unwatched" : "Mark Watched", operation: played ? "unwatched" : "watched")
                 case "watched", "unwatched":
+                    if kind == "Series" {
+                        return statePopup(operation == "watched" ? "Confirm: mark all series episodes watched (including specials / unaired)" : "Confirm: mark all series episodes unwatched",
+                                          operation: operation == "watched" ? "series-watched-confirmed" : "series-unwatched-confirmed")
+                    }
                     guard ["Movie", "Episode"].contains(kind), !PreviewPresentation.isUnaired(item),
                           PreviewRequest.current(requestID) else { return [:] }
                     _ = try await client.setPlayed(itemID: clicked, played: operation == "watched")
                     message = operation == "watched" ? "Marked watched" : "Marked unwatched"
+                case "series-watched-confirmed", "series-unwatched-confirmed":
+                    guard ["Series", "Episode"].contains(kind), let parent = try await parentSeries(),
+                          PreviewRequest.current(requestID) else { return [:] }
+                    let desired = operation == "series-watched-confirmed"
+                    _ = try await client.setPlayed(itemID: parent, played: desired)
+                    message = desired ? "Series marked watched" : "Series marked unwatched"
                 case "dismiss":
                     guard browse, ["resume", "next"].contains(mode), ["Movie", "Episode", "Series"].contains(kind),
                           PreviewRequest.current(requestID) else { return [:] }
@@ -3224,7 +3278,7 @@ enum PreviewPrefetch {
                     refreshed = try await heroEpisodes(seriesID: series, seasonID: a[8],
                         offset: max(0, Int(a[9]) ?? 0), account: account, client: client, preferredID: selection, requestID: requestID)
                 } else {
-                    refreshed = try await detail(clicked, account: account, client: client, preferredSeasonID: view == "season" ? a[8] : "", requestID: requestID)
+                    refreshed = try await detail(clicked, account: account, client: client, preferredSeasonID: view == "season" ? a[8] : "", seasonOffset: view == "season" ? Int(a[9]) : nil, requestID: requestID)
                 }
                 guard PreviewRequest.current(requestID) else { return [:] }
                 var changes = refreshed["update"] as? UI ?? [:]
@@ -3268,7 +3322,7 @@ enum PreviewPrefetch {
                     return refreshed
                 } catch { return update(["status": ["text": message + " · Reopen to refresh display."]]) }
             }
-            return ["variables": ["heroMenuFavorite": current ? "0" : "1"], "update": ["ids": ["status": ["text": message]]]]
+            return ["variables": ["heroMenuFavorite": current ? "0" : "1"], "update": ["ids": ["status": ["text": message], "heroFavorite": titleFavoriteControl(!current)]]]
         case "resume", "next", "resume-cached":
             return try await continuePage(offset: offset, account: account, client: client, requestID: requestID,
                                           reuseSnapshot: pagingSearch || restoringBack || command == "resume-cached")

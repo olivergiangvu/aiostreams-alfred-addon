@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.1.0-beta.1"
+    static let version = "2.1.0-beta.2"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -822,6 +822,14 @@ enum PreviewPresentation {
         return clicked == expected
     }
 
+    static func titleStateOperation(kind: String, flag: String) -> String? {
+        switch kind {
+        case "favorite": return flag == "1" ? "favorite-remove" : (flag == "0" ? "favorite-add" : "favorite-check")
+        case "watched": return flag == "1" ? "unwatched" : (flag == "0" ? "watched" : "watch-check")
+        default: return nil
+        }
+    }
+
     static func contextMenuEntries(_ a: [String]) -> [ContextMenuEntry] {
         guard [35, 43].contains(a.count), a[3] != "1", a[4] != "1" else { return [] }
         let view = a[2], mode = a[5]
@@ -850,12 +858,16 @@ enum PreviewPresentation {
         // Explicit state changes target the clicked media, not the keyboard selection.
         func state(_ label: String, _ operation: String, _ id: String, _ kind: String) {
             guard valid(id) else { return }
-            add(label, ["media-state", operation, view, id, kind, mode, a[6], a[7], a[22], a[34], a[24], id])
+            add(label, ["media-state", operation, view, id, kind, mode, a[6], a[7], a[22], view == "season" ? a[33] : a[34], a[24], id])
         }
         func playedActions(_ id: String, _ kind: String) {
-            guard ["Movie", "Episode"].contains(kind), ["0", "1"].contains(watched) else { return }
-            state(watched == "1" ? "Mark Unwatched" : "Mark Watched",
-                  watched == "1" ? "unwatched" : "watched", id, kind)
+            guard ["Movie", "Episode", "Series"].contains(kind) else { return }
+            guard ["0", "1"].contains(watched) else {
+                if kind == "Series" || kind == "Movie" { state("Watch State…", "watch-check", id, kind) }
+                return
+            }
+            let label = kind == "Series" ? (watched == "1" ? "Mark Series Unwatched…" : "Mark Series Watched…") : (watched == "1" ? "Mark Unwatched" : "Mark Watched")
+            state(label, watched == "1" ? "unwatched" : "watched", id, kind)
         }
         switch view {
         case "grid", "list":
@@ -869,6 +881,9 @@ enum PreviewPresentation {
             add("Open in Desktop", ["details"] + selected)
             favorite(selected[0], selected[1])
             playedActions(selected[0], selected[1])
+            if selected[1] == "Episode" && ["resume", "next"].contains(mode) {
+                state("Series Watch State…", "series-watch-check", selected[0], "Episode")
+            }
             if ["resume", "next"].contains(mode) {
                 if ["Episode", "Series"].contains(selected[1]) ||
                     (selected[1] == "Movie" && (Int(selected[2]) ?? 0) > 0) {
@@ -887,7 +902,7 @@ enum PreviewPresentation {
             add("Info", ["hero-info", detail[0]])
             add("Open in Desktop", ["details", detail[0], detail[1], "0", ""])
             favorite(detail[0], detail[1])
-            if view == "movie" { playedActions(detail[0], detail[1]) }
+            playedActions(detail[0], detail[1])
         case "hero":
             guard valid(episode[0]), valid(detail[0]), ["Episode", "Unaired"].contains(episode[1]) else { return [] }
             if episode[1] == "Episode" {
@@ -1037,7 +1052,7 @@ enum PreviewPresentation {
         let controls: [String]
         switch view {
         case "season", "movie":
-            controls = playable ? ["heroPlay", "heroMore", "heroSimilar"] : ["heroMore", "heroSimilar"]
+            controls = playable ? ["heroPlay", "heroFavorite", "heroWatched", "heroMore", "heroSimilar"] : ["heroFavorite", "heroWatched", "heroMore", "heroSimilar"]
         case "hero":
             controls = ["episodePlay"]
         default: return nil
@@ -1069,7 +1084,7 @@ enum PreviewPresentation {
             return infoTabCycle(zones, from: zones.contains(current) ? current : "search")
         }
         let next = ["posters": "search", "results": "search", "seasonGrid": "heroMore",
-                    "heroRows": "episodePlay", "heroMore": "search", "heroPlay": "search",
+                    "heroRows": "episodePlay", "heroMore": "search", "heroPlay": "search", "heroFavorite": "search", "heroWatched": "search",
                     "episodePlay": "search", "catalogRows": "catalogFilter", "sourceRows": "sourceFilter"]
         if current != "search", let target = next[current] { return target }
         return contentFocusTarget(view: view, preferred: content)
@@ -1481,8 +1496,8 @@ enum PreviewPresentation {
         let targets = [
             "grid": ["posters", "search", "similarRefresh", "similarSearch"], "list": ["results", "search"],
             "hero": ["heroRows", "episodePlay", "search"],
-            "season": ["seasonGrid", "heroPlay", "heroMore", "heroSimilar", "search"],
-            "movie": ["heroPlay", "heroMore", "heroSimilar", "search"],
+            "season": ["seasonGrid", "heroPlay", "heroFavorite", "heroWatched", "heroMore", "heroSimilar", "search"],
+            "movie": ["heroPlay", "heroFavorite", "heroWatched", "heroMore", "heroSimilar", "search"],
             "catalogPicker": ["catalogRows", "catalogFilter"],
             "source": ["sourceRows", "sourceFilter", "sourceNative", "sourceRefresh", "sourceFilterClear"],
             "settings": ["settingBrowse", "settingDetail", "settingPrefetch", "clearMetadata", "clearArtwork", "settingSearch", "settingHome", "settingTimings", "settingPinOrder", "diagnosticRun", "diagnosticCopy", "settingsDone"],

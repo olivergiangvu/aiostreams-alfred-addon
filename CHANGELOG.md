@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.0-beta.2 — title-level Favorites and watch state
+
+- Beta.1 accepted 7/7. Compact heart/checkmark controls in Movie/Series Detail; explicit state actions, keyboard navigation, existing Favorites shortcut and new Cmd+Shift+W. Keep secondary toolbar cleanup.
+- Add series-level watch actions with explicit confirmation, native server bulk semantics and on-demand parent watch state from CW episodes; retain episode-level actions. Preserve selected season and invalidate cached menus. Native QA pending.
+
 ## 2.1.0-beta.1 — integration and favorite-state resilience
 
 - Alpha.4.1.1 accepted 6/6; CI #139 passed. Keep accepted layout and navigation. Short-lived account-scoped verified parent favorite state, shorter optional batch timeout, explicit read-only Favorites… fallback when state is unknown. Deep Continue Watching refresh revalidates; mutation invalidates flags. No blind toggle or guessed favorite label. Native QA pending.
