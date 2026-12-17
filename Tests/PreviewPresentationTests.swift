@@ -954,6 +954,14 @@ import Foundation
         assert(PreviewPresentation.posterJobPriority(visible: true, metadataOnly: false) == 0)
         assert(PreviewPresentation.posterJobPriority(visible: true, metadataOnly: true) == 1)
         assert(PreviewPresentation.posterJobPriority(visible: false, metadataOnly: false) == 2)
+        assert(PreviewPresentation.posterBatchLimit(phase: 0) == 6)
+        assert(PreviewPresentation.posterBatchLimit(phase: 1) == 4)
+        assert(PreviewPresentation.posterBatchLimit(phase: 2) == 4)
+        assert(PreviewPresentation.refreshIndicatorText(["screen-refresh", "grid"]) == "Refreshing…")
+        assert(PreviewPresentation.refreshIndicatorText(["screen-refresh", "settings"]) == "Refreshing settings…")
+        assert(PreviewPresentation.refreshIndicatorText(["similar-refresh"]) == "Refreshing recommendations…")
+        assert(PreviewPresentation.refreshIndicatorText(["source-refresh"]) == "Refreshing sources…")
+        assert(PreviewPresentation.refreshIndicatorText(["back"]) == nil)
         var overlayRefresh = sourceArgs
         overlayRefresh[6] = "1"
         assert(PreviewPresentation.contextualRefreshCommand(overlayRefresh) == nil)

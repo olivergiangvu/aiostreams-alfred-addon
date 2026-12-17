@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.4-beta.2 — visible refresh and artwork cache reuse
+
+- Show the existing high-contrast header indicator for accepted refreshes; ordinary screen contents remain visible. Source refresh uses its existing loading overlay with a refresh caption. Finish/error feedback retains partial/failure notices.
+- Restore cached browse posters directly from disk on Back; visible artwork uses six-image batches and six connections maximum. Metadata and lookahead remain bounded at four. Shorter poster pulse delay, fewer intermediate pruning scans and unchanged context writes. Aggregate poster timing traces contain no title or URL.
+- Preserve the last complete Continue Watching snapshot for failed explicit refreshes. No keyboard changes. Candidate pending macOS CI and runtime QA.
+
 ## 2.0.4-beta.1 — refresh and artwork responsiveness
 
 - Cmd+R reloads the active data-backed screen from AIOStreams, preserving browse page/filter and available selections; Sources and More Like This keep their existing live refresh paths. Settings reloads local preferences. Loading/help guards remain.

@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.0.4-beta.1"
+    static let version = "2.0.4-beta.2"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -817,6 +817,18 @@ enum PreviewPresentation {
     // Prioritize all visible images, then watch metadata, then lookahead.
     static func posterJobPriority(visible: Bool, metadataOnly: Bool) -> Int {
         visible ? (metadataOnly ? 1 : 0) : 2
+    }
+
+    static func posterBatchLimit(phase: Int) -> Int { phase == 0 ? 6 : 4 }
+
+    static func refreshIndicatorText(_ command: [String]) -> String? {
+        switch command.first {
+        case "source-refresh": return "Refreshing sources…"
+        case "similar-refresh": return "Refreshing recommendations…"
+        case "screen-refresh":
+            return command.count > 1 && command[1] == "settings" ? "Refreshing settings…" : "Refreshing…"
+        default: return nil
+        }
     }
 
     static func discoveryDepth(mode: String, key: String) -> Int {

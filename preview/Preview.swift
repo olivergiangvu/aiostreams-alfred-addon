@@ -252,9 +252,9 @@ enum PreviewBrowseCache {
         let hash = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
         return directory().appendingPathComponent(hash + ".json")
     }
-    static func clear() {
+    static func clear(includeContinue: Bool = true) {
         try? FileManager.default.removeItem(at: directory())
-        PreviewContinueSnapshot.clear()
+        if includeContinue { PreviewContinueSnapshot.clear() }
     }
     static func save(_ result: UI, jobs: [UI], account: PreviewAccount, mode: String, key: String, offset: Int) {
         guard ["search", "catalog"].contains(mode) else { return }
@@ -275,7 +275,7 @@ enum PreviewBrowseCache {
             }
         } catch { /* Cache is optional. */ }
     }
-    static func restore(account: PreviewAccount, mode: String, key: String, offset: Int, requestID: String?) -> UI? {
+    static func restore(account: PreviewAccount, mode: String, key: String, offset: Int, requestID: String?) async -> UI? {
         guard ["search", "catalog"].contains(mode), let requestID, PreviewRequest.current(requestID) else { return nil }
         let url = file(account: account, mode: mode, key: key, offset: offset)
         guard let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
@@ -308,6 +308,48 @@ enum PreviewBrowseCache {
             if let row = job["row"] as? UI { updated["row"] = refreshed(row) }
             return updated
         }
+        // The saved snapshot may predate artwork pulses. Resolve disk hits
+        // before the first restored frame; never request network art here.
+        if !jobs.isEmpty, let client = try? account.client() {
+            let items: [JellyfinItem] = jobs.compactMap { job in
+                guard job["row"] != nil, let descriptor = job["item"],
+                      let bytes = try? JSONSerialization.data(withJSONObject: descriptor) else { return nil }
+                return try? JSONDecoder().decode(JellyfinItem.self, from: bytes)
+            }
+            var summaries: [String: PreviewPresentation.EpisodeWatchSummary] = [:]
+            for item in items where PreviewPresentation.needsSeriesWatchSummary(item) {
+                summaries[item.Id] = PreviewArtwork.cachedWatchSummary(item, directory: directory)
+            }
+            let paths = await PreviewArtwork(client: client, account: account).paths(for: items, cacheOnly: true, watchSummaries: summaries)
+            guard PreviewRequest.current(requestID) else { return nil }
+            var replacements: [String: UI] = [:]
+            jobs = jobs.compactMap { job in
+                guard var row = job["row"] as? UI, let uid = row["uid"] as? String,
+                      let descriptor = job["item"] as? UI, let id = descriptor["Id"] as? String,
+                      let item = items.first(where: { $0.Id == id }) else { return job }
+                let summary = summaries[id]
+                if let path = paths[id] {
+                    row["posterImage.hidden"] = false
+                    row["posterImage.image"] = ["type": "file", "src": path]
+                }
+                if item.Type == "Series" {
+                    row.merge(Preview.watchBadgeProperties("posterCount", item: item, summary: summary)) { _, new in new }
+                    row["posterSubtitle.text"] = PreviewPresentation.verifiedSeriesPosterSubtitle(item, summary: summary, hasArtwork: row["posterImage.hidden"] as? Bool == false) + PreviewPresentation.watchlistBadge(item)
+                }
+                replacements[uid] = row
+                let needsImage = row["posterImage.hidden"] as? Bool != false
+                let needsSummary = PreviewPresentation.needsSeriesWatchSummary(item) && summary == nil
+                if !needsImage && !needsSummary { return nil }
+                var updated = job
+                updated["row"] = row
+                updated["metadataOnly"] = !needsImage
+                return updated
+            }
+            rows = rows.map { row in
+                guard let uid = row["uid"] as? String else { return row }
+                return replacements[uid] ?? row
+            }
+        }
         data["src"] = rows
         posters["data"] = data
         ids["posters"] = posters
@@ -321,7 +363,7 @@ enum PreviewBrowseCache {
                   PreviewRequest.current(requestID),
                   (try? encoded.write(to: jobFile, options: .atomic)) != nil else { return nil }
             result["pulse"] = ["src": "run", "args": ["poster-artwork", "{var:requestID}", "1"],
-                               "interval": 0.2, "intervalmode": "delay"]
+                               "interval": 0.1, "intervalmode": "delay"]
         }
         return PreviewRequest.current(requestID) ? result : nil
     }
@@ -667,6 +709,7 @@ enum PreviewPrefetch {
                 let id = try PreviewRequest.begin()
                 let title = PreviewPresentation.sourceLoadingTitle(command)
                 let loading = title != nil
+                let refresh = PreviewPresentation.refreshIndicatorText(command)
                 // Preserve the flag through begin so the following load action can
                 // distinguish cancellation from ordinary Back. Invalidate the old
                 // request immediately; its network transfer may finish but cannot render.
@@ -678,11 +721,20 @@ enum PreviewPrefetch {
                     "status": ["text": loading ? "Finding available sources…" : (cancel ? "Source search cancelled." :
                         (["similar-open", "similar-refresh"].contains(command.first ?? "") ? "Finding recommendations…" : (command.first == "screen-refresh" ? "Refreshing from server…" : "Loading…")))]
                 ]
+                if let refresh {
+                    ids["status"] = ["text": refresh]
+                    if !loading {
+                        ids["heading"] = ["hidden": true]
+                        ids["searchIndicator"] = ["hidden": false]
+                        ids["searchIndicatorText"] = ["text": refresh]
+                    }
+                }
                 for (identifier, properties) in PreviewPresentation.sourceLoadingVisibility(active: loading || cancel) {
                     ids[identifier] = properties
                 }
                 var pulse: UI = ["interval": 0]
                 if loading {
+                    ids["sourceLoadingCaption"] = ["text": refresh ?? "Finding available sources…"]
                     ids["sourceCancel"] = ["focus": true]
                     var paths: [String: String] = [:]
                     if let itemID = PreviewPresentation.sourceLoadingItemID(command),
@@ -827,8 +879,17 @@ enum PreviewPrefetch {
                 }
                 let requestID = args[1]
                 let started = ProcessInfo.processInfo.systemUptime
-                let result = try await handle(Array(args.dropFirst(focused ? 3 : 2)), requestID: requestID)
+                let command = Array(args.dropFirst(focused ? 3 : 2))
+                var result = try await handle(command, requestID: requestID)
                 let elapsed = ProcessInfo.processInfo.systemUptime - started
+                if PreviewPresentation.refreshIndicatorText(command) != nil,
+                   var changes = result["update"] as? UI, var ids = changes["ids"] as? UI,
+                   var status = ids["status"] as? UI, let label = status["text"] as? String {
+                    status["text"] = label + " · Refresh finished"
+                    ids["status"] = status
+                    changes["ids"] = ids
+                    result["update"] = changes
+                }
                 if args.contains("similar-refresh") {
                     similarTrace(PreviewRequest.current(requestID) ? "refresh load completed" : "refresh result superseded")
                 }
@@ -848,7 +909,9 @@ enum PreviewPrefetch {
             if args.first == "begin" || args.first == "focused-prepare" {
                 emit(completed(["variables": ["requestID": "", "focusedReady": ""], "update": ["relayout": true, "ids": ["status": ["text": message]]]]))
             } else if args.first == "load" || args.first == "focused-load" {
-                emit(args.count > 1 && PreviewRequest.current(args[1]) ? completed(update(["status": ["text": message]])) : [:])
+                let command = Array(args.dropFirst(args.first == "focused-load" ? 3 : 2))
+                let feedback = PreviewPresentation.refreshIndicatorText(command) != nil ? "Refresh failed · " + message : message
+                emit(args.count > 1 && PreviewRequest.current(args[1]) ? completed(update(["status": ["text": feedback]])) : [:])
             } else if ["search-action", "search-action-similar"].contains(args.first ?? "") {
                 emit(searchIndicatorFinished(update(["status": ["text": message]])))
             } else if args.first == "ui" { emit(update(["status": ["text": message]])) }
@@ -1348,7 +1411,7 @@ enum PreviewPrefetch {
            PreviewRequest.current(requestID),
            (try? encoded.write(to: file, options: .atomic)) != nil {
             result["pulse"] = ["src": "run", "args": ["poster-artwork", "{var:requestID}", expandContinue ? "continue-expand" : (prefetch ? "1" : "0")],
-                               "interval": 0.2, "intervalmode": "delay"]
+                               "interval": 0.1, "intervalmode": "delay"]
         }
         if progressive {
             result["_profileReadyPosters"] = rows.filter { $0["posterImage.hidden"] as? Bool == false }.count
@@ -1464,7 +1527,7 @@ enum PreviewPrefetch {
         }
         let ordered = [0, 1, 2].flatMap { phase in jobs.filter { priority($0) == phase } }
         let phase = priority(ordered[0])
-        let batch = Array(ordered.prefix(while: { priority($0) == phase }).prefix(4))
+        let batch = Array(ordered.prefix(while: { priority($0) == phase }).prefix(PreviewPresentation.posterBatchLimit(phase: phase)))
         var rest = Array(ordered.dropFirst(batch.count))
         guard let account = try? PreviewKeychain.active(), let client = try? account.client() else {
             try? FileManager.default.removeItem(at: file)
@@ -1479,7 +1542,7 @@ enum PreviewPrefetch {
             guard job["row"] != nil else { return nil }
             return (job["item"] as? UI)?["Id"] as? String
         })
-        // At most four visible rows per pulse; no count queries for lookahead.
+        // Six visible images per pulse; at most four count queries, none for lookahead.
         // Specials can contaminate any provider series aggregate; verify
         // visible series with watch data, never speculative lookahead rows.
         var watchSummaries: [String: PreviewPresentation.EpisodeWatchSummary] = [:]
@@ -1508,7 +1571,11 @@ enum PreviewPrefetch {
         }
         guard PreviewRequest.current(requestID) else { return [:] }
         // Metadata-only pulses decorate cached originals without network artwork.
-        let images = await PreviewArtwork(client: client, account: account).paths(for: items, cacheOnly: phase == 1, watchSummaries: watchSummaries)
+        let imageStarted = ProcessInfo.processInfo.systemUptime
+        let images = await PreviewArtwork(client: client, account: account, connections: phase == 0 ? 6 : 4)
+            .paths(for: items, cacheOnly: phase == 1, watchSummaries: watchSummaries,
+                   pruneCache: !rest.contains(where: { priority($0) == phase }))
+        similarTrace("poster phase \(phase) ready \(images.count)/\(items.count) image-ms \(Int((ProcessInfo.processInfo.systemUptime - imageStarted) * 1000))")
         guard PreviewRequest.current(requestID) else { return [:] }
         var replacements: UI = [:]
         for job in batch {
@@ -2703,7 +2770,7 @@ enum PreviewPrefetch {
             return update(["status": ["text": "No matching session. Configure Workflow, then run aiop-connect in Alfred."]])
         }
         if restoringBack, !["watchlist", "filmography", "similar"].contains(command), let key = a.first,
-           let cached = PreviewBrowseCache.restore(account: account, mode: command, key: key, offset: offset, requestID: requestID) {
+           let cached = await PreviewBrowseCache.restore(account: account, mode: command, key: key, offset: offset, requestID: requestID) {
             return cached
         }
         var client = try account.client(navigationCache: PreviewDetailCache.session(account: account, command: command, arguments: a, requestID: requestID))
@@ -2721,7 +2788,7 @@ enum PreviewPrefetch {
             // Explicit refresh invalidates decoded metadata, never artwork,
             // account credentials, favorites, or settings. New request ID
             // prevents previous artwork/metadata pulses from updating the view.
-            PreviewBrowseCache.clear()
+            PreviewBrowseCache.clear(includeContinue: false)
             PreviewDetailCache.clear()
             PreviewArtwork.clearWatchSummaries(account: account)
             let page = max(0, min(100_000, Int(a[3]) ?? 0))

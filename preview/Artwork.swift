@@ -61,6 +61,8 @@ struct PreviewArtwork {
             // previously resolved mapping unless a supplied tag has changed.
             if names.allSatisfy({ old[$0.key] == $0.value }) { names = old }
         }
+        if let data = try? Data(contentsOf: file), data.count <= 512,
+           let old = try? JSONDecoder().decode([String: String].self, from: data), old == names { return }
         do {
             let dir = sourceDirectory(account)
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
@@ -95,13 +97,13 @@ struct PreviewArtwork {
         return (paths, missingKnown || incompleteMetadata)
     }
 
-    init(client: JellyfinClient, account: PreviewAccount) {
+    init(client: JellyfinClient, account: PreviewAccount, connections: Int = 4) {
         self.client = client
         directory = Self.cacheDirectory(account: account)
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = 5
         cfg.timeoutIntervalForResource = 8
-        cfg.httpMaximumConnectionsPerHost = 4
+        cfg.httpMaximumConnectionsPerHost = min(6, max(1, connections))
         cfg.httpShouldSetCookies = false
         cfg.httpCookieStorage = nil
         cfg.urlCredentialStorage = nil
@@ -149,7 +151,7 @@ struct PreviewArtwork {
         } catch { /* Optional cache. */ }
     }
 
-    func paths(for items: [JellyfinItem], preferSeriesPoster: Bool = true, decorated: Bool = true, cacheOnly: Bool = false, watchSummaries: [String: PreviewPresentation.EpisodeWatchSummary] = [:]) async -> [String: String] {
+    func paths(for items: [JellyfinItem], preferSeriesPoster: Bool = true, decorated: Bool = true, cacheOnly: Bool = false, watchSummaries: [String: PreviewPresentation.EpisodeWatchSummary] = [:], pruneCache: Bool = true) async -> [String: String] {
         defer { session.finishTasksAndInvalidate() }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                   attributes: [.posixPermissions: 0o700])
@@ -163,7 +165,7 @@ struct PreviewArtwork {
             }
             return (item.Id, decorated ? progressPath(original, for: item) : original)
         }
-        if !cacheOnly { prune() }
+        if !cacheOnly && pruneCache { prune() }
         return result
     }
 
