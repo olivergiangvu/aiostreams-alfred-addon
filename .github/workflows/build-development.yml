@@ -1,12 +1,12 @@
-name: Build 2.0 development candidate
+name: Build development candidate
 on:
   push:
-    branches: ['development-2.1', 'development-2.0', 'hotfix/2.0.1', 'hotfix/2.0.2', 'hotfix/2.0.3', 'hotfix/2.0.4']
+    branches: ['development-*', 'hotfix/**']
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: development-2.0-${{ github.ref }}
+  group: development-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
