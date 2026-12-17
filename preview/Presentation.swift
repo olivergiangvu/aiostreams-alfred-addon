@@ -800,6 +800,36 @@ enum PreviewPresentation {
         return cell == selected ? "MATCH" : "DIFFERENT"
     }
 
+    static func cellMenuView(_ target: String) -> String? {
+        ["posters": "grid", "results": "list", "heroRows": "hero",
+         "seasonGrid": "season", "catalogRows": "catalogPicker"][target]
+    }
+
+    // Cell UID is mandatory. Never substitute the keyboard selection.
+    static func cellMenuEntries(_ a: [String], target: String, uid: String, selection: String) -> [ContextMenuEntry] {
+        guard a.count == 35, cellMenuView(target) == a[2], a[3] != "1", a[4] != "1",
+              let clicked = try? AIOStreamsLink.normalizedID(uid) else { return [] }
+        let indexes = ["posters": 8, "results": 13, "heroRows": 18, "seasonGrid": 33, "catalogRows": 29]
+        guard let index = indexes[target], (try? AIOStreamsLink.normalizedID(a[index])) == clicked else { return [] }
+        if target == "seasonGrid" {
+            guard (try? AIOStreamsLink.normalizedID(a[22])) != nil else { return [] }
+            return [.init(title: "Open Season", route: ["hero-season", a[22], clicked, a[25]])]
+        }
+        return contextMenuEntries(a).map { entry in
+            if ["watch-toggle", "catalog-favorite"].contains(entry.route.first ?? "") {
+                return .init(title: entry.title, route: entry.route + [selection])
+            }
+            return entry
+        }
+    }
+
+    static func acceptsCellMenu(view: String, expectedView: String, loading: String, help: String, uid: String, expectedUID: String) -> Bool {
+        guard view == expectedView, loading != "1", help != "1",
+              let clicked = try? AIOStreamsLink.normalizedID(uid),
+              let expected = try? AIOStreamsLink.normalizedID(expectedUID) else { return false }
+        return clicked == expected
+    }
+
     static func contextMenuEntries(_ a: [String]) -> [ContextMenuEntry] {
         guard a.count == 35, a[3] != "1", a[4] != "1" else { return [] }
         let view = a[2], mode = a[5]

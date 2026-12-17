@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.1.0-alpha.1.1"
+VERSION = "2.1.0-alpha.2"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -296,20 +296,25 @@ def ui():
             "{value:catalogRows.selected.uid}", "{value:catalogRows.selected.catalogName}", "{var:catalogGroup}", "{var:catalogTerm}",
             "{value:seasonGrid.selected.itemID}", "{var:heroSeasonID}"]}
     more_actions = menu_open()
-    def context_probe(collection, title_field):
-        # Test the cell's own documented data placeholder independently
-        # of DataView selection. Keep both scopes for a runtime comparison.
+    def cell_context_menu(collection):
         target = collection["id"]
-        def probe(scope):
-            return [{"text": "Inspect " + scope + " context (QA)",
-                     "action": {"type": "script", "src": "run", "async": False,
-                                "args": ["ui", "menu-probe", "{var:requestID}", "{var:activeView}",
-                                         "{var:sourceLoadingActive}", "{var:helpOpen}", target, scope,
-                                         "{data:uid}", "{data:" + title_field + "}",
-                                         "{value:" + target + ".selected.uid}",
-                                         "{value:" + target + ".selected." + title_field + "}"]}}]
-        collection["menu"] = probe("DataView")
-        collection["cell"]["root"]["menu"] = probe("cell")
+        root = collection["cell"]["root"]
+        args = list(menu_open()["args"])
+        args[1] = "menu-cell-open"
+        args[3] = target
+        fields = {
+            "posters": (10, ("itemID", "kind", "resume", "version", "sourceContext")),
+            "results": (15, ("itemID", "kind", "resume", "version", "sourceContext")),
+            "heroRows": (20, ("itemID", "kind", "resume", "sourceContext")),
+            "seasonGrid": (35, ("itemID",)),
+            "catalogRows": (31, ("uid", "catalogName")),
+        }
+        start, names = fields[target]
+        args[start:start + len(names)] = ["{data:" + name + "}" for name in names]
+        args += ["{data:uid}", "{value:" + target + ".selected.uid}"]
+        fallback = [{"text": "More Actions…", "action": {"type": "script", "src": "run", "async": False, "args": args}}]
+        root["menu"] = fallback
+        collection["cell"]["init"][root["id"] + ".menu"] = fallback
     toolbar = inline("horizontal", [
         icon_button("resume", "Continue Watching", "play.circle", action("resume")),
         icon_button("catalogs", "Catalogs", "square.grid.2x2", action("catalogs", "")),
@@ -328,7 +333,7 @@ def ui():
     ], id="resultRow", padding=8, cornerradius=7)
     results = dataview("results", row, 58, events=native_activation("results", action("open", *selected)), behaviour=click_selection,
                        constraints={"size": {"height": 405}}, accessibility={"label": "Media results"})
-    context_probe(results, "rowTitle.text")
+    cell_context_menu(results)
     results_zone = view("stack", [results], id="resultsZone",
                         shortcuts=keys("results", action("open", *selected)))
     poster = view("border", [
@@ -350,7 +355,7 @@ def ui():
     posters = dataview("posters", poster, 220, cols=6, spacing=5, hidden=True,
                        events=native_activation("posters", poster_activate, changed=prefetch_selection), behaviour=click_selection,
                        constraints={"size": {"height": 445}}, accessibility={"label": "Media poster grid"})
-    context_probe(posters, "posterTitle.text")
+    cell_context_menu(posters)
     compact_focus(posters, "posterRow", "posterFrame")
     posters["cell"]["init"].update({"posterCount.hidden": True, "posterCountText.text": "", "posterCountText.hidden": False, "posterCountClock.hidden": True})
     posters_zone = view("stack", [posters], id="postersZone", hidden=True,
@@ -467,7 +472,7 @@ def ui():
     hero_rows = dataview("heroRows", hero_row, 44, spacing=2,
                          events=native_activation("heroRows", hero_activate, episode_changed), behaviour=click_selection,
                          accessibility={"label": "Episodes. Click to select; click the focused episode or press Return to play."})
-    context_probe(hero_rows, "heroRowTitle.text")
+    cell_context_menu(hero_rows)
     hero_rows_zone = view("stack", [hero_rows], id="heroRowsZone",
                           shortcuts=[k for k in keys("heroRows", hero_activate) if k["shortcut"] not in ("⇥", "\t", "⇧⇥", "⇧\t")] + [shortcut("←", focus("search")), shortcut("→", focus("episodePlay"))])
     # At the 900pt default window the right pane is ~490 x 276pt.
@@ -521,7 +526,7 @@ def ui():
     season_activate = action("hero-season", "{var:heroID}", "{value:seasonGrid.selected.itemID}", "{var:heroTargetID}")
     season_grid = dataview("seasonGrid", season_cell, 195, cols=6, spacing=5, hidden=True,
                           events=native_activation("seasonGrid", season_activate), behaviour=click_selection, accessibility={"label": "Seasons"})
-    context_probe(season_grid, "seasonName.text")
+    cell_context_menu(season_grid)
     compact_focus(season_grid, "seasonCell", "seasonFrame")
     season_grid["cell"]["init"].update({"seasonCount.hidden": True, "seasonCountText.text": "", "seasonCountText.hidden": False, "seasonCountClock.hidden": True})
     season_zone = view("stack", [season_grid], id="seasonZone", hidden=True,
@@ -653,7 +658,7 @@ def ui():
     ], id="catalogCard", padding=7, cornerradius=6)
     catalog_rows = dataview("catalogRows", catalog_card, 40, cols=2, spacing=4,
                            events=native_activation("catalogRows", catalog_open), behaviour=click_selection, accessibility={"label": "Catalogs"})
-    context_probe(catalog_rows, "catalogName")
+    cell_context_menu(catalog_rows)
     catalog_zone = view("stack", [catalog_rows], id="catalogRowsZone", shortcuts=keys("catalogRows", catalog_open, grid=True))
     catalog_panel = view("border", [
         region(inline("vertical", [
@@ -1205,12 +1210,16 @@ def validate_navigation_layout(document):
     assert components["moreActions"]["events"][0]["action"] == global_keys["⌘⇧A"]
     assert global_keys["⌘⇧A"]["args"][:4] == ["ui", "menu-open", "{var:requestID}", ""]
     assert len(global_keys["⌘⇧A"]["args"]) == 37
-    for target in ("posters", "results", "heroRows", "seasonGrid", "catalogRows"):
-        for scope, node in (("DataView", components[target]), ("cell", components[target]["cell"]["root"])):
-            probe = node["menu"]
-            assert len(probe) == 1 and probe[0]["action"]["args"][:3] == ["ui", "menu-probe", "{var:requestID}"]
-            assert probe[0]["action"]["args"][6:9] == [target, scope, "{data:uid}"]
-            assert probe[0]["action"]["args"][10] == "{value:" + target + ".selected.uid}"
+    for target, index in (("posters", 10), ("results", 15), ("heroRows", 20), ("seasonGrid", 35), ("catalogRows", 31)):
+        node = components[target]
+        root = node["cell"]["root"]
+        menu = root["menu"]
+        assert "menu" not in node
+        assert len(menu) == 1 and menu[0]["action"]["args"][:4] == ["ui", "menu-cell-open", "{var:requestID}", target]
+        args = menu[0]["action"]["args"]
+        assert len(args) == 39 and args[-2:] == ["{data:uid}", "{value:" + target + ".selected.uid}"]
+        assert args[index] in ("{data:itemID}", "{data:uid}")
+        assert node["cell"]["init"][root["id"] + ".menu"] == menu
     rendered_buttons = {identifier for identifier, node in components.items() if node["type"] == "button"}
     assert rendered_buttons == set(BUTTON_SHORTCUTS), (rendered_buttons ^ set(BUTTON_SHORTCUTS))
     for identifier in rendered_buttons:

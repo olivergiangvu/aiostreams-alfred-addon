@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.0-alpha.2 — native cell actions candidate
+
+- Owner screenshots confirmed independent clicked cell and keyboard selection. Replace QA probes with Movie/Series/Episode/Season/Catalog actions using shared route planner. Guard clicked UID, active view and request; no selection fallback.
+- Experimental per-row native menus; cell-root More Actions fallback. Favorite/pin refresh preserves original selection where possible. Existing toolbar and shortcuts unchanged. Native QA pending; stable 2.0.4 untouched.
+
 ## 2.1.0-alpha.1.1 — right-click targeting QA
 
 - Alpha.1 owner acceptance 6/7; remaining target check uses native DataView and cell-root menu probes comparing documented `{data:uid}` with selected UID. No mutation, title-free diagnostic trace. Existing working popup unchanged.

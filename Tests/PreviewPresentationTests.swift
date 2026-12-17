@@ -981,6 +981,23 @@ import Foundation
         menuContext[29] = "44444444444444444444444444444444"
         menuContext[30] = "Shows"
         assert(PreviewPresentation.contextMenuEntries(menuContext).map(\.title) == ["Open Catalog", "Pin / Unpin Catalog"])
+        let aID = "11111111111111111111111111111111", bID = "22222222222222222222222222222222"
+        var cellContext = Array(repeating: "", count: 35)
+        cellContext[2] = "grid"; cellContext[5] = "resume"
+        cellContext[8] = bID; cellContext[9] = "Movie"; cellContext[10] = "12000"
+        let cellMenu = PreviewPresentation.cellMenuEntries(cellContext, target: "posters", uid: bID, selection: aID)
+        assert(cellMenu.first?.route[1] == bID)
+        assert(cellMenu.last?.route[2] == bID && cellMenu.last?.route.last == aID)
+        assert(PreviewPresentation.cellMenuEntries(cellContext, target: "posters", uid: aID, selection: aID).isEmpty)
+        assert(PreviewPresentation.cellMenuEntries(cellContext, target: "posters", uid: "", selection: aID).isEmpty)
+        assert(PreviewPresentation.cellMenuEntries(cellContext, target: "results", uid: bID, selection: aID).isEmpty)
+        cellContext[9] = "Series"
+        assert(PreviewPresentation.cellMenuEntries(cellContext, target: "posters", uid: bID, selection: aID).map(\.title) == ["Open Series", "Open in Desktop", "Add / Remove Favorites"])
+        cellContext[2] = "season"; cellContext[22] = aID; cellContext[33] = bID
+        assert(PreviewPresentation.cellMenuEntries(cellContext, target: "seasonGrid", uid: bID, selection: aID).first?.route == ["hero-season", aID, bID, ""])
+        assert(PreviewPresentation.acceptsCellMenu(view: "grid", expectedView: "grid", loading: "0", help: "0", uid: bID, expectedUID: bID))
+        assert(!PreviewPresentation.acceptsCellMenu(view: "grid", expectedView: "grid", loading: "0", help: "0", uid: aID, expectedUID: bID))
+        assert(!PreviewPresentation.acceptsCellMenu(view: "grid", expectedView: "grid", loading: "1", help: "0", uid: bID, expectedUID: bID))
         assert(PreviewPresentation.posterBatchLimit(phase: 0) == 6)
         assert(PreviewPresentation.posterBatchLimit(phase: 1) == 4)
         assert(PreviewPresentation.posterBatchLimit(phase: 2) == 4)

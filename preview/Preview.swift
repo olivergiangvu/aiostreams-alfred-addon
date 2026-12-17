@@ -678,10 +678,17 @@ enum PreviewPrefetch {
                 try PreviewKeychain.clear()
                 clearConnectionCaches()
                 print("Local session removed.")
-            case "begin", "focused-prepare", "menu-prepare":
-                let menu = args.first == "menu-prepare"
+            case "begin", "focused-prepare", "menu-prepare", "menu-cell-prepare":
+                let cellMenu = args.first == "menu-cell-prepare"
+                let menu = args.first == "menu-prepare" || cellMenu
                 let focused = args.first == "focused-prepare" || menu
-                if menu {
+                if cellMenu {
+                    guard args.count >= 9, PreviewRequest.current(args[1]),
+                          PreviewPresentation.acceptsCellMenu(view: args[2], expectedView: args[5],
+                              loading: args[3], help: args[4], uid: args[6], expectedUID: args[7]) else {
+                        emit(["variables": ["focusedReady": ""]]); return
+                    }
+                } else if menu {
                     guard args.count >= 3, PreviewRequest.current(args[1]) else {
                         emit(["variables": ["focusedReady": ""]]); return
                     }
@@ -691,14 +698,14 @@ enum PreviewPrefetch {
                         emit(["variables": ["focusedReady": ""]]); return
                     }
                 }
-                let command = Array(args.dropFirst(menu ? 2 : (focused ? 5 : 1)))
+                let command = Array(args.dropFirst(cellMenu ? 8 : (menu ? 2 : (focused ? 5 : 1))))
                 if command.first == "diagnostic-run",
                    (command.count != 5 || command[1] != "settings" || command[2] == "1") { emit([:]); return }
                 if command.first == "catalog-favorite",
-                   (command.count != 7 || command[1] != "catalogPicker" || command[2].isEmpty ||
+                   (![7, 8].contains(command.count) || command[1] != "catalogPicker" || command[2].isEmpty ||
                     command[5] == "1" || command[6] == "1") { emit([:]); return }
                 if command.first == "watch-toggle",
-                   (command.count != 13 || command[11] == "1" || command[12] == "1" ||
+                   (![13, 14].contains(command.count) || command[11] == "1" || command[12] == "1" ||
                     PreviewPresentation.watchlistTarget(view: command[1], poster: Array(command[2...3]),
                         list: Array(command[4...5]), detail: Array(command[6...7])) == nil) {
                     emit(["update": ["ids": ["status": ["text": "Choose a movie or series to add or remove."]]]]); return
@@ -1307,6 +1314,39 @@ enum PreviewPrefetch {
         return result
     }
 
+    // Generate per-row menu entries from the same planner as the toolbar.
+    // Alfred native cell property updates require owner QA; root fallback is safe.
+    static func nativeCellMenu(target: String, row: UI, mode: String = "", key: String = "",
+                               offset: Int = 0, seriesID: String = "", heroTargetID: String = "",
+                               catalogGroup: String = "", catalogTerm: String = "") -> [UI] {
+        guard let view = PreviewPresentation.cellMenuView(target),
+              let uid = row["uid"] as? String else { return [] }
+        func field(_ key: String) -> String { row[key] as? String ?? "" }
+        var a = Array(repeating: "", count: 35)
+        a[2] = view; a[5] = mode; a[6] = key; a[7] = String(offset)
+        a[22] = seriesID; a[23] = "Series"; a[25] = heroTargetID
+        a[31] = catalogGroup; a[32] = catalogTerm
+        switch target {
+        case "posters", "results":
+            let start = target == "posters" ? 8 : 13
+            for (i, key) in ["itemID", "kind", "resume", "version", "sourceContext"].enumerated() { a[start + i] = field(key) }
+        case "heroRows":
+            for (i, key) in ["itemID", "kind", "resume", "sourceContext"].enumerated() { a[18 + i] = field(key) }
+        case "seasonGrid": a[33] = field("itemID")
+        case "catalogRows": a[29] = uid; a[30] = field("catalogName")
+        default: return []
+        }
+        let selection = "{value:" + target + ".selected.uid}"
+        return PreviewPresentation.cellMenuEntries(a, target: target, uid: uid, selection: selection).map { entry in
+            let prepare: UI = ["type": "script", "src": "run", "async": false,
+                "args": ["menu-cell-prepare", "{var:requestID}", "{var:activeView}", "{var:sourceLoadingActive}",
+                         "{var:helpOpen}", view, "{data:uid}", uid] + entry.route]
+            let load: UI = ["type": "script", "src": "run", "async": true,
+                "args": ["focused-load", "{var:requestID}", "{var:focusedReady}"] + entry.route]
+            return ["text": entry.title, "action": [prepare, load]]
+        }
+    }
+
     static func render(_ page: JellyfinPage, title: String, account: PreviewAccount,
                        client: JellyfinClient, grid: Bool = false, mode: String = "", key: String = "",
                        offset: Int = 0, pageSize: Int = 0, nextIDs: Set<String> = [], requestID: String? = nil,
@@ -1357,6 +1397,7 @@ enum PreviewPrefetch {
                            "browseBackdropKey": backdropKey ?? "",
                            "browseBackdropPath": backdropPath,
                            "posterImage.hidden": artwork[item.Id] == nil]
+            row[grid ? "posterRow.menu" : "resultRow.menu"] = nativeCellMenu(target: grid ? "posters" : "results", row: row, mode: mode, key: key, offset: offset)
             row.merge(watchBadgeProperties("posterCount", item: item, summary: summary)) { _, new in new }
             if type == "Series" {
                 row["posterSubtitle.text"] = PreviewPresentation.verifiedSeriesPosterSubtitle(item, summary: summary, hasArtwork: artwork[item.Id] != nil) + PreviewPresentation.watchlistBadge(item)
@@ -1910,6 +1951,7 @@ enum PreviewPrefetch {
                                "seasonExtra.text": facts.dropFirst().joined(separator: " · "),
                                "seasonImage.hidden": seasonArt[season.Id] == nil,
                                "seasonPlaceholder.hidden": seasonArt[season.Id] != nil]
+                row["seasonCell.menu"] = nativeCellMenu(target: "seasonGrid", row: row, seriesID: id, heroTargetID: targetID)
                 row.merge(watchBadgeProperties("seasonCount", item: season, summary: PreviewPresentation.seasonWatchSummary(season, episodes: countEpisodes))) { _, new in new }
                 if let path = seasonArt[season.Id] { row["seasonImage.image"] = ["type": "file", "src": path] }
                 else if progressive {
@@ -1972,7 +2014,7 @@ enum PreviewPrefetch {
             let complete = !unaired && PreviewPresentation.artworkComplete(item)
             let progress = unaired ? nil : PreviewPresentation.episodeRowProgress(item)
             let path = artwork[item.Id] ?? placeholder
-            let row: UI = ["uid": id, "itemID": id, "kind": unaired ? "Unaired" : "Episode",
+            var row: UI = ["uid": id, "itemID": id, "kind": unaired ? "Unaired" : "Episode",
                     "resume": String(PreviewPresentation.resumeMS(item)),
                     "heroRowTitle.text": title,
                     "heroRowSubtitle.text": code + (complete ? "" : " · " + state),
@@ -1984,6 +2026,7 @@ enum PreviewPrefetch {
                     "previewOverview": PreviewPresentation.episodeOverview(item),
                     "previewImage": path,
                     "previewPlay": PreviewPresentation.episodeActionLabel(item)]
+            row["heroRow.menu"] = nativeCellMenu(target: "heroRows", row: row, seriesID: seriesID)
             if progressive && artwork[item.Id] == nil {
                 jobs.append(["role": "episode", "item": posterArtworkDescriptor(item), "row": row])
             }
@@ -2199,10 +2242,12 @@ enum PreviewPrefetch {
             guard let id = try? AIOStreamsLink.normalizedID(item.Id) else { continue }
             let kind = PreviewPresentation.catalogGroup(item)
             let symbol = ["series": "tv", "movies": "film", "collections": "square.stack", "other": "folder"][kind] ?? "folder"
-            rows.append(["uid": id, "itemID": id, "catalogName": item.Name,
+            var row: UI = ["uid": id, "itemID": id, "catalogName": item.Name,
                          "catalogRowTitle.text": item.Name,
                          "catalogRowType.text": PreviewPresentation.catalogGroupLabel(kind),
-                         "catalogRowIcon.image": ["type": "symbol", "src": favorites.contains(id) ? "pin.fill" : symbol]])
+                         "catalogRowIcon.image": ["type": "symbol", "src": favorites.contains(id) ? "pin.fill" : symbol]]
+            row["catalogCard.menu"] = nativeCellMenu(target: "catalogRows", row: row, catalogGroup: category, catalogTerm: term)
+            rows.append(row)
         }
         var ids: UI = [
             "windowBackdrop": ["hidden": true], "windowBackdropWash": ["hidden": true],
@@ -2418,34 +2463,12 @@ enum PreviewPrefetch {
             }
             return [:]
         }
-        if command == "menu-probe" {
-            guard a.count == 10, PreviewRequest.current(a[0]), a[2] != "1", a[3] != "1",
-                  ["DataView", "cell"].contains(a[5]),
-                  ["posters": "grid", "results": "list", "heroRows": "hero", "seasonGrid": "season", "catalogRows": "catalogPicker"][a[4]] == a[1] else { return [:] }
-            let result = PreviewPresentation.menuProbeResult(cellID: a[6], selectedID: a[8])
-            func display(_ value: String, id: String) -> String {
-                guard (try? AIOStreamsLink.normalizedID(id)) != nil else { return "(none)" }
-                return value.isEmpty ? "(ID present)" : String(value.replacingOccurrences(of: "\n", with: " ").prefix(44))
-            }
-            let clicked = display(a[7], id: a[6])
-            let selected = display(a[9], id: a[8])
-            // Fixed categories only in the local trace. Actual titles are
-            // displayed solely in the current UI footer.
-            similarTrace("menu probe " + a[4] + " " + a[5] + " " + result)
-            return ["update": ["relayout": false, "ids": ["status": ["text": a[5] + " · " + result + " · Cell: " + clicked + " | Selected: " + selected]]]]
-        }
-        if command == "menu-open" {
-            guard a.count == 35, PreviewRequest.current(a[0]), a[3] != "1", a[4] != "1" else { return [:] }
-            let probe = a[1], view = a[2]
-            if !probe.isEmpty {
-                let labels: [String: (String, String)] = [
-                    "posters": ("grid", a[12]), "results": ("list", a[17]),
-                    "heroRows": ("hero", a[21]), "seasonGrid": ("season", a[33].isEmpty ? "" : "Season selected"),
-                    "catalogRows": ("catalogPicker", a[30])]
-                guard let (expected, label) = labels[probe], expected == view else { return [:] }
-                return ["update": ["relayout": false, "ids": ["status": ["text": "Right-click QA · selected: " + String(label.prefix(160))]]]]
-            }
-            let entries = PreviewPresentation.contextMenuEntries(a)
+        if command == "menu-open" || command == "menu-cell-open" {
+            let cell = command == "menu-cell-open"
+            guard a.count == (cell ? 37 : 35), PreviewRequest.current(a[0]), a[3] != "1", a[4] != "1" else { return [:] }
+            let entries = cell
+                ? PreviewPresentation.cellMenuEntries(Array(a.prefix(35)), target: a[1], uid: a[35], selection: a[36])
+                : PreviewPresentation.contextMenuEntries(a)
             guard !entries.isEmpty else {
                 return ["update": ["relayout": false, "ids": ["status": ["text": "Choose a media item or catalog first."]]]]
             }
@@ -2980,7 +3003,7 @@ enum PreviewPrefetch {
             return await render(page, title: "Favorites", account: account, client: client,
                                 grid: true, mode: "watchlist", key: "", offset: pageOffset, pageSize: 12, requestID: requestID)
         case "watch-toggle":
-            guard a.count == 12, a[10] != "1", a[11] != "1",
+            guard [12, 13].contains(a.count), a[10] != "1", a[11] != "1",
                   let id = PreviewPresentation.watchlistTarget(view: a[0], poster: Array(a[1...2]),
                       list: Array(a[3...4]), detail: Array(a[5...6])),
                   let requestID, PreviewRequest.current(requestID) else { return [:] }
@@ -3004,7 +3027,7 @@ enum PreviewPrefetch {
             if ["grid", "list"].contains(a[0]) {
                 do {
                     var refreshed = try await handle(["back", a[7], a[8], a[9]], requestID: requestID)
-                    refreshed = restoreBrowseSelection(refreshed, preferred: id)
+                    refreshed = restoreBrowseSelection(refreshed, preferred: a.count == 13 ? a[12] : id)
                     var changes = refreshed["update"] as? UI ?? [:]
                     var ids = changes["ids"] as? UI ?? [:]
                     ids["status"] = ["text": message]
@@ -3029,9 +3052,9 @@ enum PreviewPrefetch {
         case "catalog-filter":
             return try await catalogPicker(group: a.first ?? "all", term: a.count > 1 ? a[1] : "", account: account, client: client, requestID: requestID)
         case "catalog-favorite":
-            guard a.count == 6, a[0] == "catalogPicker", !a[1].isEmpty, a[4] != "1", a[5] != "1" else { return [:] }
+            guard [6, 7].contains(a.count), a[0] == "catalogPicker", !a[1].isEmpty, a[4] != "1", a[5] != "1" else { return [:] }
             let result = try await catalogPicker(group: a[2], term: a[3], account: account, client: client, requestID: requestID, toggleID: a[1])
-            return restoreBrowseSelection(result, preferred: a[1], targets: ["catalogRows"])
+            return restoreBrowseSelection(result, preferred: a.count == 7 ? a[6] : a[1], targets: ["catalogRows"])
         case "hero":
             guard a.count >= 2, ["Movie", "Series", "Episode"].contains(a[1]) else {
                 return update(["status": ["text": "Choose a movie, series or episode first."]])
