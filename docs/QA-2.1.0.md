@@ -8,3 +8,7 @@
 6. Check toolbar width at default and minimum window size, light/dark modes, keyboard behavior and no regressions in 2.0.4 Refresh, artwork and progress. No CI claim of native runtime success.
 
 Drop/watch APIs and continuous list remain out of Alpha.1.
+
+## Alpha.1.1 — right-click targeting probe
+
+Owner reported 6/7 checks passed on Alpha.1; right-click target unconfirmed. Select A, right-click B on its poster/row, invoke Inspect cell context (QA) or Inspect DataView context (QA), whichever Alfred exposes. Footer compares the cell data UID and selected UID (titles shown locally); trace logs only target/scope/MATCH, DIFFERENT, NO CELL DATA or NO SELECTION. A DIFFERENT result with Cell B and Selected A proves cell context is independently available. MATCH with both B proves selection also changed. NO CELL DATA means that scope cannot safely identify the right-click target. Repeat with another item, Season, Catalog, Episode. No real right-click mutation. Toolbar and existing popup unchanged.

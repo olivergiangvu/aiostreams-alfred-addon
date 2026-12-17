@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.0-alpha.1.1 — right-click targeting QA
+
+- Alpha.1 owner acceptance 6/7; remaining target check uses native DataView and cell-root menu probes comparing documented `{data:uid}` with selected UID. No mutation, title-free diagnostic trace. Existing working popup unchanged.
+
 ## 2.1.0-alpha.1 — native action menu proof of concept
 
 - Add a shared native Alfred popup via toolbar ellipsis and Cmd+Shift+A. Freeze the selected item and request at menu opening, reuse existing navigation/playback/source/favorites/pinning routes, reject superseded requests. No additional browse API calls.

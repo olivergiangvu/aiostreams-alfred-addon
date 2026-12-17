@@ -2418,6 +2418,22 @@ enum PreviewPrefetch {
             }
             return [:]
         }
+        if command == "menu-probe" {
+            guard a.count == 10, PreviewRequest.current(a[0]), a[2] != "1", a[3] != "1",
+                  ["DataView", "cell"].contains(a[5]),
+                  ["posters": "grid", "results": "list", "heroRows": "hero", "seasonGrid": "season", "catalogRows": "catalogPicker"][a[4]] == a[1] else { return [:] }
+            let result = PreviewPresentation.menuProbeResult(cellID: a[6], selectedID: a[8])
+            func display(_ value: String, id: String) -> String {
+                guard (try? AIOStreamsLink.normalizedID(id)) != nil else { return "(none)" }
+                return value.isEmpty ? "(ID present)" : String(value.replacingOccurrences(of: "\n", with: " ").prefix(44))
+            }
+            let clicked = display(a[7], id: a[6])
+            let selected = display(a[9], id: a[8])
+            // Fixed categories only in the local trace. Actual titles are
+            // displayed solely in the current UI footer.
+            similarTrace("menu probe " + a[4] + " " + a[5] + " " + result)
+            return ["update": ["relayout": false, "ids": ["status": ["text": a[5] + " · " + result + " · Cell: " + clicked + " | Selected: " + selected]]]]
+        }
         if command == "menu-open" {
             guard a.count == 35, PreviewRequest.current(a[0]), a[3] != "1", a[4] != "1" else { return [:] }
             let probe = a[1], view = a[2]

@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.1.0-alpha.1"
+    static let version = "2.1.0-alpha.1.1"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -794,6 +794,12 @@ enum PreviewPresentation {
         let title: String
         let route: [String]
     }
+    static func menuProbeResult(cellID: String, selectedID: String) -> String {
+        guard let cell = try? AIOStreamsLink.normalizedID(cellID) else { return "NO CELL DATA" }
+        guard let selected = try? AIOStreamsLink.normalizedID(selectedID) else { return "NO SELECTION" }
+        return cell == selected ? "MATCH" : "DIFFERENT"
+    }
+
     static func contextMenuEntries(_ a: [String]) -> [ContextMenuEntry] {
         guard a.count == 35, a[3] != "1", a[4] != "1" else { return [] }
         let view = a[2], mode = a[5]

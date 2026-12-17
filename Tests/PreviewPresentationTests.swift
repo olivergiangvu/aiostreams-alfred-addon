@@ -954,6 +954,10 @@ import Foundation
         assert(PreviewPresentation.posterJobPriority(visible: true, metadataOnly: false) == 0)
         assert(PreviewPresentation.posterJobPriority(visible: true, metadataOnly: true) == 1)
         assert(PreviewPresentation.posterJobPriority(visible: false, metadataOnly: false) == 2)
+        assert(PreviewPresentation.menuProbeResult(cellID: "", selectedID: "11111111111111111111111111111111") == "NO CELL DATA")
+        assert(PreviewPresentation.menuProbeResult(cellID: "11111111111111111111111111111111", selectedID: "") == "NO SELECTION")
+        assert(PreviewPresentation.menuProbeResult(cellID: "11111111111111111111111111111111", selectedID: "11111111111111111111111111111111") == "MATCH")
+        assert(PreviewPresentation.menuProbeResult(cellID: "22222222222222222222222222222222", selectedID: "11111111111111111111111111111111") == "DIFFERENT")
         var menuContext = Array(repeating: "", count: 35)
         menuContext[2] = "grid"
         menuContext[5] = "resume"
