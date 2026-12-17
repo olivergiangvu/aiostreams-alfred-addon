@@ -970,27 +970,27 @@ enum PreviewPrefetch {
             let legend: String
             switch view {
             case "grid", "list":
-                legend = similarVisible ? "↵ Details · ⌘P Play · ⌘R Refresh · ⌘←/→ Page · ⌘[ Back" : filmographyVisible ? "↵ Details · ⌥1 All · ⌥2 Shows · ⌥3 Movies · ⌥4 Profile · ⌘←/→ Page · ⌘[ Back" : (searchVisible ? "⌥1 All · ⌥2 Shows · ⌥3 Movies · ↵ Open · ⌘S Sources · ⌘←/→ Page" : "⌘1 Search results · ⌘2 Continue Watching · ⌘3 Catalogs · ⌘4 Favorites · ⌘5 Pinned · ↵ Open")
+                legend = similarVisible ? "↵ Details · ⌘P Play · ⌘R Refresh · ⌘←/→ Page · ⌘B Back" : filmographyVisible ? "↵ Details · ⌥1 All · ⌥2 Shows · ⌥3 Movies · ⌥4 Profile · ⌘←/→ Page · ⌘B Back" : (searchVisible ? "⌥1 All · ⌥2 Shows · ⌥3 Movies · ↵ Open · ⌘S Sources · ⌘←/→ Page" : "⌘1 Search results · ⌘2 Continue Watching · ⌘3 Catalogs · ⌘4 Favorites · ⌘5 Pinned · ↵ Open")
             case "catalogPicker":
-                legend = "↵ Open · ⌘⇧P Pin / Unpin · ⌥1–6 Category · ⌘F Filter · ⌘[ Back"
+                legend = "↵ Open · ⌘⇧P Pin / Unpin · ⌥1–6 Category · ⌘F Filter · ⌘B Back"
             case "season":
-                legend = "↑↓ Sections · ←→ Select · ↵ Episodes / Action · ⌘P Play / Resume · ⌘⇧M Similar · ⌘[ Back"
+                legend = "↑↓ Sections · ←→ Select · ↵ Episodes / Action · ⌘P Play / Resume · ⌘⇧M Similar · ⌘B Back"
             case "hero":
                 legend = "↑↓ Episodes · ←→ List / Actions · ⌘P Play / Resume · ⌘↑ Seasons · ⌘←/→ Page"
             case "movie":
-                legend = "⌘P Play / Resume · ⌘S Sources · ⌘I Info · ⌘⇧M Similar · ⌘[ Back"
+                legend = "⌘P Play / Resume · ⌘S Sources · ⌘I Info · ⌘⇧M Similar · ⌘B Back"
             case "source":
-                legend = "↵ Play · ⌘F Filter · ⌘⇧F Clear · ⌘R Refresh · ⌘C Copy Link · ⌘[ Back"
+                legend = "↵ Play · ⌘F Filter · ⌘⇧F Clear · ⌘R Refresh · ⌘C Copy Link · ⌘B Back"
             case "info":
-                legend = "↑↓ Sections / Fields · ←→ Select / Read · ↵ Open / Copy · ⌘L Search · ⌘[ Back"
+                legend = "↑↓ Sections / Fields · ←→ Select / Read · ↵ Open / Copy · ⌘L Search · ⌘B Back"
             case "person-profile":
-                legend = "↑↓ Sections / Fields · ←→ Read / Fields · ↵ Open / Copy · ⌥4 Filmography · ⌘[ Back"
+                legend = "↑↓ Sections / Fields · ←→ Read / Fields · ↵ Open / Copy · ⌥4 Filmography · ⌘B Back"
             case "settings":
-                legend = "⌘⌥7 Home · ⌘⌥8 Timing · ⌘⌥9 Catalog order · ⌘⌥D Checks · ⌘[ Done"
+                legend = "⌘⌥7 Home · ⌘⌥8 Timing · ⌘⌥9 Catalog order · ⌘⌥D Checks · ⌘B Done"
             default:
-                legend = "⌘[ Back · ⌘L Search"
+                legend = "⌘B Back · ⌘L Search"
             }
-            ids["keyboardLegend"] = ["text": legend + (legend.contains("⌘R") ? "" : " · ⌘R Refresh") + " · ⌘K Shortcuts"]
+            ids["keyboardLegend"] = ["text": legend + (legend.contains("⌘R") ? "" : " · ⌘R Refresh") + (legend.contains("⌘B") ? "" : " · ⌘B Back") + " · ⌘K Shortcuts"]
             var vars = variables
             if searchVisible {
                 let key = variables["browseKey"] as? String ?? ""
@@ -1785,7 +1785,7 @@ enum PreviewPrefetch {
             "seasonZone": ["hidden": true],
             "heroSection": ["hidden": !series, "text": "Seasons"],
             "previousPage": ["enabled": false], "nextPage": ["enabled": false],
-            "status": ["text": "⌘[ Back · ⌘L Search"]
+            "status": ["text": "⌘B Back · ⌘L Search"]
         ]
         let ratings = PreviewPresentation.ratingBadges(item)
         let assetRoot = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
@@ -3203,7 +3203,7 @@ enum PreviewPrefetch {
                 "crewHeading": ["text": heading("Crew", visible: crew.count, total: allCrew.count)],
                 "postersZone": ["hidden": true], "resultsZone": ["hidden": true],
                 "details": ["hidden": true], "desktop": ["hidden": true], "sources": ["hidden": true],
-                "status": ["text": "Metadata from AIOStreams · ⌘[ Back"]
+                "status": ["text": "Metadata from AIOStreams · ⌘B Back"]
             ]) { _, new in new }
             let backdrop = PreviewArtwork.cachedBackdropPath(key: PreviewArtwork.backdropCacheKey(for: item),
                 directory: PreviewArtwork.cacheDirectory(account: account))

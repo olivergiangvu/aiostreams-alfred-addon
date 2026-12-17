@@ -10,7 +10,7 @@ Existing users import as an update; no source build is necessary. Run aiop-conne
 
 ## 2. Browse and play (2.0)
 
-Use Right from global Search to enter the toolbar; Left from its first button returns to Search. Use Up/Down to move between headers, content and footer. Cmd+Shift+Up/Down jump to the current header/footer. Cmd+Shift+M opens More Like This from title details; Cmd+R refreshes the active recommendation or source screen. New illustrations are from the accepted 2.0.0-beta.5 QA build; older search and episode captures are historical. See the [full gallery](screenshots/README.md).
+Use Right from global Search to enter the toolbar; Left from its first button returns to Search. Use Up/Down to move between headers, content and footer. Cmd+Shift+Up/Down jump to the current header/footer. Cmd+Shift+M opens More Like This from title details; Cmd+R refreshes the active screen; Cmd+B navigates back (Cmd+[ and Cmd+Shift+Left remain alternatives). New illustrations are from the accepted 2.0.0-beta.5 QA build; older search and episode captures are historical. See the [full gallery](screenshots/README.md).
 
 ![Search results from earlier UI](screenshots/rc1.2-search.webp)
 
