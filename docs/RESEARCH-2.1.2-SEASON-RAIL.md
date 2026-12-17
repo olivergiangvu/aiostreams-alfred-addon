@@ -9,3 +9,7 @@ Alfred's documented DataView has cols (1–16), row-major grid and vertical scro
 Reuse allSeasonItems already returned by the seasons request, remove six-item slice only after horizontal renderer works, preserve per-season UID, progress badges, artwork cache and selected season. Scroll selected season into view on initial resume and Back. Preserve Specials ordering and movie detail. Hide page controls only on season screen; other grids keep pagination. Bound artwork loading with existing progressive batches; no additional server request on scroll. Test 1, 6, 13 and >16 seasons, left/right and trackpad across 6→7 and 12→13, click/Return and right-click target, Back, refresh, missing artwork and VOD regression. No Live TV changes.
 
 References: https://www.alfredapp.com/help/alfredui/components/dataview/ and https://www.alfredapp.com/help/alfredui/components/webkitview/ .
+
+## PoC acceptance and integration beta
+
+Owner QA 5/5 passed: trackpad, left/right, auto-scroll, Return/click and independent context identity. Beta 1 replaces only the season rail with local HTML; bridge validates per-render UUID, current request and membership. First click selects, selected click or Return opens; context menu uses existing native popup anchor. No extra season API or playback on selection. Bounded season artwork batch is awaited on cold loads to avoid replacing active HTML; missing images use placeholders. Verify warm/cold timings and native focus/Back/Refresh. No full runtime claim until Mac QA.

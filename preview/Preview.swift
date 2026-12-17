@@ -881,6 +881,26 @@ enum PreviewPrefetch {
                     emit(completed(["variables": ["requestID": id, "clickArm": "", "clickBefore": ""],
                                     "pulse": ["interval": 0], "update": ["ids": ["status": ["text": "Page unavailable. Try again."]]]]))
                 }
+            case "season-rail-open":
+                guard args.count == 10, args[3] == "season", args[8] != "1", args[9] != "1",
+                      PreviewRequest.current(args[2]),
+                      let event = PreviewPresentation.seasonRailEvent(args[1], token: args[4], ids: args[5]),
+                      event.kind == "open", let series = try? AIOStreamsLink.normalizedID(args[6]) else { emit([:]); return }
+                let id = try PreviewRequest.begin()
+                let started = ProcessInfo.processInfo.systemUptime
+                do {
+                    var result = try await handle(["hero-season", series, event.id, args[7]], requestID: id)
+                    guard PreviewRequest.current(id) else { emit([:]); return }
+                    var vars = result["variables"] as? UI ?? [:]
+                    vars["requestID"] = id
+                    vars["clickBefore"] = ""
+                    result["variables"] = vars
+                    if result["pulse"] == nil { result["pulse"] = ["interval": 0] }
+                    emit(completed(timed(result, elapsed: ProcessInfo.processInfo.systemUptime - started, requestID: id)))
+                } catch {
+                    emit(PreviewRequest.current(id) ? ["variables": ["requestID": id], "pulse": ["interval": 0],
+                        "update": ["ids": ["status": ["text": "Season unavailable. Refresh to try again."]]]] : [:])
+                }
             case "focused-click":
                 // Selection-only click does not begin a request or access Keychain.
                 guard args.count >= 6, PreviewRequest.current(args[1]),
@@ -1182,7 +1202,7 @@ enum PreviewPrefetch {
             ids["watchToggle"] = watchControl
             for pager in ["previousPage", "nextPage"] {
                 var control = ids[pager] as? UI ?? [:]
-                control["hidden"] = !(browse || view == "season")
+                control["hidden"] = !browse
                 ids[pager] = control
             }
             let previous = view == "hero" ? "heroPrevious" : "previousPage"
@@ -1813,7 +1833,7 @@ enum PreviewPrefetch {
                 replacements[uid] = row
             }
             if !replacements.isEmpty {
-                ids["seasonGrid"] = ["data": ["type": "basic", "modify": ["replace": ["autoselect": false, "srcmap": replacements]]]]
+                // Legacy season jobs never replace the continuous rail HTML.
             }
         } else {
             let images = await PreviewArtwork(client: client, account: account).paths(for: items, preferSeriesPoster: false, decorated: false)
@@ -1914,10 +1934,9 @@ enum PreviewPrefetch {
         } else { playLabel = targetResume > 0 ? "Resume" : "Play" }
         let allSeasonItems = (seasonPage?.Items ?? []).filter { $0.Type == "Season" && (try? AIOStreamsLink.normalizedID($0.Id)) != nil }
         let preferredIndex = PreviewPresentation.preferredSeasonIndex(allSeasonItems, explicitID: preferredSeasonID,
-            episode: resolvedEpisode, manualPage: seasonOffset != nil)
+            episode: resolvedEpisode, manualPage: false)
         let preferredID = preferredIndex.flatMap { index in try? AIOStreamsLink.normalizedID(allSeasonItems[index].Id) } ?? ""
-        let seasonStart = PreviewPresentation.seasonPageStart(total: allSeasonItems.count, requested: seasonOffset ?? 0, preferredIndex: preferredIndex)
-        let seasonItems = Array(allSeasonItems.dropFirst(seasonStart).prefix(PreviewPresentation.seasonPageSize))
+        let seasonItems = allSeasonItems
         // Only request episodes when the aired-only ratio cannot establish
         // total progress. One bounded batch for the entire show, not N seasons.
         let watchDirectory = PreviewArtwork.cacheDirectory(account: account)
@@ -1945,7 +1964,13 @@ enum PreviewPrefetch {
         // renderer owns the only pulse for that screen.
         let progressive = requestID.map(PreviewRequest.current) == true && (!series || !seasonItems.isEmpty)
         let showBackdrop = PreviewPreferences.load().detailBackdrop
-        let images = await PreviewArtwork(client: client, account: account).heroAssets(for: item, seasons: seasonItems, seasonProgress: seasonProgress, cacheOnly: progressive, includeBackdrop: showBackdrop, headerWatchedOverride: headerWatched, headerProgress: headerProgress)
+        // Rail HTML is rendered once to preserve scroll position. Fetch cold season art in the existing bounded batch; header remains progressive.
+        var images = await PreviewArtwork(client: client, account: account).heroAssets(for: item, seasons: seasonItems, seasonProgress: seasonProgress, cacheOnly: progressive, includeBackdrop: showBackdrop, headerWatchedOverride: headerWatched, headerProgress: headerProgress)
+        let missingSeasonArt = seasonItems.filter { images[$0.Id] == nil }
+        if progressive && !missingSeasonArt.isEmpty, requestID.map(PreviewRequest.current) == true {
+            let loaded = await PreviewArtwork(client: client, account: account, connections: 4).seasonPaths(for: missingSeasonArt, progress: seasonProgress)
+            images.merge(loaded) { _, new in new }
+        }
         var jobs: [UI] = []
         if progressive && (images[item.Id] == nil ||
             (images["hero-logo"] == nil && (item.ImageTags?["Logo"] != nil || item.ParentLogoImageTag != nil)) ||
@@ -1985,7 +2010,7 @@ enum PreviewPrefetch {
             "heroMore": ["hidden": false], "heroSimilar": ["hidden": !["Movie", "Series"].contains(type)],
             "heroOverview": ["text": item.Overview.flatMap { $0.isEmpty ? nil : $0 } ?? "No synopsis available."],
             "heroImage": image, "heroPlay": ["hidden": !playable, "focus": playable && !series, "text": playLabel], "heroSources": ["hidden": !playable],
-            "seasonGrid": ["hidden": true, "data": ["type": "basic", "src": []]],
+            "seasonGrid": ["hidden": true, "text": ""],
             "seasonZone": ["hidden": true],
             "heroSection": ["hidden": !series, "text": "Seasons"],
             "previousPage": ["enabled": false], "nextPage": ["enabled": false],
@@ -2035,41 +2060,38 @@ enum PreviewPrefetch {
                              "heroMenuWatched": item.UserData?.Played.map { $0 ? "1" : "0" } ?? "",
                              "heroSeasonID": "", "heroOffset": "0"]
         if series {
-            let seasonArt = images
-            let seasons: [UI] = seasonItems.compactMap { season in
+            var remainingImageBytes = 10_000_000
+            let seasons: [PreviewPresentation.SeasonRailCard] = seasonItems.compactMap { season in
                 guard let sid = try? AIOStreamsLink.normalizedID(season.Id) else { return nil }
                 let facts = PreviewPresentation.seasonFacts(season, episodes: countEpisodes).components(separatedBy: " · ")
-                var row: UI = ["uid": sid, "itemID": sid, "kind": "Season",
-                               "seasonName.text": season.Name, "seasonProgress.text": facts.first ?? "",
-                               "seasonExtra.text": facts.dropFirst().joined(separator: " · "),
-                               "seasonImage.hidden": seasonArt[season.Id] == nil,
-                               "seasonPlaceholder.hidden": seasonArt[season.Id] != nil]
-                row["seasonCell.menu"] = nativeCellMenu(target: "seasonGrid", row: row, seriesID: id, heroTargetID: targetID)
-                row.merge(watchBadgeProperties("seasonCount", item: season, summary: PreviewPresentation.seasonWatchSummary(season, episodes: countEpisodes))) { _, new in new }
-                if let path = seasonArt[season.Id] { row["seasonImage.image"] = ["type": "file", "src": path] }
-                else if progressive {
-                    var job: UI = ["role": "season", "item": posterArtworkDescriptor(season), "row": row]
-                    if let percent = seasonProgress[season.Id] { job["percent"] = percent }
-                    jobs.append(job)
+                let badge = PreviewPresentation.watchBadge(season, summary: PreviewPresentation.seasonWatchSummary(season, episodes: countEpisodes))
+                var image = ""
+                if let path = images[season.Id], let size = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                   size > 0, size <= 512_000, size <= remainingImageBytes,
+                   let bytes = try? Data(contentsOf: URL(fileURLWithPath: path)), bytes.count == size {
+                    remainingImageBytes -= size
+                    image = "data:image/jpeg;base64," + bytes.base64EncodedString()
                 }
-                return row
+                return .init(id: sid, name: season.Name, progress: facts.first ?? "",
+                             extra: facts.dropFirst().joined(separator: " · "), badge: badge.clock ? "◷" : (badge.text ?? ""), image: image)
             }
-            let availableSeasonIDs = seasons.compactMap { $0["uid"] as? String }
+            let availableSeasonIDs = seasons.map(\.id)
             if let selectedID = PreviewPresentation.restoredSelection(preferred: preferredID, available: availableSeasonIDs) ?? availableSeasonIDs.first {
+                let token = UUID().uuidString
                 variables["activeView"] = "season"
-                variables["clickArm"] = PreviewPresentation.initialClickArm(target: "seasonGrid", uid: selectedID)
+                variables["seasonRailSelected"] = selectedID
+                variables["seasonRailToken"] = token
+                variables["seasonRailIDs"] = availableSeasonIDs.joined(separator: "|")
                 ids["seasonZone"] = ["hidden": false]
-                ids["seasonGrid"] = ["hidden": false, "focus": true, "select": selectedID,
-                                     "data": ["type": "basic", "src": seasons]]
+                ids["seasonGrid"] = ["hidden": false, "focus": true,
+                    "text": PreviewPresentation.seasonRailHTML(seasons, selected: selectedID, token: token)]
                 let context = resolvedEpisode.flatMap(PreviewPresentation.episodeCode).map { " · " + (targetResume > 0 ? "Resume " : "Next ") + $0 }
                     ?? (episode == nil && nextPage == nil ? " · Next Up unavailable" : "")
-                variables["heroOffset"] = String(seasonStart)
-                let end = seasonStart + seasons.count
-                let total = allSeasonItems.count
-                ids["heroSection"] = ["hidden": false, "text": "Seasons · \(seasonStart + 1)–\(end)/\(total)"]
-                ids["previousPage"] = ["enabled": seasonStart > 0]
-                ids["nextPage"] = ["enabled": end < total]
-                ids["status"] = ["text": "\(total) \(total == 1 ? "season" : "seasons") · Page \(seasonStart / PreviewPresentation.seasonPageSize + 1)/\((total + PreviewPresentation.seasonPageSize - 1) / PreviewPresentation.seasonPageSize) · ↵ Episodes" + context]
+                let total = seasons.count
+                ids["heroSection"] = ["hidden": false, "text": "Seasons · \(total)"]
+                ids["previousPage"] = ["enabled": false]
+                ids["nextPage"] = ["enabled": false]
+                ids["status"] = ["text": "\(total) \(total == 1 ? "season" : "seasons") · ←→ Select · ↵ Episodes" + context]
             } else {
                 // Some providers do not expose explicit seasons. Preserve the working
                 // all-episodes route instead of making those series inaccessible.
@@ -2402,6 +2424,18 @@ enum PreviewPrefetch {
         let restoringBack = command == "back"
         let pagingSearch = command == "page"
         var a = Array(args.dropFirst())
+        if command == "season-rail-event" {
+            guard a.count == 9, a[2] == "season", a[7] != "1", a[8] != "1", PreviewRequest.current(a[1]),
+                  let event = PreviewPresentation.seasonRailEvent(a[0], token: a[3], ids: a[4]),
+                  let series = try? AIOStreamsLink.normalizedID(a[5]) else { return [:] }
+            if event.kind == "context" {
+                let route = ["hero-season", series, event.id, a[6]]
+                let prepare: UI = ["type": "script", "src": "run", "async": false, "args": ["menu-prepare", a[1]] + route]
+                let load: UI = ["type": "script", "src": "run", "async": true, "args": ["focused-load", "{var:requestID}", "{var:focusedReady}"] + route]
+                return ["popupmenu": ["src": "moreActions", "menu": [["text": "Open Season", "action": [prepare, load]]]]]
+            }
+            return ["variables": ["seasonRailSelected": event.id, "focusZone": "seasonGrid", "contentFocus": "seasonGrid"]]
+        }
         if command == "title-state" {
             guard a.count == 9, ["movie", "season"].contains(a[0]), ["Movie", "Series"].contains(a[2]),
                   a[7] != "1", a[8] != "1",
@@ -3654,9 +3688,7 @@ enum PreviewPrefetch {
             guard a.count >= 2, !a[1].isEmpty else { return [:] }
             return try await heroEpisodes(seriesID: a[0], seasonID: a[1], offset: 0, account: account, client: client, preferredID: a.count > 2 ? a[2] : "", requestID: requestID)
         case "hero-season-page":
-            guard a.count == 3, let old = Int(a[1]), (0..<100_000).contains(old), ["next", "previous"].contains(a[2]) else { return [:] }
-            let next = max(0, old + (a[2] == "next" ? PreviewPresentation.seasonPageSize : -PreviewPresentation.seasonPageSize))
-            return try await detail(a[0], account: account, client: client, seasonOffset: next, requestID: requestID)
+            return [:] // Continuous season rail; legacy page routes are inert.
         case "hero-episode-page":
             guard a.count == 4, let old = Int(a[2]), old >= 0, old < 100_000 else { return [:] }
             return [:] // Episode lists are continuous; legacy page events do nothing.

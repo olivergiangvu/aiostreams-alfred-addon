@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.1.1"
+VERSION = "2.1.2-beta.1"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -281,13 +281,13 @@ def ui():
         "events": [event("actioned", search_action("submit", "{value:self.text}", similar=True))]}
     similar_find = button("similarFind", "", search_action("submit", "{value:similarSearch.text}", similar=True),
                           image={"type": "symbol", "src": "magnifyingglass", "size": {"width": 16}})
-    settings_action = action("settings", "{var:activeView}", "{value:posters.selected.uid}", "{value:results.selected.uid}", "{value:heroRows.selected.uid}", "{value:seasonGrid.selected.uid}", "{value:catalogRows.selected.uid}", "{value:sourceRows.selected.uid}")
+    settings_action = action("settings", "{var:activeView}", "{value:posters.selected.uid}", "{value:results.selected.uid}", "{value:heroRows.selected.uid}", "{var:seasonRailSelected}", "{value:catalogRows.selected.uid}", "{value:sourceRows.selected.uid}")
     watch_toggle = action("watch-toggle", "{var:activeView}", "{value:posters.selected.itemID}", "{value:posters.selected.kind}",
                           "{value:results.selected.itemID}", "{value:results.selected.kind}", "{var:heroID}", "{var:heroKind}",
                           "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}", "{var:sourceLoadingActive}", "{var:helpOpen}")
     def title_state(kind, flag):
         return action("title-state", "{var:activeView}", "{var:heroID}", "{var:heroKind}", kind,
-                      flag, "{value:seasonGrid.selected.itemID}", "{var:heroOffset}",
+                      flag, "{var:seasonRailSelected}", "{var:heroOffset}",
                       "{var:sourceLoadingActive}", "{var:helpOpen}")
     title_favorite = title_state("favorite", "{var:heroMenuFavorite}")
     title_watched = title_state("watched", "{var:heroMenuWatched}")
@@ -301,7 +301,7 @@ def ui():
             "{value:heroRows.selected.itemID}", "{value:heroRows.selected.kind}", "{value:heroRows.selected.resume}", "{value:heroRows.selected.sourceContext}",
             "{var:heroID}", "{var:heroKind}", "{var:heroOffset}", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", "{var:heroSourceTitle}",
             "{value:catalogRows.selected.uid}", "{value:catalogRows.selected.catalogName}", "{var:catalogGroup}", "{var:catalogTerm}",
-            "{value:seasonGrid.selected.itemID}", "{var:heroSeasonID}",
+            "{var:seasonRailSelected}", "{var:heroSeasonID}",
             "{value:posters.selected.menuWatched}", "{value:posters.selected.menuFavorite}",
             "{value:results.selected.menuWatched}", "{value:results.selected.menuFavorite}",
             "{value:heroRows.selected.menuWatched}", "{var:heroMenuFavorite}",
@@ -406,7 +406,7 @@ def ui():
                              hidden=control.get("hidden", False), constraints={"size": {"width": widths[index], "height": 30 if episode else 28}}))
         return rows
     similar_action = action("similar-open", "{var:activeView}", "{var:heroID}", "{var:heroKind}",
-                            "{var:heroOriginID}", "{value:seasonGrid.selected.itemID}", "{var:heroOffset}",
+                            "{var:heroOriginID}", "{var:seasonRailSelected}", "{var:heroOffset}",
                             "{var:browseMode}", "{var:browseKey}", "{var:browseOffset}",
                             "{var:sourceLoadingActive}", "{var:helpOpen}", "{var:heroName}")
     # Resolve the shared shortcut before beginning either existing refresh route.
@@ -416,7 +416,7 @@ def ui():
                              "{var:sourceOriginID}", "{var:sourceKind}", "{var:sourceResume}",
                              "{var:sourceReturn}", "{var:sourceTitle}", "{value:sourceRows.selected.uid}", "{var:sourceFilterTerm}",
                               "{value:results.selected.uid}", "{var:heroID}", "{var:heroOriginID}",
-                              "{var:heroSeasonID}", "{var:heroOffset}", "{value:seasonGrid.selected.itemID}",
+                              "{var:heroSeasonID}", "{var:heroOffset}", "{var:seasonRailSelected}",
                               "{value:heroRows.selected.uid}", "{var:catalogGroup}", "{var:catalogTerm}",
                               "{value:catalogRows.selected.uid}", "{var:personProfileReturn}", "{var:personProfileOffset}",
                               "{var:personProfileSelection}", "{var:focusZone}", "{value:infoRows.selected.uid}",
@@ -542,26 +542,20 @@ def ui():
             region(episode_copy, "centre")
         ]), "centre")
     ], id="episodePanel", hidden=True, shortcuts=[shortcut("⌘L", focus("search"))])
-    season_cell = view("border", [
-        region(view("stack", [
-            picture_frame("seasonFrame", "seasonImage", 96, 144, {
-                "type": "imageview", "id": "seasonPlaceholder", "resize": "centre",
-                "image": {"type": "symbol", "src": "tv", "size": {"width": 34}}}, badge="seasonCount")
-        ]), "top", {"height": 150}),
-        region(inline("vertical", [
-            label("seasonName", size=12, weight="semibold", textalign="centre"),
-            label("seasonProgress", size=10, secondary=True, textalign="centre"),
-            label("seasonExtra", size=10, secondary=True, textalign="centre")
-        ], spacing=1), "centre")
-    ], id="seasonCell", padding=3, cornerradius=7)
-    season_activate = action("hero-season", "{var:heroID}", "{value:seasonGrid.selected.itemID}", "{var:heroTargetID}")
-    season_grid = dataview("seasonGrid", season_cell, 195, cols=6, spacing=5, hidden=True,
-                          events=native_activation("seasonGrid", season_activate), behaviour=click_selection, accessibility={"label": "Seasons"})
-    cell_context_menu(season_grid)
-    compact_focus(season_grid, "seasonCell", "seasonFrame")
-    season_grid["cell"]["init"].update({"seasonCount.hidden": True, "seasonCountText.text": "", "seasonCountText.hidden": False, "seasonCountClock.hidden": True})
+    # Horizontal native-hosted WebKit rail; no remote content or player.
+    rail_args = ["{value:seasonGrid.src}", "{var:requestID}", "{var:activeView}",
+                 "{var:seasonRailToken}", "{var:seasonRailIDs}", "{var:heroID}",
+                 "{var:heroTargetID}", "{var:sourceLoadingActive}", "{var:helpOpen}"]
+    season_grid = {"type": "webkitview", "id": "seasonGrid", "hidden": True,
+                   "text": "", "openlinksexternally": False, "accessibility": {"label": "Seasons"},
+                   "constraints": {"size": {"height": 195}},
+                   "events": [event("changed", [
+                       {"type": "script", "src": "run", "args": ["ui", "season-rail-event", *rail_args], "async": False},
+                       {"type": "script", "src": "run", "args": ["season-rail-open", *rail_args], "async": True}
+                   ])]}
     season_zone = view("stack", [season_grid], id="seasonZone", hidden=True,
-                       shortcuts=[k for k in keys("seasonGrid", season_activate, grid=True) if k["shortcut"] not in ("↑", "⇥", "\t", "⇧⇥", "⇧\t")] + [shortcut("↑", action("detail-arrow", "{var:activeView}", "seasonGrid", "up", "{var:heroTargetKind}"))])
+                       shortcuts=[shortcut("↑", action("detail-arrow", "{var:activeView}", "seasonGrid", "up", "{var:heroTargetKind}")),
+                                  shortcut("↓", focus("back")), shortcut("⌘L", focus("search"))])
     movie_summary = inline("vertical", [
         sized(label("movieTagline", size=15, weight="semibold", linebreak="wordwrap"), 30),
         label("movieCreditsHeading", "Cast", size=12, secondary=True),
@@ -1060,6 +1054,7 @@ def ui():
             "browseKey": {"default": ""}, "searchTerm": {"default": ""}, "lastSearchKey": {"default": ""}, "lastSearchOffset": {"default": "0"}, "browseOffset": {"default": "0"}, "browsePageSize": {"default": "0"},
             "heroID": {"default": ""}, "heroKind": {"default": ""}, "heroResume": {"default": "0"},
             "heroSeasonID": {"default": ""}, "heroOffset": {"default": "0"},
+            **{key: {"default": ""} for key in ("seasonRailToken", "seasonRailIDs", "seasonRailSelected")},
             "heroTargetID": {"default": ""}, "heroTargetKind": {"default": ""}, "heroOriginID": {"default": ""},
             "catalogGroup": {"default": "all"}, "catalogTerm": {"default": ""},
             "sourceReturn": {"default": ""}, "sourceOriginID": {"default": ""},
@@ -1163,7 +1158,7 @@ def validate_navigation_layout(document):
                 yield from walk(child)
     nodes = list(walk(document["window"]["root"]))
     components = {n["id"]: n for n in nodes if "id" in n and "type" in n}
-    for identifier in ("results", "posters", "heroRows", "seasonGrid", "catalogRows"):
+    for identifier in ("results", "posters", "heroRows", "catalogRows"):
         triggers = [e["triggers"] for e in components[identifier]["events"]]
         assert triggers == (["changed", "actioned"] if identifier in ("heroRows", "posters") else ["actioned"]), identifier
         assert components[identifier]["behaviour"]["selection"]["hover"] is False
@@ -1181,8 +1176,14 @@ def validate_navigation_layout(document):
     assert prefetch_event["src"]["update"]["ids"]["browseBackdrop"]["image"]["src"] == "{var:browseBackdropPath}"
     assert components["browseBackdropLayer"]["hidden"] is True
     assert prefetch_event["variables"]["prefetchID"] == "{value:posters.selected.itemID}"
-    assert "posterCount" in components and "seasonCount" in components
-    for badge in ("posterCount", "seasonCount"):
+    rail = components["seasonGrid"]
+    assert rail["type"] == "webkitview" and rail["openlinksexternally"] is False
+    assert rail["events"][0]["triggers"] == "changed"
+    assert rail["events"][0]["action"][0]["args"][:2] == ["ui", "season-rail-event"]
+    assert rail["events"][0]["action"][1]["args"][0] == "season-rail-open"
+    assert rail["events"][0]["action"][0]["async"] is False and rail["events"][0]["action"][1]["async"] is True
+    assert "posterCount" in components
+    for badge in ("posterCount",):
         assert components[badge + "Clock"]["hidden"] is True
         assert components[badge + "Clock"]["text"] == "◷"
         assert components[badge + "Text"]["type"] == "label"
@@ -1243,7 +1244,7 @@ def validate_navigation_layout(document):
     assert components["moreActions"]["events"][0]["action"] == global_keys["⌘⇧A"]
     assert global_keys["⌘⇧A"]["args"][:4] == ["ui", "menu-open", "{var:requestID}", ""]
     assert len(global_keys["⌘⇧A"]["args"]) == 45
-    for target, index in (("posters", 10), ("results", 15), ("heroRows", 20), ("seasonGrid", 35), ("catalogRows", 31)):
+    for target, index in (("posters", 10), ("results", 15), ("heroRows", 20), ("catalogRows", 31)):
         node = components[target]
         root = node["cell"]["root"]
         menu = root["menu"]
@@ -1360,15 +1361,16 @@ def validate_navigation_layout(document):
     for identifier in ("resultsZone", "postersZone"):
         scoped = {key["shortcut"] for key in components[identifier]["shortcuts"]}
         assert "⇥" in scoped and "⇧⇥" in scoped, identifier
-    for identifier in ("seasonZone", "heroRowsZone"):
-        scoped = {key["shortcut"] for key in components[identifier]["shortcuts"]}
-        assert {"↑", "←", "→"}.issubset(scoped) and "⇥" not in scoped, identifier
+    scoped = {key["shortcut"] for key in components["heroRowsZone"]["shortcuts"]}
+    assert {"↑", "←", "→"}.issubset(scoped) and "⇥" not in scoped
+    rail_keys = {key["shortcut"] for key in components["seasonZone"]["shortcuts"]}
+    assert {"↑", "↓"}.issubset(rail_keys) and not {"←", "→", "↩"}.intersection(rail_keys)
     for identifier in ("heroPlay", "heroSources", "heroDesktop", "heroFavorite", "heroWatched", "heroMore", "heroSimilar", "episodePlay", "heroEpisodeSources", "episodeDesktop"):
         scoped = {key["shortcut"] for key in components[identifier + "ArrowZone"]["shortcuts"]}
         assert {"↑", "↓"}.issubset(scoped), identifier
     season_arrows = {entry["shortcut"]: entry["action"] for entry in components["seasonZone"]["shortcuts"]}
     assert season_arrows["↑"]["args"] == ["ui", "detail-arrow", "{var:activeView}", "seasonGrid", "up", "{var:heroTargetKind}"]
-    for zone, target in (("seasonZone", "seasonGrid"), ("heroRowsZone", "heroRows")):
+    for zone, target in (("heroRowsZone", "heroRows"),):
         down = next(e["action"] for e in components[zone]["shortcuts"] if e["shortcut"] == "↓")
         assert down["args"][1:4] == ["collection-bottom", "{var:activeView}", target]
         assert "navBottom_" + target in document["variablesconfig"]

@@ -126,12 +126,22 @@ import Foundation
         assert(windowTab("info", "search") == "infoRows")
         assert(windowTab("info", "search", loading: true) == "sourceCancel")
         assert(windowTab("info", "search", help: true) == "shortcutDone")
+        let railToken = "D619D9B6-0930-4A98-9A28-3AE836D4AB65"
+        let railID = "1234567890abcdef1234567890abcdef"
+        let railOther = "abcdef1234567890abcdef1234567890"
+        let railEvent = PreviewPresentation.seasonRailEvent("about:blank#\(railToken)%7Copen%7C\(railID)%7C1", token: railToken, ids: railID)
+        assert(railEvent?.kind == "open" && railEvent?.id == railID)
+        assert(PreviewPresentation.seasonRailEvent("about:blank#\(railToken)|context|\(railOther)|2", token: railToken, ids: railID) == nil)
+        assert(PreviewPresentation.seasonRailEvent("about:blank#old|open|\(railID)|1", token: railToken, ids: railID) == nil)
+        let railHTML = PreviewPresentation.seasonRailHTML([.init(id: railID, name: "<Season>", progress: "0/24", extra: "", badge: "24", image: "")], selected: railID, token: railToken)
+        assert(railHTML.contains("&lt;Season&gt;") && !railHTML.contains("<Season>"))
+        assert(railHTML.contains("overflow-x:auto") && railHTML.contains("default-src 'none'"))
         assert(PreviewPresentation.seasonPageStart(total: 13, requested: 0) == 0)
         assert(PreviewPresentation.seasonPageStart(total: 13, requested: 6) == 6)
         assert(PreviewPresentation.seasonPageStart(total: 13, requested: 18) == 12)
         assert(PreviewPresentation.seasonPageStart(total: 13, requested: 0, preferredIndex: 8) == 6)
         assert(PreviewPresentation.seasonPageStart(total: 0, requested: 12) == 0)
-        assert(PreviewPresentation.pageCommand(direction: "next", view: "season", allowed: "1", mode: "", key: "", offset: "0", size: "0", series: "s", season: "", episodeOffset: "6", origin: "e") == ["hero-season-page", "e", "6", "next"])
+        assert(PreviewPresentation.pageCommand(direction: "next", view: "season", allowed: "1", mode: "", key: "", offset: "0", size: "0", series: "s", season: "", episodeOffset: "6", origin: "e") == nil)
         assert(PreviewPresentation.pageCommand(direction: "previous", view: "season", allowed: "0", mode: "", key: "", offset: "0", size: "0", series: "s", season: "", episodeOffset: "0") == nil)
         assert(PreviewPresentation.infoZones(view: "info", cast: "", crew: "", field: "") == ["search"])
         let expandedBack = ["navigate-back"] + Array(repeating: "", count: 18) + ["1", rememberedItem]

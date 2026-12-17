@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.1.1"
+    static let version = "2.1.2-beta.1"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -1668,6 +1668,64 @@ enum PreviewPresentation {
         return seasons.firstIndex { $0.IndexNumber == number }
     }
 
+
+    struct SeasonRailCard {
+        let id: String
+        let name: String
+        let progress: String
+        let extra: String
+        let badge: String
+        let image: String
+    }
+
+    // Only a fragment from this render, with a known UID, may reach the native runtime.
+    static func seasonRailEvent(_ url: String, token: String, ids: String) -> (kind: String, id: String)? {
+        guard UUID(uuidString: token) != nil, let hash = url.lastIndex(of: "#") else { return nil }
+        guard let fragment = String(url[url.index(after: hash)...]).removingPercentEncoding else { return nil }
+        let parts = fragment.split(separator: "|", omittingEmptySubsequences: false)
+        guard parts.count == 4, parts[0] == token,
+              ["select", "open", "context"].contains(String(parts[1])),
+              let id = try? AIOStreamsLink.normalizedID(String(parts[2])), id == String(parts[2]),
+              ids.split(separator: "|").contains(where: { String($0) == id }),
+              let seq = Int(parts[3]), seq > 0 else { return nil }
+        return (String(parts[1]), id)
+    }
+
+    static func seasonRailHTML(_ cards: [SeasonRailCard], selected: String, token: String) -> String {
+        func esc(_ value: String) -> String {
+            value.replacingOccurrences(of: "&", with: "&amp;")
+                .replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
+                .replacingOccurrences(of: "\"", with: "&quot;").replacingOccurrences(of: "'", with: "&#39;")
+        }
+        let initial = cards.firstIndex { $0.id == selected } ?? 0
+        let rows = cards.enumerated().map { i, card -> String in
+            let img = card.image.isEmpty ? "<span class='placeholder'>TV</span>" : "<img draggable='false' src='\(esc(card.image))' alt=''>"
+            let badge = card.badge.isEmpty ? "" : "<span class='badge'>\(esc(card.badge))</span>"
+            return "<button class='card' data-id='\(esc(card.id))' tabindex='\(i == initial ? 0 : -1)' aria-label='\(esc(card.name + " " + card.progress))'><span class='poster'>\(img)\(badge)</span><b>\(esc(card.name))</b><small>\(esc(card.progress))</small><small>\(esc(card.extra))</small></button>"
+        }.joined()
+        return """
+        <!doctype html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light dark">
+        <meta name="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+        <style>
+        *{box-sizing:border-box}html,body{margin:0;height:100%;background:transparent;color:CanvasText;font:12px -apple-system,BlinkMacSystemFont,sans-serif;overflow:hidden}
+        #rail{display:flex;gap:5px;overflow-x:auto;overflow-y:hidden;height:100%;padding:3px 2px 8px;overscroll-behavior-x:contain}
+        .card{flex:0 0 140px;min-width:0;height:182px;display:flex;flex-direction:column;align-items:center;gap:2px;color:inherit;background:none;border:0;padding:2px;outline:none;font:inherit}
+        .poster{width:100px;height:146px;flex:none;position:relative;display:flex;align-items:center;justify-content:center;border:2px solid transparent;border-radius:7px;background:#7773;overflow:hidden}
+        .poster img{width:100%;height:100%;object-fit:cover;border-radius:4px}.placeholder{font-size:22px;opacity:.5}.badge{position:absolute;top:3px;right:3px;border-radius:10px;background:#8062c7;color:white;padding:2px 6px;font-size:11px}
+        .card.selected .poster{border-color:CanvasText}.card b,.card small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.card b{font-weight:600}.card small{font-size:10px;opacity:.75}
+        </style></head><body><div id="rail" role="list" aria-label="Seasons">\(rows)</div>
+        <script>
+        const cards=[...document.querySelectorAll('.card')];let selected=\(initial),seq=0;
+        const token='\(esc(token))';
+        function emit(kind,i){if(cards[i])location.hash=token+'|'+kind+'|'+cards[i].dataset.id+'|'+(++seq)}
+        function select(i,focus){if(!cards.length)return;selected=Math.max(0,Math.min(cards.length-1,i));cards.forEach((c,j)=>{c.classList.toggle('selected',j===selected);c.tabIndex=j===selected?0:-1;if(j===selected)c.setAttribute('aria-current','true');else c.removeAttribute('aria-current')});const c=cards[selected];if(focus)c.focus({preventScroll:true});c.scrollIntoView({block:'nearest',inline:'nearest'})}
+        cards.forEach((c,i)=>{c.addEventListener('click',e=>{e.preventDefault();const already=i===selected;select(i,true);emit(already?'open':'select',i)});c.addEventListener('contextmenu',e=>{e.preventDefault();emit('context',i)})});
+        document.addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;if(e.key==='ArrowLeft'||e.key==='ArrowRight'||e.key==='Home'||e.key==='End'){e.preventDefault();const old=selected;select(e.key==='Home'?0:e.key==='End'?cards.length-1:selected+(e.key==='ArrowRight'?1:-1),true);if(old!==selected)emit('select',selected)}else if(e.key==='Enter'){e.preventDefault();emit('open',selected)}});
+        select(selected,false);
+        </script></body></html>
+        """
+    }
+
     static let seasonPageSize = 6
 
     static func seasonPageStart(total: Int, requested: Int, preferredIndex: Int? = nil) -> Int {
@@ -1684,11 +1742,7 @@ enum PreviewPresentation {
                   let count = Int(size), count > 0, direction != "previous" || start > 0 else { return nil }
             return ["page", direction, mode + "|" + key, offset, size]
         }
-        if view == "season", let start = Int(episodeOffset), start >= 0, start < 100_000,
-           direction != "previous" || start > 0 {
-            return ["hero-season-page", origin.isEmpty ? series : origin, episodeOffset, direction]
-        }
-        // Episodes are continuous; page commands only apply to other collections.
+        // Seasons and episodes are continuous; other collections retain paging.
         return nil
     }
 
