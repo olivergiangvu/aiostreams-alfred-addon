@@ -8,9 +8,9 @@ Find your next movie or episode, browse catalogs and choose a stream from a keyb
 
 **[Download Alfred workflow](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v2.1.0/AIOStreams-Addon-2.1.0.alfredworkflow)** · [User guide](docs/USER-GUIDE.md) · [Keyboard shortcuts](docs/HOTKEYS.md)
 
-![More Like This recommendations](docs/screenshots/2.0.0-beta.5-similar.webp)
+![Continue Watching — native context menu](docs/screenshots/2.1.0-continue-watching.webp)
 
-*Actual 2.0.0-beta.5 acceptance-test capture, from the build approved for Stable 2.0.0. [Full screenshot gallery](docs/screenshots/README.md). *
+*Actual 2.1.0 final release candidate acceptance capture, from the installer promoted unchanged to Stable. [Full screenshot gallery](docs/screenshots/README.md).*
 
 ## Features
 

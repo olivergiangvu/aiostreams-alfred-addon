@@ -2,6 +2,35 @@
 
 [Stable v2.1.0](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.1.0) · [User guide](../USER-GUIDE.md) · [Keyboard shortcuts](../HOTKEYS.md)
 
+<!-- 2.1.0-GALLERY-START -->
+## 2.1.0 native actions and continuous episodes
+
+Original owner-provided acceptance captures. The first three show the accepted final 2.1.0 build; two Beta.3 captures are retained for historical reference with original version labels. Timing and watch progress are examples.
+
+### Continue Watching — native context menu
+
+![Continue Watching — native context menu](2.1.0-continue-watching.webp)
+
+### Continuous Episode List — episode actions
+
+![Continuous Episode List — episode actions](2.1.0-episode-list.webp)
+
+### Series Details — Favorites and Watch State
+
+![Series Details — Favorites and Watch State](2.1.0-series-detail.webp)
+
+### Beta.3 historical captures
+
+### Continue Watching — native context menu
+
+![Continue Watching — native context menu](2.1.0-beta.3-continue-watching.webp)
+
+### Continuous Episode List — episode actions
+
+![Continuous Episode List — episode actions](2.1.0-beta.3-episode-list.webp)
+
+<!-- 2.1.0-GALLERY-END -->
+
 ## 2.0 feature gallery
 
 Six original owner-provided CleanShot WebP captures from the accepted **2.0.0-beta.5** build (15 December 2026). These illustrate features promoted to Stable 2.0.0; the original version labels are preserved. No AI-generated or reconstructed UI is used. Availability, timing and watch progress are examples, not guaranteed results.
