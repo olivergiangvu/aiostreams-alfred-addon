@@ -1,6 +1,6 @@
 # Product screenshots
 
-[Stable v2.0.3](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.0.3) · [User guide](../USER-GUIDE.md) · [Keyboard shortcuts](../HOTKEYS.md)
+[Stable v2.1.0](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.1.0) · [User guide](../USER-GUIDE.md) · [Keyboard shortcuts](../HOTKEYS.md)
 
 ## 2.0 feature gallery
 

@@ -1,8 +1,10 @@
 # Changelog
 
-## 2.1.0 — frozen release candidate (not published)
+## 2.1.0 — Stable (2026-12-17)
 
-- Beta.3 accepted by owner 8/8; CI #142 succeeded. Freeze the accepted runtime with final numeric version, updated user guide and shortcut documentation, and versioned release notes. Exact candidate artifact must be accepted before promotion. No runtime feature changes beyond version metadata. Stable 2.0.4 remains public.
+- Beta.3 accepted by owner 8/8; CI #142 succeeded. Freeze the accepted runtime with final numeric version, updated user guide and shortcut documentation, and versioned release notes. No runtime feature changes beyond version metadata.
+
+- Published at 2026-12-17 12:23:32 UTC (19:23:32 Vietnam). Owner approved exact RC artifact 17114492916, 4/4 PASS. Candidate CI 50049659649 and no-rebuild promotion 50051962074 succeeded. Latest v2.1.0 is public, non-draft and non-prerelease. Tag and main verified at candidate 7f87e2da6232b1106f217f71a6dfe19892e5c4b5 before documentation-only follow-up. All five asset digests verified; installer SHA256 `a7b4f73387ac03239ef324ad33d0507c467b835476ed1865dd10d1e05aea39e9`, archive SHA256 `65f541fdb16dfa9965138872b519e03cbad968a0d7de02c508685f340018f8fd`. No macOS rebuild after approval.
 
 ## 2.1.0-beta.3 — feature freeze and final menu cleanup
 
