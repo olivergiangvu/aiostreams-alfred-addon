@@ -1,10 +1,12 @@
 # Changelog
 
-## 2.0.4 — Final release candidate
+## 2.0.4 — Stable
 
 - Consolidates accepted Global Refresh, refresh feedback and poster-loading/cache improvements. Regular-season watch accuracy and existing Back shortcuts remain unchanged.
 - Owner accepted 7/7 Beta.2 checks on `834515bd155a1f7026eb6d04db718caa153c5199`; [candidate CI](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/49982425805) passed. Local beta installer SHA256 `9ea05e13a8db07bff4f518361c9b06a314d5cce3b5f1c7526d00a9e559d632ae`.
-- Runtime changes from accepted Beta.2 are version strings only. Final numeric-version installer must be built once, downloaded and accepted by the owner; promotion reuses the exact artifact without recompiling. No public release until this gate passes.
+- Runtime changes from accepted Beta.2 are version strings only. Final numeric-version installer was built once, accepted and promoted without recompiling.
+
+- Published 2026-12-17 05:43:29 UTC (12:43:29 Vietnam). Final source `88f2f179791b1486c70973a1ed737d877adfd09f`; [build 49983859388](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/49983859388) and [Ubuntu promotion 49985925138](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/49985925138) succeeded. Owner confirmed 4/4 Final RC checks and explicitly approved exact artifact 17083892997. Archive SHA256 `48be672dd2bef77a4f132e8473367cea5662d904edd92a523645f682fd30f37c`; installer SHA256 `b3394caba4bbd70922aedeae1dba47ad4bcaab5e27a8b7bb274e54622f3dc10f`. Public release is Latest, non-draft, non-prerelease; five uploaded assets verified by promotion and installer digest matched independently. Tag and main verified at candidate SHA before this documentation-only commit. No rebuild after acceptance.
 
 ## 2.0.4-beta.2 — visible refresh and artwork cache reuse
 
@@ -106,3 +108,4 @@ Standalone UI helpers, search submission and return to previous results, native 
 Secure onboarding, Double Option, local pinned catalogs, configurable home view, server Favorites, performance diagnostics and navigation refinement.
 
 Full development record: [Beta and RC1 history](docs/history/BETA-0.1.0.md), [Preview milestones](docs/history/preview-milestones.md), [foundation decisions](docs/history/foundation-architecture.md). Historical commands and shortcuts may be obsolete.
+

@@ -16,3 +16,7 @@
 ## Acceptance record
 
 Owner explicitly confirmed all seven submitted Beta.2 acceptance checks passed. Local build of `834515bd155a1f7026eb6d04db718caa153c5199` passed validation, foundation/presentation tests, universal architecture and archive integrity; installer SHA256 `9ea05e13a8db07bff4f518361c9b06a314d5cce3b5f1c7526d00a9e559d632ae`. Hosted [CI 49982425805](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/49982425805) completed successfully. Sample poster phase 0: 4/4 in 934 ms; phase 2: 4/4 in 0–7 ms, not end-to-end timings or a controlled speed benchmark. Final RC acceptance remains separate and must use the actual uploaded candidate installer.
+
+## Final RC and Stable publication
+
+Published 2026-12-17 05:43:29 UTC (12:43:29 Vietnam). Final source `88f2f179791b1486c70973a1ed737d877adfd09f`; [build 49983859388](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/49983859388) and [Ubuntu promotion 49985925138](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/49985925138) succeeded. Owner confirmed 4/4 Final RC checks and explicitly approved exact artifact 17083892997. Archive SHA256 `48be672dd2bef77a4f132e8473367cea5662d904edd92a523645f682fd30f37c`; installer SHA256 `b3394caba4bbd70922aedeae1dba47ad4bcaab5e27a8b7bb274e54622f3dc10f`. Public release is Latest, non-draft, non-prerelease; five uploaded assets verified by promotion and installer digest matched independently. Tag and main verified at candidate SHA before this documentation-only commit. No rebuild after acceptance.

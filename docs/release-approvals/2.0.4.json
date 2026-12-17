@@ -1,0 +1,11 @@
+{
+  "version": "2.0.4",
+  "owner_approved": true,
+  "candidate_sha": "88f2f179791b1486c70973a1ed737d877adfd09f",
+  "main_before": "03e37d3bf1942b8dd6fe7ef2a5b614dc57b245ae",
+  "run_id": 49983859388,
+  "artifact_id": 17083892997,
+  "artifact_digest": "sha256:48be672dd2bef77a4f132e8473367cea5662d904edd92a523645f682fd30f37c",
+  "installer_sha256": "b3394caba4bbd70922aedeae1dba47ad4bcaab5e27a8b7bb274e54622f3dc10f",
+  "acceptance": "Owner explicitly confirmed all 4 Final RC acceptance tests passed and authorized stable promotion of the exact CI artifact without rebuilding."
+}
