@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.1.0-alpha.4.1.1"
+    static let version = "2.1.0-beta.1"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -837,7 +837,13 @@ enum PreviewPresentation {
         let favoriteFlag = a.count == 43 ? a[view == "grid" ? 36 : (view == "list" ? 38 : 40)] : ""
         let pinned = a.count == 43 ? a[41] : ""
         func favorite(_ id: String, _ kind: String) {
-            guard valid(id), ["Movie", "Series", "Episode"].contains(kind), ["0", "1"].contains(favoriteFlag) else { return }
+            guard valid(id), ["Movie", "Series", "Episode"].contains(kind) else { return }
+            guard ["0", "1"].contains(favoriteFlag) else {
+                // Missing metadata must not remove the user's access to Favorites.
+                // Read the actual state before presenting an explicit mutation.
+                state("Favorites…", "favorite-check", id, kind)
+                return
+            }
             state(favoriteFlag == "1" ? "Remove from Favorites" : "Add to Favorites",
                   favoriteFlag == "1" ? "favorite-remove" : "favorite-add", id, kind)
         }

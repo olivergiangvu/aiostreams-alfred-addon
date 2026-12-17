@@ -999,6 +999,11 @@ import Foundation
         let episodeMenu = PreviewPresentation.cellMenuEntries(cellContext, target: "posters", uid: bID, selection: aID)
         let parentFavorite = episodeMenu.first { $0.route.count > 1 && $0.route[1] == "favorite-add" }
         assert(parentFavorite?.route[3] == bID && parentFavorite?.route.last == aID)
+        cellContext[36] = ""
+        let unknownFavorite = PreviewPresentation.cellMenuEntries(cellContext, target: "posters", uid: bID, selection: aID)
+        assert(unknownFavorite.contains { $0.title == "Favorites…" && $0.route[1] == "favorite-check" && $0.route[3] == bID && $0.route.last == aID })
+        assert(!unknownFavorite.contains { ["Add to Favorites", "Remove from Favorites"].contains($0.title) })
+        cellContext[36] = "0"
         assert(!episodeMenu.contains { $0.title == "Drop Series from Next Up" })
         assert(episodeMenu.filter { $0.title == "Remove from Continue Watching" }.count == 1)
         assert(episodeMenu.last?.route[1] == "dismiss")

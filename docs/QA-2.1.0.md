@@ -61,3 +61,7 @@ Owner reported 7/8 PASS. All migrated controls, shortcuts, navigation, context a
 ## Alpha.4.1.1 — static validation repair
 
 Owner local build of 8188d09 stopped at the obsolete three-child root assertion (before Swift compilation or installer generation). Update the exact root inventory to include the hidden compatibility container and assert its four hidden scopes and children. Preserve the artwork planes, foreground order, header budget and all runtime code. Re-run full validation/build; native UI and speed QA still pending.
+
+## Alpha.4.1.1 acceptance and Beta.1 entry
+
+Owner reported 6/6 PASS; CI #139 successful. Screenshots verify untruncated header and unified navigation, but both CW menus omit Favorites for some episodes while Filmography shows it. Handler sample CW 3.15s, detail 275ms, episode list 54ms, filmography 235ms. The optional 3s parent lookup is a suspect, not proven. Beta.1 bounds that lookup to 1.2s, caches verified parent flags for 60s per account, invalidates them on mutation, revalidates on deep CW refresh and exposes a read-only Favorites… fallback if unknown (opens a second menu with the exact action; never toggles blindly). Test both menu entry points with known/unknown flags, independent target, refresh after mutation, account switching and warm/cold timings. Other UI and accepted actions unchanged; native Beta QA pending.

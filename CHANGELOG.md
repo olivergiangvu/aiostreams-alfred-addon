@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.0-beta.1 — integration and favorite-state resilience
+
+- Alpha.4.1.1 accepted 6/6; CI #139 passed. Keep accepted layout and navigation. Short-lived account-scoped verified parent favorite state, shorter optional batch timeout, explicit read-only Favorites… fallback when state is unknown. Deep Continue Watching refresh revalidates; mutation invalidates flags. No blind toggle or guessed favorite label. Native QA pending.
+
 ## 2.1.0-alpha.4.1.1 — validation hotfix
 
 - Update the strict root layout assertion for the hidden compatibility container introduced in alpha.4.1, including checks of its scope inventory and hidden state. No runtime changes.

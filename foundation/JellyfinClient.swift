@@ -515,7 +515,7 @@ struct JellyfinClient {
         let page: JellyfinPage = try await request("Items", query: [
             .init(name: "UserId", value: login.User.Id), .init(name: "Ids", value: ids.joined(separator: ",")),
             .init(name: "EnableUserData", value: "true"), .init(name: "Limit", value: String(ids.count))
-        ], timeout: 3)
+        ], timeout: 1.2)
         var result: [String: Bool] = [:]
         for item in page.Items where item.Type == "Series" {
             if let id = try? AIOStreamsLink.normalizedID(item.Id), ids.contains(id), let flag = item.UserData?.IsFavorite {

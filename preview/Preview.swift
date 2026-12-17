@@ -241,10 +241,57 @@ enum PreviewSimilarSnapshot {
     }
 }
 
+// Short-lived parent-series flags, scoped by server, user and device.
+// A timeout never invents a state or converts an episode flag to a series flag.
+enum PreviewParentFavorites {
+    struct Entry: Codable {
+        let flag: Bool
+        let checked: Date
+    }
+    static func directory() -> URL {
+        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("parent-favorites-v1", isDirectory: true)
+    }
+    static func file(_ account: PreviewAccount) -> URL {
+        directory().appendingPathComponent(PreviewContinueSnapshot.file(account).lastPathComponent)
+    }
+    static func clear() { try? FileManager.default.removeItem(at: directory()) }
+    static func entries(_ account: PreviewAccount) -> [String: Entry] {
+        guard let data = try? Data(contentsOf: file(account)), data.count <= 128_000,
+              let entries = try? JSONDecoder().decode([String: Entry].self, from: data) else { return [:] }
+        return entries.filter { (0...60).contains(Date().timeIntervalSince($0.value.checked)) }
+    }
+    static func lookup(_ ids: [String], account: PreviewAccount, client: JellyfinClient,
+                       fresh: Bool, requestID: String?) async -> [String: Bool] {
+        let ids = Array(Set(ids)).sorted()
+        guard !ids.isEmpty else { return [:] }
+        var entries = entries(account)
+        let wanted = fresh ? ids : ids.filter { entries[$0] == nil }
+        if !wanted.isEmpty {
+            let live = (try? await client.favoriteStates(itemIDs: wanted)) ?? [:]
+            // A fresh read that fails is unknown, not a confidently stale label.
+            for id in wanted { entries.removeValue(forKey: id) }
+            for (id, flag) in live { entries[id] = Entry(flag: flag, checked: Date()) }
+            if let requestID, PreviewRequest.current(requestID) {
+                let bounded = Dictionary(uniqueKeysWithValues: entries.sorted { $0.value.checked > $1.value.checked }
+                    .prefix(512).map { ($0.key, $0.value) })
+                if let data = try? JSONEncoder().encode(bounded) {
+                    try? FileManager.default.createDirectory(at: directory(), withIntermediateDirectories: true,
+                        attributes: [.posixPermissions: 0o700])
+                    if PreviewRequest.current(requestID) {
+                        try? data.write(to: file(account), options: .atomic)
+                        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file(account).path)
+                    }
+                }
+            }
+        }
+        return entries.filter { ids.contains($0.key) }.mapValues { $0.flag }
+    }
+}
+
 enum PreviewBrowseCache {
     static let ttl: TimeInterval = 45
     static func directory() -> URL {
-        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("browse-cache-v8", isDirectory: true)
+        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("browse-cache-v9", isDirectory: true)
     }
     static func file(account: PreviewAccount, mode: String, key: String, offset: Int) -> URL {
         let parts = [account.server, account.deviceID, account.login.User.Id, mode, key, String(offset)]
@@ -254,7 +301,7 @@ enum PreviewBrowseCache {
     }
     static func clear(includeContinue: Bool = true) {
         try? FileManager.default.removeItem(at: directory())
-        if includeContinue { PreviewContinueSnapshot.clear() }
+        if includeContinue { PreviewContinueSnapshot.clear(); PreviewParentFavorites.clear() }
     }
     static func save(_ result: UI, jobs: [UI], account: PreviewAccount, mode: String, key: String, offset: Int) {
         guard ["search", "catalog"].contains(mode) else { return }
@@ -1372,12 +1419,13 @@ enum PreviewPrefetch {
     static func render(_ page: JellyfinPage, title: String, account: PreviewAccount,
                        client: JellyfinClient, grid: Bool = false, mode: String = "", key: String = "",
                        offset: Int = 0, pageSize: Int = 0, nextIDs: Set<String> = [], requestID: String? = nil,
-                       preloadItems: [JellyfinItem] = [], expandContinue: Bool = false) async -> UI {
+                       preloadItems: [JellyfinItem] = [], expandContinue: Bool = false, freshFavorites: Bool = false) async -> UI {
         let diagnostics = page.Items.filter(diagnostic).count
         let media = page.Items.filter { !diagnostic($0) }
         let parentIDs = media.filter { $0.Type == "Episode" }.compactMap { $0.SeriesId }.compactMap { try? AIOStreamsLink.normalizedID($0) }
         // Parent state lookup overlaps local artwork work instead of serializing it.
-        async let parentLookup: [String: Bool] = parentIDs.isEmpty ? [:] : ((try? await client.favoriteStates(itemIDs: parentIDs)) ?? [:])
+        async let parentLookup = PreviewParentFavorites.lookup(parentIDs, account: account, client: client,
+            fresh: freshFavorites, requestID: requestID)
         if requestID.map(PreviewRequest.current) == true {
             for item in media.prefix(12) { PreviewArtwork.rememberSourceContext(item, account: account) }
         }
@@ -2138,13 +2186,13 @@ enum PreviewPrefetch {
     }
 
     static func renderContinue(_ snapshot: PreviewContinueSnapshot.Value, offset: Int, account: PreviewAccount,
-                               client: JellyfinClient, requestID: String?, expand: Bool, notice: String? = nil) async -> UI {
+                               client: JellyfinClient, requestID: String?, expand: Bool, notice: String? = nil, freshFavorites: Bool = false) async -> UI {
         let window = PreviewPresentation.continueWindow(total: snapshot.items.count, offset: offset)
         let page = Array(snapshot.items[window.start..<window.end])
         let lookahead = expand ? [] : Array(snapshot.items[window.end..<window.preloadEnd])
         var result = await render(JellyfinPage(Items: page, TotalRecordCount: snapshot.items.count), title: "Continue Watching",
                                   account: account, client: client, grid: true, mode: "resume", offset: window.start, pageSize: 12,
-                                  nextIDs: snapshot.nextIDs, requestID: requestID, preloadItems: lookahead, expandContinue: expand)
+                                  nextIDs: snapshot.nextIDs, requestID: requestID, preloadItems: lookahead, expandContinue: expand, freshFavorites: freshFavorites)
         var notices: [String] = []
         if expand { notices.append("Expanding library…") }
         else if !snapshot.isComplete { notices.append("Partial list · ⌘2 retry") }
@@ -2211,7 +2259,7 @@ enum PreviewPrefetch {
         snapshot.lastError = notice
         PreviewContinueSnapshot.save(snapshot, account: account, requestID: requestID)
         var result = await renderContinue(snapshot, offset: offset, account: account, client: client,
-                                          requestID: requestID, expand: false, notice: notice)
+                                          requestID: requestID, expand: false, notice: notice, freshFavorites: true)
         guard PreviewRequest.current(requestID) else { return [:] }
         // Do not steal focus from a user typing a new search while refresh was in flight.
         if var changes = result["update"] as? UI, var ids = changes["ids"] as? UI,
@@ -3051,7 +3099,7 @@ enum PreviewPrefetch {
             let operation = a[0], view = a[1], kind = a[3]
             let browse = ["grid", "list"].contains(view)
             let mode = a[4], key = a[5], page = a[6], selection = a[10]
-            guard ["watched", "unwatched", "dismiss", "favorite-add", "favorite-remove", "watched-up-to"].contains(operation) else { return [:] }
+            guard ["watched", "unwatched", "dismiss", "favorite-add", "favorite-remove", "favorite-check", "watched-up-to"].contains(operation) else { return [:] }
             // Resolve actual item only after an explicit action. Opening the menu never calls the server.
             let item = try await client.item(itemID: clicked)
             guard item.Type == kind, (try? AIOStreamsLink.normalizedID(item.Id)) == clicked,
@@ -3068,7 +3116,7 @@ enum PreviewPrefetch {
             var message = ""
             do {
                 switch operation {
-                case "favorite-add", "favorite-remove":
+                case "favorite-add", "favorite-remove", "favorite-check":
                     let target: String
                     if kind == "Episode" {
                         guard let parent = try await parentSeries() else {
@@ -3079,9 +3127,22 @@ enum PreviewPrefetch {
                         guard ["Movie", "Series"].contains(kind) else { return [:] }
                         target = clicked
                     }
-                    let desired = operation == "favorite-add"
                     let current = try await client.favoriteState(itemID: target)
                     guard PreviewRequest.current(requestID) else { return [:] }
+                    if operation == "favorite-check" {
+                        // Read-only first step; no blind toggle. The explicit
+                        // action carries the original clicked UID and selection.
+                        var route = ["media-state"] + a
+                        route[1] = current ? "favorite-remove" : "favorite-add"
+                        let prepare: UI = ["type": "script", "src": "run", "async": false,
+                            "args": ["menu-prepare", requestID] + route]
+                        let load: UI = ["type": "script", "src": "run", "async": true,
+                            "args": ["focused-load", "{var:requestID}", "{var:focusedReady}"] + route]
+                        return ["popupmenu": ["src": "moreActions", "menu": [
+                            ["text": current ? "Remove from Favorites" : "Add to Favorites", "action": [prepare, load]]]],
+                            "update": ["ids": ["status": ["text": "Favorite state verified · Choose an action"]]]]
+                    }
+                    let desired = operation == "favorite-add"
                     if current != desired { _ = try await client.setFavorite(itemID: target, favorite: desired) }
                     message = desired ? "Added to Favorites" : "Removed from Favorites"
                 case "watched-up-to":
