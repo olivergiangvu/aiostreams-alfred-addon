@@ -3,6 +3,7 @@
 import hashlib
 import os
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -20,8 +21,11 @@ def sha256(path):
 def main():
     if sys.platform != "darwin":
         raise SystemExit("A release requires macOS and the Xcode command line tools.")
-    if VERSION != "2.0.3":
-        raise SystemExit("Unexpected release version: " + VERSION)
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", VERSION):
+        raise SystemExit("Release requires a final numeric version: " + VERSION)
+    notes = ROOT / "docs" / ("RELEASE-NOTES-" + VERSION + ".md")
+    if not notes.is_file():
+        raise SystemExit("Missing versioned release notes: " + str(notes))
     if subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True).strip():
         raise SystemExit("Release build requires a clean tracked checkout; commit or stash changes first.")
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
@@ -46,7 +50,7 @@ def main():
         if sha256(package) != sha256(installer):
             raise RuntimeError("Installer copy mismatch")
         shutil.copyfile(ROOT / "docs/THIRD-PARTY-NOTICES.md", stage / "THIRD-PARTY-NOTICES.md")
-        shutil.copyfile(ROOT / "docs/RELEASE-NOTES-2.0.3.md", stage / "RELEASE-NOTES.md")
+        shutil.copyfile(notes, stage / "RELEASE-NOTES.md")
         (stage / "BUILD-INFO.txt").write_text(
             "Version: " + VERSION + "\nSource commit: " + commit +
             "\nArchitectures: arm64, x86_64\nSigning: ad-hoc (not notarized)\n", encoding="utf-8")

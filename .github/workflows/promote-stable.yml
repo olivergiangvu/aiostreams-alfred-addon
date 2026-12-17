@@ -1,0 +1,25 @@
+name: Promote accepted release candidate
+on:
+  push:
+    branches: ['promote/*']
+permissions:
+  contents: read
+concurrency:
+  group: stable-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify approved immutable candidate and publish without rebuilding
+        shell: bash
+        run: bash scripts/promote-release.sh

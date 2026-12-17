@@ -1,4 +1,4 @@
-# Current architecture — 2.0.3
+# Current architecture — 2.0.4
 
 The active product is the native Alfred 6 companion, not the inherited Popped runtime.
 
@@ -52,3 +52,11 @@ A complete, unique episode response with known season indices is filtered to Par
 The active build explicitly compiles the listed foundation/preview files and packages only its generated UI, runtime, launcher, icon and selected preview artwork assets. Nine UI construction primitives and the selection color were extracted unchanged from the original Popped helper, with attribution retained. The active builder no longer imports the old browser. The ZIP is checked against the exact generated inventory and packaged asset bytes; --validate-only checks generated UI, metadata and required asset inputs without macOS compilation. Legacy Popped source, assets, previews and build/test scripts are removed from the active tree, preserved in archive/pre-rc2-legacy and Git history. Root build.py delegates to preview/build.py; compatibility entry and package paths remain unchanged. Do not remove shared helpers or artwork without a dependency audit. Local build output is ignored by Git.
 
 Historical foundation decisions and acceptance evidence: [archive](history/foundation-architecture.md). Upstream attribution: [original README](UPSTREAM-README.md). Current acceptance: [changelog](../CHANGELOG.md).
+
+## Global refresh and image-first pipeline (2.0.4)
+
+An explicit refresh starts a new request, bypasses decoded metadata caches, and preserves artwork, navigation context and the last complete Continue Watching snapshot. Header feedback (or the existing Sources loading scene) covers the live request. Artwork pulses prioritize six visible images, then up to four verified regular-episode summaries, then bounded lookahead. Restored browse snapshots resolve disk hits before rendering. No speculative episode-count calls for lookahead.
+
+## Release lifecycle
+
+See [Build Once — Test — Promote](RELEASE-PROCESS.md). Only the candidate stage uses macOS; publication uses verified artifacts on Ubuntu.

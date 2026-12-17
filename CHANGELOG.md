@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.4 — Final release candidate
+
+- Consolidates accepted Global Refresh, refresh feedback and poster-loading/cache improvements. Regular-season watch accuracy and existing Back shortcuts remain unchanged.
+- Owner accepted 7/7 Beta.2 checks on `834515bd155a1f7026eb6d04db718caa153c5199`; [candidate CI](https://github.com/olivergiangvu/aiostreams-alfred-addon/actions/runs/49982425805) passed. Local beta installer SHA256 `9ea05e13a8db07bff4f518361c9b06a314d5cce3b5f1c7526d00a9e559d632ae`.
+- Runtime changes from accepted Beta.2 are version strings only. Final numeric-version installer must be built once, downloaded and accepted by the owner; promotion reuses the exact artifact without recompiling. No public release until this gate passes.
+
 ## 2.0.4-beta.2 — visible refresh and artwork cache reuse
 
 - Show the existing high-contrast header indicator for accepted refreshes; ordinary screen contents remain visible. Source refresh uses its existing loading overlay with a refresh caption. Finish/error feedback retains partial/failure notices.
