@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.1.2"
+    static let version = "2.1.3-beta.1"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -877,24 +877,27 @@ enum PreviewPresentation {
         case "grid", "list":
             guard valid(selected[0]), ["Movie", "Episode", "Series"].contains(selected[1]) else { return [] }
             if ["Movie", "Episode"].contains(selected[1]) {
-                add((Int(selected[2]) ?? 0) > 0 ? "Resume" : "Play",
-                    ["resume", "next"].contains(mode) ? ["smart-resume"] + selected + [view, title] : ["open"] + selected)
+                let label = selected[1] == "Movie"
+                    ? moviePlaybackLabel(resume: Int64(selected[2]) ?? 0, watched: watched == "1")
+                    : ((Int(selected[2]) ?? 0) > 0 ? "Resume" : "Play")
+                add(label, ["resume", "next"].contains(mode) ? ["smart-resume"] + selected + [view, title] : ["open"] + selected)
                 add("Select Source…", ["sources"] + selected + [view, title])
             }
             add(selected[1] == "Movie" ? "View Details" : "Open Series", ["hero"] + selected)
             add("Open in Desktop", ["details"] + selected)
             favorite(selected[0], selected[1])
             playedActions(selected[0], selected[1])
+            // Shelf membership, not the visible resume offset, grants dismissal.
             if ["resume", "next"].contains(mode) {
-                if ["Episode", "Series"].contains(selected[1]) ||
-                    (selected[1] == "Movie" && (Int(selected[2]) ?? 0) > 0) {
-                    state("Remove from Continue Watching", "dismiss", selected[0], selected[1])
-                }
+                state("Remove from Continue Watching", "dismiss", selected[0], selected[1])
             }
         case "movie", "season":
             guard valid(detail[0]), ["Movie", "Series"].contains(detail[1]) else { return [] }
             if valid(target[0]), ["Movie", "Episode"].contains(target[1]) {
-                add((Int(target[2]) ?? 0) > 0 ? "Resume" : "Play", ["open"] + target + [""])
+                let label = target[1] == "Movie"
+                    ? moviePlaybackLabel(resume: Int64(target[2]) ?? 0, watched: watched == "1")
+                    : ((Int(target[2]) ?? 0) > 0 ? "Resume" : "Play")
+                add(label, ["open"] + target + [""])
                 add("Select Source…", ["sources"] + target + ["", view, a[28]])
             }
             if view == "season", valid(a[33]) {
@@ -1154,12 +1157,9 @@ enum PreviewPresentation {
 
     static func isWatched(_ item: JellyfinItem) -> Bool {
         if item.Type == "Series" { return seriesCompleted(item) }
-        if item.Type == "Season" {
-            if item.UserData?.Played == true { return true }
-            // Zero remaining also occurs when nothing has aired.
-            if item.UserData?.UnplayedItemCount == 0, item.UserData?.PlayedPercentage == 100 { return true }
-            return false
-        }
+        // An aired-only Season aggregate cannot prove full planned completion.
+        // Season artwork uses verified seasonTotalProgress instead.
+        if item.Type == "Season" { return false }
         return ["Movie", "Series", "Episode"].contains(item.Type ?? "") && item.UserData?.Played == true
     }
 
@@ -1284,8 +1284,18 @@ enum PreviewPresentation {
     }
 
     static func resumeMS(_ item: JellyfinItem) -> Int64 {
-        guard ["Movie", "Episode"].contains(item.Type ?? ""), !isWatched(item) else { return 0 }
+        guard ["Movie", "Episode"].contains(item.Type ?? "") else { return 0 }
+        // A watched movie can have a separate, active rewatch position.
+        // Preserve the existing episode/Next Up policy.
+        if isWatched(item) {
+            guard item.Type == "Movie", let ticks = item.UserData?.PlaybackPositionTicks, ticks > 0 else { return 0 }
+            if let runtime = item.RunTimeTicks, runtime > 0, ticks >= runtime { return 0 }
+        }
         return item.UserData?.resumeMilliseconds ?? 0
+    }
+
+    static func moviePlaybackLabel(resume: Int64, watched: Bool) -> String {
+        resume > 0 ? "Resume" : (watched ? "Replay" : "Play")
     }
 
     static func durationLabel(_ ms: Int64) -> String {
@@ -1459,7 +1469,8 @@ enum PreviewPresentation {
 
     static func compactPosterSubtitle(_ item: JellyfinItem, hasArtwork: Bool) -> String {
         guard hasArtwork, isWatched(item) else { return posterSubtitle(item) }
-        return [item.ProductionYear.map(String.init), item.Type == "Episode" ? episodeCode(item) : item.Type]
+        let rewatch = item.Type == "Movie" && resumeMS(item) > 0 ? "▶ " + durationLabel(resumeMS(item)) : nil
+        return [item.ProductionYear.map(String.init), item.Type == "Episode" ? episodeCode(item) : item.Type, rewatch]
             .compactMap { $0 }.joined(separator: " · ")
     }
 
@@ -1937,13 +1948,13 @@ enum PreviewPresentation {
     // unlike the API's aired-only watch percentage.
     static func seasonTotalProgress(_ item: JellyfinItem, episodes: [JellyfinItem]? = nil) -> Int? {
         guard item.Type == "Season", let total = item.ChildCount, total > 0 else { return nil }
+        // Prefer complete episode evidence, including contradictory aggregate state.
+        if let summary = seasonWatchSummary(item, episodes: episodes) { return summary.percent }
+        // A supplied but incomplete/unknown episode response must not certify a tick.
+        if episodes != nil { return nil }
         let watched: Int
         if let aired = airedSeasonCount(item), let remaining = item.UserData?.UnplayedItemCount {
             watched = aired - remaining
-        } else if let episodes, let number = item.IndexNumber {
-            let members = episodes.filter { $0.Type == "Episode" && $0.ParentIndexNumber == number }
-            guard members.count == total, Set(members.map(\.Id)).count == total else { return nil }
-            watched = members.filter { !isUnaired($0) && $0.UserData?.Played == true }.count
         } else if item.UserData?.PlayedPercentage == 0 {
             watched = 0
         } else {
@@ -1955,16 +1966,12 @@ enum PreviewPresentation {
     }
 
     static func seasonFacts(_ item: JellyfinItem, episodes: [JellyfinItem]? = nil) -> String {
-        if let episodes, let number = item.IndexNumber, let total = item.ChildCount, total > 0 {
-            let members = episodes.filter { $0.Type == "Episode" && $0.ParentIndexNumber == number }
-            if members.count == total, Set(members.map(\.Id)).count == total {
-                let aired = members.filter { !isUnaired($0) }
-                let watched = aired.filter { $0.UserData?.Played == true }.count
-                let future = total - aired.count
-                if aired.isEmpty { return "\(total) unaired" }
-                return "\(watched)/\(aired.count) watched" + (future > 0 ? " · \(future) unaired" : "")
-            }
+        if let summary = seasonWatchSummary(item, episodes: episodes) {
+            let aired = summary.total - summary.unaired
+            if aired == 0 { return "\(summary.total) unaired" }
+            return "\(summary.watched)/\(aired) watched" + (summary.unaired > 0 ? " · \(summary.unaired) unaired" : "")
         }
+        if episodes != nil { return "Watch state unverified" }
         if let total = item.ChildCount, let remaining = item.UserData?.UnplayedItemCount,
            let aired = airedSeasonCount(item) {
             let future = total - aired
@@ -1989,7 +1996,7 @@ enum PreviewPresentation {
         if let label = seriesWatchLabel(item) {
             parts = [label, year]
         } else if isWatched(item) {
-            parts = ["✓ Watched", ep ?? year]
+            parts = ["✓ Watched", ep ?? year, type == "Movie" && resume > 0 ? "▶ " + durationLabel(resume) : nil]
         } else if resume > 0 {
             // Position is not a completion flag. Keep short resumes visible.
             parts = [year, ep, "▶ " + durationLabel(resume)]

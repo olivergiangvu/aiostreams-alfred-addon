@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.3-beta.1 — watch-state consistency
+
+- Continue Watching movie dismissal is available independent of resume position. Completed movies without a resume point show Replay; active rewatch positions remain playable without changing watched history. Series/episode dismissal unchanged.
+- Prefer verified episode counts over season aggregates, including the exact previously opened season on Back. Unknown/incomplete evidence cannot produce a watched tick. Invalidate obsolete browse/detail presentation cache versions, keep artwork and authentication.
+- Native owner QA pending; Stable 2.1.2 unchanged.
+
 ## 2.1.2 — Stable (2026-12-17)
 
 - Beta 1 accepted by owner 8/8, macOS CI #145 passed. Freeze the accepted runtime with final numeric version and updated user documentation. Owner RC1 4/4; published 2026-12-17 15:53:32 UTC from candidate run 50087267631 attempt 2, artifact 17131794418, promotion 50094066703. No rebuild. Installer SHA256 `f7c4787e5b7ea341007b2e52ef8697a4aad78b3ac43c70af5d773bb3825ffc20`.

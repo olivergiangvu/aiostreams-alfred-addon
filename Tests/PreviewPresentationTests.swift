@@ -504,6 +504,16 @@ import Foundation
         """)
         assert(PreviewPresentation.posterSubtitle(complete) == "✓ Watched · S01E12")
         assert(PreviewPresentation.resumeMS(complete) == 0)
+        let watchedMovieRewatch = try item("""
+        {"Id":"movie-rewatch","Name":"Rewatch","Type":"Movie","ProductionYear":2020,"RunTimeTicks":60000000000,"UserData":{"Played":true,"PlaybackPositionTicks":120000000}}
+        """)
+        let watchedMovieFinished = try item("""
+        {"Id":"movie-finished","Name":"Finished","Type":"Movie","RunTimeTicks":60000000000,"UserData":{"Played":true,"PlaybackPositionTicks":60000000000}}
+        """)
+        assert(PreviewPresentation.resumeMS(watchedMovieRewatch) == 12000)
+        assert(PreviewPresentation.compactPosterSubtitle(watchedMovieRewatch, hasArtwork: true).contains("12s"))
+        assert(PreviewPresentation.resumeMS(watchedMovieFinished) == 0)
+        assert(PreviewPresentation.moviePlaybackLabel(resume: 0, watched: true) == "Replay")
         let unknown = try item("""
         {"Id":"4","Name":"Example","Type":"Movie","ProductionYear":1997}
         """)
@@ -984,6 +994,18 @@ import Foundation
         let movieMenu = PreviewPresentation.contextMenuEntries(menuContext)
         assert(movieMenu.map(\.title) == ["Resume", "Select Source…", "View Details", "Open in Desktop", "Add to Favorites", "Mark Watched", "Remove from Continue Watching"])
         assert(movieMenu[0].route == ["smart-resume", "11111111111111111111111111111111", "Movie", "12000", "", "grid", "Movie"])
+        menuContext[10] = "0"; menuContext[35] = "1"
+        let completedMovieMenu = PreviewPresentation.contextMenuEntries(menuContext)
+        assert(completedMovieMenu.map(\.title) == ["Replay", "Select Source…", "View Details", "Open in Desktop", "Add to Favorites", "Mark Unwatched", "Remove from Continue Watching"])
+        assert(completedMovieMenu.first?.route[3] == "0" && completedMovieMenu.last?.route[1] == "dismiss")
+        menuContext[10] = "12000"
+        assert(PreviewPresentation.contextMenuEntries(menuContext).first?.title == "Resume")
+        menuContext[5] = "search"; menuContext[10] = "0"
+        assert(PreviewPresentation.contextMenuEntries(menuContext).first?.title == "Replay")
+        assert(!PreviewPresentation.contextMenuEntries(menuContext).contains { $0.title == "Remove from Continue Watching" })
+        menuContext[5] = "resume"; menuContext[35] = "0"
+        assert(PreviewPresentation.contextMenuEntries(menuContext).first?.title == "Play")
+        assert(PreviewPresentation.contextMenuEntries(menuContext).last?.route[1] == "dismiss")
         menuContext[3] = "1"
         assert(PreviewPresentation.contextMenuEntries(menuContext).isEmpty)
         menuContext[3] = "0"
@@ -1038,6 +1060,11 @@ import Foundation
         assert(PreviewPresentation.cellMenuEntries(cellContext, target: "posters", uid: aID, selection: aID).isEmpty)
         assert(PreviewPresentation.cellMenuEntries(cellContext, target: "posters", uid: "", selection: aID).isEmpty)
         assert(PreviewPresentation.cellMenuEntries(cellContext, target: "results", uid: bID, selection: aID).isEmpty)
+        cellContext[10] = "0"; cellContext[35] = "1"
+        let replayCell = PreviewPresentation.cellMenuEntries(cellContext, target: "posters", uid: bID, selection: aID)
+        assert(replayCell.first?.title == "Replay" && replayCell.first?.route[1] == bID)
+        assert(replayCell.last?.route[3] == bID && replayCell.last?.route.last == aID)
+        cellContext[10] = "12000"; cellContext[35] = "0"
         cellContext[9] = "Series"
         assert(PreviewPresentation.cellMenuEntries(cellContext, target: "posters", uid: bID, selection: aID).map(\.title) == ["Open Series", "Open in Desktop", "Add to Favorites", "Mark Series Watched…", "Remove from Continue Watching"])
         cellContext[9] = "Episode"; cellContext[35] = "1"; cellContext[36] = "1"
@@ -1141,6 +1168,19 @@ import Foundation
         """)
         assert(PreviewPresentation.seasonTotalProgress(completeSeason, episodes: [played1, upcoming2]) == 50)
         assert(PreviewPresentation.seasonTotalProgress(completeSeason, episodes: [played1, played2]) == 100)
+        let airedUnwatchedSeasonEpisode = try item("""
+        {"Id":"e2","Name":"B","Type":"Episode","ParentIndexNumber":2,"UserData":{"Played":false}}
+        """)
+        let misleadingSeasonAggregate = try item("""
+        {"Id":"s","Name":"Season","Type":"Season","IndexNumber":2,"ChildCount":2,"UserData":{"Played":false,"UnplayedItemCount":2,"PlayedPercentage":0}}
+        """)
+        let incompleteSeasonEpisodes = [played1, airedUnwatchedSeasonEpisode]
+        assert(PreviewPresentation.seasonTotalProgress(completeSeason, episodes: incompleteSeasonEpisodes) == 50)
+        assert(PreviewPresentation.seasonTotalProgress(misleadingSeasonAggregate, episodes: incompleteSeasonEpisodes) == 50)
+        assert(PreviewPresentation.seasonFacts(completeSeason, episodes: incompleteSeasonEpisodes) == "1/2 watched")
+        assert(PreviewPresentation.watchBadge(completeSeason, summary: PreviewPresentation.seasonWatchSummary(completeSeason, episodes: incompleteSeasonEpisodes)).text == "1")
+        assert(!PreviewPresentation.isWatched(completeSeason))
+        assert(PreviewPresentation.seasonFacts(completeSeason, episodes: [played1]) == "Watch state unverified")
         assert(PreviewPresentation.seasonTotalProgress(completeSeason, episodes: [played1]) == nil)
         assert(PreviewPresentation.seasonFacts(completeSeason, episodes: [played1, upcoming2]) == "1/1 watched · 1 unaired")
         assert(PreviewPresentation.caughtUpArtworkProgress(continuing, episodes: [played1, upcoming2], hasUnaired: true) == 50)

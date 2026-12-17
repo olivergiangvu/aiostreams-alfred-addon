@@ -291,7 +291,7 @@ enum PreviewParentFavorites {
 enum PreviewBrowseCache {
     static let ttl: TimeInterval = 45
     static func directory() -> URL {
-        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("browse-cache-v11", isDirectory: true)
+        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("browse-cache-v12", isDirectory: true)
     }
     static func file(account: PreviewAccount, mode: String, key: String, offset: Int) -> URL {
         let parts = [account.server, account.deviceID, account.login.User.Id, mode, key, String(offset)]
@@ -469,7 +469,7 @@ enum PreviewFavorites {
 
 enum PreviewDetailCache {
     static func root() -> URL {
-        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("detail-cache-v3", isDirectory: true)
+        PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("detail-cache-v4", isDirectory: true)
     }
     static func directory(_ account: PreviewAccount) -> URL {
         let parts = [account.server, account.deviceID, account.login.User.Id]
@@ -1931,6 +1931,8 @@ enum PreviewPrefetch {
         let playLabel: String
         if let code = PreviewPresentation.episodeCode(target) {
             playLabel = (targetResume > 0 ? "Resume " : "Play ") + code
+        } else if targetType == "Movie" {
+            playLabel = PreviewPresentation.moviePlaybackLabel(resume: targetResume, watched: PreviewPresentation.isWatched(target))
         } else { playLabel = targetResume > 0 ? "Resume" : "Play" }
         let allSeasonItems = (seasonPage?.Items ?? []).filter { $0.Type == "Season" && (try? AIOStreamsLink.normalizedID($0.Id)) != nil }
         let preferredIndex = PreviewPresentation.preferredSeasonIndex(allSeasonItems, explicitID: preferredSeasonID,
@@ -1956,9 +1958,19 @@ enum PreviewPrefetch {
         let hasUnaired = (headerSummary?.unaired ?? 0) > 0
         let headerWatched: Bool? = series ? PreviewPresentation.seriesArtworkComplete(item, summary: headerSummary) : nil
         let headerProgress: Int? = series && headerWatched == false ? headerSummary.flatMap { $0.percent > 0 ? $0.percent : nil } : nil
+        // The exact season list just viewed is stronger evidence than the
+        // separate aggregate/batch snapshot. Reuse it on Back for 30 seconds.
+        func seasonEvidence(_ season: JellyfinItem) -> [JellyfinItem]? {
+            if let sid = try? AIOStreamsLink.normalizedID(season.Id),
+               let scoped = client.navigationCache?.load("verified-season-" + sid),
+               scoped.TotalRecordCount == scoped.Items.count {
+                return scoped.Items
+            }
+            return countEpisodes
+        }
         var seasonProgress: [String: Int] = [:]
         for season in seasonItems {
-            seasonProgress[season.Id] = PreviewPresentation.seasonTotalProgress(season, episodes: countEpisodes)
+            seasonProgress[season.Id] = PreviewPresentation.seasonTotalProgress(season, episodes: seasonEvidence(season))
         }
         // No-season fallback keeps header handling synchronous; the episode
         // renderer owns the only pulse for that screen.
@@ -2063,8 +2075,11 @@ enum PreviewPrefetch {
             var remainingImageBytes = 10_000_000
             let seasons: [PreviewPresentation.SeasonRailCard] = seasonItems.compactMap { season in
                 guard let sid = try? AIOStreamsLink.normalizedID(season.Id) else { return nil }
-                let facts = PreviewPresentation.seasonFacts(season, episodes: countEpisodes).components(separatedBy: " · ")
-                let badge = PreviewPresentation.watchBadge(season, summary: PreviewPresentation.seasonWatchSummary(season, episodes: countEpisodes))
+                let evidence = seasonEvidence(season)
+                let summary = PreviewPresentation.seasonWatchSummary(season, episodes: evidence)
+                let facts = PreviewPresentation.seasonFacts(season, episodes: evidence).components(separatedBy: " · ")
+                let badge = evidence != nil && summary == nil ? (text: nil as String?, clock: false)
+                    : PreviewPresentation.watchBadge(season, summary: summary)
                 var image = ""
                 if let path = images[season.Id], let size = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.fileSizeKey]).fileSize,
                    size > 0, size <= 512_000, size <= remainingImageBytes,
@@ -2111,6 +2126,11 @@ enum PreviewPrefetch {
                              account: PreviewAccount, client: JellyfinClient, preferredID: String = "", requestID: String? = nil) async throws -> UI {
         let page = try await client.allEpisodes(seriesID: seriesID, seasonID: seasonID.isEmpty ? nil : seasonID)
         let items = page.Items.filter { $0.Type == "Episode" }
+        if let sid = try? AIOStreamsLink.normalizedID(seasonID),
+           page.TotalRecordCount == items.count, page.Items.count == items.count,
+           !items.isEmpty, requestID.map(PreviewRequest.current) == true {
+            client.navigationCache?.save(page, key: "verified-season-" + sid)
+        }
         if requestID.map(PreviewRequest.current) == true {
             for item in items { PreviewArtwork.rememberSourceContext(item, account: account) }
         }
@@ -3249,8 +3269,13 @@ enum PreviewPrefetch {
                     guard browse, ["resume", "next"].contains(mode), ["Movie", "Episode", "Series"].contains(kind),
                           PreviewRequest.current(requestID) else { return [:] }
                     if kind == "Movie" {
-                        _ = try await client.clearResume(itemID: clicked)
-                        message = "Resume point removed"
+                        let cleared = try await client.clearResume(itemID: clicked)
+                        // Do not rewrite watched history to simulate removal.
+                        if item.UserData?.Played == true && cleared.Played != true {
+                            message = "Resume cleared · Watched state not confirmed"
+                        } else {
+                            message = "Resume cleared · Continue Watching refreshed"
+                        }
                     } else {
                         // Preflight support and resolve the exact parent before changing anything.
                         guard let parent = try await parentSeries(), try await client.supportsSeriesDrop(),
