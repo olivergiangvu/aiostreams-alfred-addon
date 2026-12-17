@@ -22,7 +22,7 @@ Play/Resume or Cmd+P uses the contextual playback action. Continue Watching and 
 
 ## 4. Manage your library
 
-![Series Details — historical 2.1.0 capture](screenshots/2.1.0-series-detail.webp)
+![Series Details — continuous horizontal Seasons in 2.1.2](screenshots/2.1.2-season-rail.webp)
 
 On Series Details, scroll horizontally across all seasons or use Left/Right to select. Return opens the selected season; clicking a different season selects it, and clicking the selected season opens it. Right-click opens the contextual action for the clicked season. The selected season is brought into view when opening the rail or returning from Episode List. Season paging is no longer required.
 

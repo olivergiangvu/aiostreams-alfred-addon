@@ -2,9 +2,17 @@
 
 [Home](../../README.md) · [Stable v2.1.2](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/tag/v2.1.2) · [User guide](../USER-GUIDE.md)
 
+## Stable 2.1.2
+
+Original owner-provided RC acceptance capture, from the exact installer promoted unchanged to Stable.
+
+### Continuous horizontal Seasons
+
+![Continuous horizontal Seasons — 2.1.2](2.1.2-season-rail.webp)
+
 ## 2.1.0 feature gallery
 
-Historical captures with original version labels retained. The 2.1.2 season rail scrolls horizontally without paging; 2.1.1 introduced the scrollable episode synopsis. New 2.1.2 screenshots are not included yet.
+Historical captures with original version labels retained. The 2.1.2 season rail scrolls horizontally without paging; 2.1.1 introduced the scrollable episode synopsis.
 
 Three original owner-provided acceptance captures from the exact installer promoted to Stable. Original version labels are preserved. Timing and watch progress are examples.
 

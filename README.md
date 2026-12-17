@@ -45,7 +45,7 @@ Native context menus, simplified toolbar, title-level heart/checkmark controls, 
 
 | Series Details | Episode List |
 | --- | --- |
-| ![Series Details](docs/screenshots/2.1.0-series-detail.webp) | ![Episode List](docs/screenshots/2.1.0-episode-list.webp) |
+| ![Series Details — continuous horizontal Seasons, 2.1.2](docs/screenshots/2.1.2-season-rail.webp) | ![Episode List — historical 2.1.0](docs/screenshots/2.1.0-episode-list.webp) |
 
 ## Essential shortcuts
 
