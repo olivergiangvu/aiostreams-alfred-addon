@@ -1,5 +1,11 @@
 import Foundation
 
+private actor CWRetryProbe {
+    private var retried = false
+    func markRetry() { retried = true }
+    func didRetry() -> Bool { retried }
+}
+
 @main struct PreviewPresentationTests {
     static func main() async throws {
         func item(_ json: String) throws -> JellyfinItem {
@@ -459,7 +465,7 @@ import Foundation
             (JellyfinPage(Items: [], TotalRecordCount: limit), nil)
         }
         let recoverCW = { (limit: Int, timeout: TimeInterval) async -> PreviewPresentation.ContinueResponse in
-            timeout == 30 ? (nil, "timeout") : (JellyfinPage(Items: [], TotalRecordCount: limit), nil)
+            timeout == 12 ? (nil, "timeout") : (JellyfinPage(Items: [], TotalRecordCount: limit), nil)
         }
         let failCW = { (_: Int, _: TimeInterval) async -> PreviewPresentation.ContinueResponse in (nil, "timeout") }
         let healthy = await PreviewPresentation.continueFullFetch(fetchResume: goodCW, fetchNext: goodCW, current: { true })
@@ -476,6 +482,37 @@ import Foundation
         assert(failed.resume.0 == nil && failed.next.0 == nil && failed.resumeAttempts == 2 && failed.nextAttempts == 2)
         let cancelled = await PreviewPresentation.continueFullFetch(fetchResume: failCW, fetchNext: failCW, current: { false })
         assert(cancelled.resume.0 == nil && cancelled.next.0 == nil && cancelled.resumeAttempts == 1 && cancelled.nextAttempts == 1)
+        assert(healthy.resumeResult.attempts.map(\.timeout) == [12] && healthy.nextResult.attempts.map(\.timeout) == [12])
+        assert(resumeRetry.resumeResult.attempts.map(\.outcome) == ["timeout", "ok"])
+        assert(resumeRetry.resumeResult.attempts.map(\.timeout) == [12, 10])
+        assert(nextRetry.nextResult.attempts.map(\.outcome) == ["timeout", "ok"])
+        assert(PreviewPresentation.continueOutcome((nil, "Jellyfin HTTP 503.")) == "http-503")
+        assert(PreviewPresentation.continueOutcome((nil, "private arbitrary error text")) == "failed")
+        let authCW = { (_: Int, _: TimeInterval) async -> PreviewPresentation.ContinueResponse in (nil, "Jellyfin HTTP 401.") }
+        let denied = await PreviewPresentation.continueFullFetch(fetchResume: authCW, fetchNext: goodCW, current: { true })
+        assert(denied.resumeAttempts == 1 && denied.resumeResult.attempts.first?.outcome == "http-401")
+        let warmCW = { (limit: Int, timeout: TimeInterval) async -> PreviewPresentation.ContinueResponse in
+            timeout == 30 ? (nil, "timeout") : (JellyfinPage(Items: [], TotalRecordCount: limit), nil)
+        }
+        let warm = await PreviewPresentation.continueFullFetch(fetchResume: warmCW, fetchNext: goodCW, current: { true }, initialTimeout: 30, retryTimeout: 15)
+        assert(warm.resumeResult.attempts.map(\.timeout) == [30, 15] && warm.nextAttempts == 1)
+        // Next cannot succeed until Resume retry starts. Bounded polling avoids
+        // a deadlock if the old wait-for-both implementation is reintroduced.
+        let probe = CWRetryProbe()
+        let independent = await PreviewPresentation.continueFullFetch(
+            fetchResume: { limit, timeout in
+                if timeout == 12 { return (nil, "timeout") }
+                await probe.markRetry()
+                return (JellyfinPage(Items: [], TotalRecordCount: limit), nil)
+            },
+            fetchNext: { limit, _ in
+                for _ in 0..<100 {
+                    if await probe.didRetry() { return (JellyfinPage(Items: [], TotalRecordCount: limit), nil) }
+                    try? await Task.sleep(nanoseconds: 10_000_000)
+                }
+                return (nil, "blocked")
+            }, current: { true })
+        assert(independent.resumeAttempts == 2 && independent.nextAttempts == 1 && independent.next.0 != nil)
         let cwNow = Date(timeIntervalSince1970: 1000)
         assert(PreviewPresentation.continueShouldExpand(complete: false, refresh: false,
             lastAttempt: cwNow, opening: true, now: cwNow))
