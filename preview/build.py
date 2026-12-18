@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.2.0-alpha.2"
+VERSION = "2.2.0-alpha.4"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -558,7 +558,7 @@ def ui():
                        {"type": "script", "src": "run", "args": ["ui", "season-rail-event", *rail_args], "async": False},
                        {"type": "script", "src": "run", "args": ["season-rail-open", *rail_args], "async": True}
                    ])]}
-    season_zone = view("stack", [season_grid], id="seasonZone", hidden=True, background="#24242B", cornerradius=9, cliptobounds=True,
+    season_zone = view("stack", [season_grid], id="seasonZone", hidden=True,
                        shortcuts=[shortcut("↑", action("detail-arrow", "{var:activeView}", "seasonGrid", "up", "{var:heroTargetKind}")),
                                   shortcut("↓", focus("back")), shortcut("⌘L", focus("search"))])
     movie_summary = inline("vertical", [
@@ -1188,7 +1188,7 @@ def validate_navigation_layout(document):
     assert prefetch_event["variables"]["prefetchID"] == "{value:posters.selected.itemID}"
     rail = components["seasonGrid"]
     assert rail["type"] == "webkitview" and rail["openlinksexternally"] is False
-    assert components["seasonZone"]["cornerradius"] == 9 and components["seasonZone"]["cliptobounds"] is True
+    assert "background" not in components["seasonZone"] and "cornerradius" not in components["seasonZone"]
     assert rail["events"][0]["triggers"] == "changed"
     assert rail["events"][0]["action"][0]["args"][:2] == ["ui", "season-rail-event"]
     assert rail["events"][0]["action"][1]["args"][0] == "season-rail-open"

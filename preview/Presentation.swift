@@ -165,7 +165,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.2.0-alpha.2"
+    static let version = "2.2.0-alpha.4"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -1763,13 +1763,39 @@ enum PreviewPresentation {
         return (String(parts[1]), id)
     }
 
-    static func seasonRailHTML(_ cards: [SeasonRailCard], selected: String, token: String) -> String {
+    // Bounded cached JPEG only; never forward URLs, paths or arbitrary CSS into WebKit.
+    static func seasonRailBackdropData(_ bytes: Data?) -> String? {
+        guard let bytes, bytes.count >= 4, bytes.count <= 1_048_576,
+              bytes.starts(with: [UInt8(0xff), 0xd8, 0xff]) else { return nil }
+        return "data:image/jpeg;base64," + bytes.base64EncodedString()
+    }
+
+    static func seasonRailBackdropBytes(path: String?) -> Data? {
+        guard let path else { return nil }
+        let url = URL(fileURLWithPath: path)
+        guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+              size >= 4, size <= 1_048_576,
+              let bytes = try? Data(contentsOf: url), bytes.count == size,
+              bytes.starts(with: [UInt8(0xff), 0xd8, 0xff]) else { return nil }
+        return bytes
+    }
+
+    // The WebKit host is opaque. Reconstruct the window-sized, center-cropped
+    // artwork plane inside the rail, clipped to its viewport. The offsets
+    // derive from foreground padding, toolbar, heading, hero header and footer.
+    // No frame getter exists; this is a layout-specific approximation.
+    static func seasonRailHTML(_ cards: [SeasonRailCard], selected: String, token: String,
+                               backdrop: Data? = nil) -> String {
         func esc(_ value: String) -> String {
             value.replacingOccurrences(of: "&", with: "&amp;")
                 .replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
                 .replacingOccurrences(of: "\"", with: "&quot;").replacingOccurrences(of: "'", with: "&#39;")
         }
         let initial = cards.firstIndex { $0.id == selected } ?? 0
+        let backdropURL = seasonRailBackdropData(backdrop)
+        let backdropStyle = backdropURL.map {
+            "background-image:linear-gradient(rgba(16,16,24,0.768627),rgba(16,16,24,0.768627)),url('" + $0 + "');"
+        } ?? ""
         let rows = cards.enumerated().map { i, card -> String in
             let img = card.image.isEmpty ? "<span class='placeholder'>TV</span>" : "<img draggable='false' src='\(esc(card.image))' alt=''>"
             let badge = card.badge.isEmpty ? "" : "<span class='badge'>\(esc(card.badge))</span>"
@@ -1780,7 +1806,9 @@ enum PreviewPresentation {
         <meta name="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
         <style>
         *{box-sizing:border-box}html,body{margin:0;height:100%;background:#24242b;color:#f4f4f6;font:12px -apple-system,BlinkMacSystemFont,sans-serif;overflow:hidden}
-        #rail{display:flex;gap:5px;overflow-x:auto;overflow-y:hidden;height:100%;padding:3px 2px 8px;overscroll-behavior-x:contain;background:linear-gradient(135deg,#292b35,#20212a)}
+        body{position:relative}
+        body::before{content:'';position:absolute;inset:-326px -16px -69px;pointer-events:none;background-size:cover;background-position:center;background-repeat:no-repeat;\(backdropStyle)}
+        #rail{position:relative;display:flex;gap:5px;overflow-x:auto;overflow-y:hidden;height:100%;padding:3px 2px 8px;overscroll-behavior-x:contain;background:transparent}
         .card{flex:0 0 140px;min-width:0;height:174px;display:flex;flex-direction:column;align-items:center;gap:2px;color:inherit;background:none;border:0;padding:2px;outline:none;font:inherit}
         .poster{width:88px;height:128px;flex:none;position:relative;display:flex;align-items:center;justify-content:center;border:2px solid transparent;border-radius:7px;background:#7773;overflow:hidden}
         .poster img{width:100%;height:100%;object-fit:cover;border-radius:4px}.placeholder{font-size:22px;opacity:.5}.badge{position:absolute;top:3px;right:3px;border-radius:10px;background:#8062c7;color:white;padding:2px 6px;font-size:11px}

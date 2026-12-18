@@ -2177,7 +2177,8 @@ enum PreviewPrefetch {
                 variables["seasonRailIDs"] = availableSeasonIDs.joined(separator: "|")
                 ids["seasonZone"] = ["hidden": false]
                 ids["seasonGrid"] = ["hidden": false, "focus": true,
-                    "text": PreviewPresentation.seasonRailHTML(seasons, selected: selectedID, token: token)]
+                    "text": PreviewPresentation.seasonRailHTML(seasons, selected: selectedID, token: token,
+                        backdrop: showBackdrop ? PreviewPresentation.seasonRailBackdropBytes(path: images["hero-backdrop"]) : nil)]
                 let context = resolvedEpisode.map { " · " + PreviewPresentation.episodeActionLabel($0) }
                     ?? (episode == nil && nextPage == nil ? " · Next Up unavailable" : "")
                 let total = seasons.count
