@@ -159,7 +159,7 @@ enum PreviewSourceSnapshot {
 // A short-lived, account-scoped snapshot shared by separate Alfred helper invocations.
 // Only browse fields are stored; no external URLs, credentials or source links.
 enum PreviewContinueSnapshot {
-    static let ttl: TimeInterval = 15 * 60
+    static let ttl = PreviewPresentation.continueFreshTTL
     struct Value: Codable {
         let items: [JellyfinItem]
         let nextIDs: Set<String>
@@ -171,6 +171,10 @@ enum PreviewContinueSnapshot {
         var lastError: String? = nil
         // beta.1 full snapshots remain readable (missing expanded means old full fetch).
         var isComplete: Bool { (expanded ?? true) && !resumeUnavailable && !nextUnavailable }
+        var isStale: Bool {
+            guard let fetchedAt else { return false }
+            return Date().timeIntervalSince(fetchedAt) > PreviewContinueSnapshot.ttl
+        }
     }
     static func directory() -> URL {
         PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("continue-snapshot-v1", isDirectory: true)
@@ -186,13 +190,15 @@ enum PreviewContinueSnapshot {
         let url = file(account)
         guard let info = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
               let modified = info.contentModificationDate, let size = info.fileSize, size <= 2_000_000,
-              Date().timeIntervalSince(modified) >= 0, Date().timeIntervalSince(modified) <= ttl,
               let bytes = try? Data(contentsOf: url),
               var value = try? JSONDecoder().decode(Value.self, from: bytes), value.items.count <= 150 else { return nil }
         let fetched = value.fetchedAt ?? modified
-        let age = Date().timeIntervalSince(fetched)
-        guard age >= 0, age <= ttl else { return nil }
-        value.fetchedAt = fetched
+        let now = Date()
+        let state = PreviewPresentation.continueCacheState(complete: value.isComplete,
+            fetchedAge: now.timeIntervalSince(fetched), modifiedAge: now.timeIntervalSince(modified))
+        guard state != .miss else { return nil }
+        // Inconsistent timestamps must not make a shelf look fresher than it is.
+        value.fetchedAt = min(fetched, modified)
         return value
     }
     static func save(_ value: Value, account: PreviewAccount, requestID: String?) {
@@ -215,7 +221,9 @@ enum PreviewContinueSnapshot {
             try FileManager.default.createDirectory(at: directory(), withIntermediateDirectories: true,
                                                     attributes: [.posixPermissions: 0o700])
             guard PreviewRequest.current(requestID) else { return }
-            try bytes.write(to: file(account), options: .atomic)
+            let url = file(account)
+            try bytes.write(to: url, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         } catch { /* Optional cache; pagination can fall back to live data. */ }
     }
 }
@@ -971,10 +979,11 @@ enum PreviewPrefetch {
                 let result = await completeSourceArtwork(requestID: args[1], itemID: args[2], context: args[3], loading: args[0] == "source-loading-artwork")
                 emit(PreviewRequest.current(args[1]) ? result : [:])
             case "continue-expand":
-                guard (4...5).contains(args.count), PreviewRequest.current(args[1]),
-                      args.count == 4 || args[4] == "auto" || args[4] == "deep" else { emit([:]); return }
+                // A shelf can be empty or have no selected row when the pulse fires.
+                guard (3...5).contains(args.count), PreviewRequest.current(args[1]),
+                      args.count < 5 || args[4] == "auto" || args[4] == "deep" else { emit([:]); return }
                 let result = await expandContinue(requestID: args[1], offset: max(0, Int(args[2]) ?? 0),
-                                                  selected: args[3])
+                                                  selected: args.count >= 4 ? args[3] : "")
                 emit(PreviewRequest.current(args[1]) ? result : [:])
             case "poster-artwork":
                 guard (2...3).contains(args.count), PreviewRequest.current(args[1]) else { emit([:]); return }
@@ -1510,13 +1519,14 @@ enum PreviewPrefetch {
     static func render(_ page: JellyfinPage, title: String, account: PreviewAccount,
                        client: JellyfinClient, grid: Bool = false, mode: String = "", key: String = "",
                        offset: Int = 0, pageSize: Int = 0, nextIDs: Set<String> = [], requestID: String? = nil,
-                       preloadItems: [JellyfinItem] = [], expandContinue: Bool = false, freshFavorites: Bool = false) async -> UI {
+                       preloadItems: [JellyfinItem] = [], expandContinue: Bool = false, freshFavorites: Bool = false,
+                       staleContinue: Bool = false) async -> UI {
         let diagnostics = page.Items.filter(diagnostic).count
         let media = page.Items.filter { !diagnostic($0) }
         let parentIDs = media.filter { $0.Type == "Episode" }.compactMap { $0.SeriesId }.compactMap { try? AIOStreamsLink.normalizedID($0) }
         // Parent state lookup overlaps local artwork work instead of serializing it.
         async let parentLookup = PreviewParentFavorites.lookup(parentIDs, account: account, client: client,
-            fresh: freshFavorites, requestID: requestID, cacheOnly: expandContinue)
+            fresh: freshFavorites, requestID: requestID, cacheOnly: expandContinue || staleContinue)
         if requestID.map(PreviewRequest.current) == true {
             for item in media.prefix(12) { PreviewArtwork.rememberSourceContext(item, account: account) }
         }
@@ -1565,7 +1575,8 @@ enum PreviewPrefetch {
             let backdropKey = grid ? PreviewArtwork.backdropCacheKey(for: item) : nil
             let backdropPath = PreviewArtwork.cachedBackdropPath(key: backdropKey, directory: artworkStore.directory)
                 ?? neutralBackdrop
-            var row: UI = ["uid": id, "itemID": id, "kind": kind, "resume": String(resume), "version": "",
+            var row: UI = ["uid": id, "itemID": id, "kind": kind,
+                           "resume": PreviewPresentation.continueResumeArgument(resume, stale: staleContinue && cw && playable), "version": "",
                            "rowTitle.text": heading, "rowSubtitle.text": subtitle, "sourceContext": PreviewPresentation.sourceContext(item),
                            "posterTitle.text": type == "Episode" ? (item.SeriesName ?? name) : name,
                            "posterSubtitle.text": PreviewPresentation.compactPosterSubtitle(item, hasArtwork: artwork[item.Id] != nil) + PreviewPresentation.watchlistBadge(item) + (nextIDs.contains(item.Id) && resume == 0 && !PreviewPresentation.isWatched(item) ? " · Next" : ""),
@@ -1575,9 +1586,9 @@ enum PreviewPrefetch {
             if cw && type == "Episode" {
                 row["posterSubtitle.text"] = PreviewPresentation.continueEpisodeSubtitle(item, next: nextIDs.contains(item.Id))
             }
-            row["menuWatched"] = item.UserData?.Played.map { $0 ? "1" : "0" } ?? ""
+            row["menuWatched"] = staleContinue && cw ? "" : (item.UserData?.Played.map { $0 ? "1" : "0" } ?? "")
             let favorite = type == "Episode" ? item.SeriesId.flatMap { try? AIOStreamsLink.normalizedID($0) }.flatMap { parentFavorites[$0] } : item.UserData?.IsFavorite
-            row["menuFavorite"] = favorite.map { $0 ? "1" : "0" } ?? ""
+            row["menuFavorite"] = staleContinue && cw ? "" : (favorite.map { $0 ? "1" : "0" } ?? "")
             row[grid ? "posterRow.menu" : "resultRow.menu"] = nativeCellMenu(target: grid ? "posters" : "results", row: row, mode: mode, key: key, offset: offset)
             row.merge(watchBadgeProperties("posterCount", item: item, summary: summary)) { _, new in new }
             if type == "Series" {
@@ -2548,20 +2559,28 @@ enum PreviewPrefetch {
         let window = PreviewPresentation.continueWindow(total: snapshot.items.count, offset: offset)
         let page = Array(snapshot.items[window.start..<window.end])
         let lookahead = expand ? [] : Array(snapshot.items[window.end..<window.preloadEnd])
+        let stale = snapshot.isComplete && (snapshot.isStale || snapshot.lastError != nil)
         var result = await render(JellyfinPage(Items: page, TotalRecordCount: snapshot.items.count), title: "Continue Watching",
                                   account: account, client: client, grid: true, mode: "resume", offset: window.start, pageSize: 12,
-                                  nextIDs: snapshot.nextIDs, requestID: requestID, preloadItems: lookahead, expandContinue: expand, freshFavorites: freshFavorites)
+                                  nextIDs: snapshot.nextIDs, requestID: requestID, preloadItems: lookahead, expandContinue: expand,
+                                  freshFavorites: freshFavorites, staleContinue: stale)
         var notices: [String] = []
+        if stale {
+            let minutes = Int(max(0, Date().timeIntervalSince(snapshot.fetchedAt ?? Date())) / 60)
+            let age = minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m old" : "\(minutes)m old"
+            notices.append("Cached · " + age)
+        }
         let needsRecovery = PreviewPresentation.continueNeedsRecovery(itemCount: snapshot.items.count,
             resumeUnavailable: snapshot.resumeUnavailable, nextUnavailable: snapshot.nextUnavailable)
         if expand {
             if snapshot.resumeUnavailable && snapshot.nextUnavailable { notices.append("Recovering Resume / Next Up…") }
             else if snapshot.resumeUnavailable { notices.append("Recovering Resume…") }
             else if snapshot.nextUnavailable { notices.append("Recovering Next Up…") }
-            else { notices.append("Expanding library…") }
+            else { notices.append("Refreshing watch state…") }
         }
         else if needsRecovery { notices.append("Continue Watching unavailable · ⌘2 retry") }
         else if !snapshot.isComplete { notices.append("Partial list · ⌘2 retry") }
+        else if stale { notices.append("⌘R refresh") }
         if let notice = notice ?? snapshot.lastError { notices.append(notice) }
         else if !expand {
             if snapshot.resumeUnavailable { notices.append("Resume unavailable") }
@@ -2582,17 +2601,25 @@ enum PreviewPrefetch {
                              reuseSnapshot: Bool = false, opening: Bool = false) async throws -> UI {
         let cached = PreviewContinueSnapshot.load(account)
         if let cached {
-            let refresh = requestID != nil && PreviewPresentation.continueShouldExpand(
-                complete: cached.isComplete, refresh: !reuseSnapshot, lastAttempt: cached.lastAttempt, opening: opening)
-            // Ordinary warm launch and paging remain local. Only a complete
-            // snapshot may use the optional background refresh pulse.
-            if cached.isComplete || !refresh {
+            if cached.isComplete {
+                let refresh = requestID != nil && PreviewPresentation.continueRefreshComplete(
+                    stale: cached.isStale, explicit: !reuseSnapshot, opening: opening, lastAttempt: cached.lastAttempt)
+                PreviewRequest.launchTrace("cw cache " + (cached.isStale ? "stale" : "fresh") + " items=\(cached.items.count) refresh=\(refresh)")
+                // Serve the full index first, even when expired. The guarded
+                // pulse refreshes existing rows; it never supplies missing pages.
                 return await renderContinue(cached, offset: offset, account: account, client: client,
-                    requestID: requestID, expand: cached.isComplete && refresh)
+                    requestID: requestID, expand: refresh)
+            }
+            let refresh = requestID != nil && PreviewPresentation.continueShouldExpand(
+                complete: false, refresh: !reuseSnapshot, lastAttempt: cached.lastAttempt, opening: opening)
+            if !refresh {
+                PreviewRequest.launchTrace("cw cache partial items=\(cached.items.count)")
+                return await renderContinue(cached, offset: offset, account: account, client: client,
+                    requestID: requestID, expand: false)
             }
         }
-        // Cold or eligible incomplete launch: fetch the full index in this
-        // handler before emitting a navigable shelf. No second UI pulse.
+        // No usable complete cache: retain direct full-index loading.
+        PreviewRequest.launchTrace("cw cache miss")
         return await fetchContinueFull(offset: offset, account: account, client: client,
                                        requestID: requestID, previous: cached)
     }
@@ -2604,9 +2631,7 @@ enum PreviewPrefetch {
         let fetched = await PreviewPresentation.continueFullFetch(
             fetchResume: { limit, timeout in await continueFetch { try await client.resume(limit: limit, timeout: timeout) } },
             fetchNext: { limit, timeout in await continueFetch { try await client.nextUp(limit: limit, timeout: timeout) } },
-            current: { requestID.map(PreviewRequest.current) ?? true },
-            initialTimeout: previous?.isComplete == true ? 30 : 12,
-            retryTimeout: previous?.isComplete == true ? 15 : 10)
+            current: { requestID.map(PreviewRequest.current) ?? true })
         // Serialize trace writes after the parallel fetches have settled.
         // Preserve the first failure even if the retry recovered.
         for (side, attempts) in [("R", fetched.resumeResult.attempts), ("N", fetched.nextResult.attempts)] {
@@ -2651,6 +2676,7 @@ enum PreviewPrefetch {
         guard PreviewRequest.current(requestID), let account = try? PreviewKeychain.active(),
               let client = try? account.client() else { return stop }
         let previous = PreviewContinueSnapshot.load(account)
+        PreviewRequest.launchTrace("cw refresh start")
         var result = await fetchContinueFull(offset: offset, account: account, client: client,
                                              requestID: requestID, previous: previous, freshFavorites: true)
         guard PreviewRequest.current(requestID) else { return [:] }
@@ -2662,6 +2688,7 @@ enum PreviewPrefetch {
             result["update"] = changes
         }
         if result["pulse"] == nil { result["pulse"] = ["interval": 0] }
+        PreviewRequest.launchTrace("cw refresh emit")
         return restoreBrowseSelection(result, preferred: selected)
     }
 
@@ -3363,9 +3390,9 @@ enum PreviewPrefetch {
                 if ["resume", "next"].contains(a[1]), let requestID {
                     // Warm refresh immediately restores the existing shelf, then
                     // revalidates both server sources on the existing guarded pulse.
-                    if let cached = PreviewContinueSnapshot.load(account), cached.isComplete, !cached.items.isEmpty {
+                    if let cached = PreviewContinueSnapshot.load(account), cached.isComplete {
                         var result = await renderContinue(cached, offset: page, account: account, client: client,
-                            requestID: requestID, expand: true, notice: "Refreshing watch state…")
+                            requestID: requestID, expand: true)
                         result = restoreBrowseSelection(result, preferred: selected)
                         // Do not queue cold artwork ahead of an explicit data refresh.
                         result["pulse"] = continueExpansionPulse()
@@ -4092,7 +4119,21 @@ enum PreviewPrefetch {
             if command == "open" && kind == "Series" {
                 return try await detail(id, account: account, client: client, requestID: requestID)
             }
-            let resume = max(0, Int64(a.count > 2 ? a[2] : "") ?? 0)
+            let resumeArgument = a.count > 2 ? a[2] : ""
+            var resume = max(0, Int64(resumeArgument) ?? 0)
+            if PreviewPresentation.continueRequiresLiveResume(resumeArgument),
+               ["open", "sources", "smart-resume"].contains(command), ["Movie", "Episode"].contains(kind) {
+                // Never start playback from a stale shelf's old position. Use a
+                // non-cached Jellyfin item read before handing off to Desktop.
+                let liveClient = try account.client()
+                let live = try? await liveClient.item(itemID: id, timeout: 8)
+                if let requestID, !PreviewRequest.current(requestID) { return [:] }
+                guard let live, live.Type == kind, (try? AIOStreamsLink.normalizedID(live.Id)) == id,
+                      live.UserData != nil, !PreviewPresentation.isUnaired(live) else {
+                    return update(["status": ["text": "Live watch state unavailable. Refresh Continue Watching (⌘R)."]])
+                }
+                resume = PreviewPresentation.resumeMS(live)
+            }
             if ["sources", "smart-resume"].contains(command) && ["Movie", "Episode"].contains(kind) {
                 let hint = a.count > 5 ? a[5].trimmingCharacters(in: .whitespacesAndNewlines) : ""
                 let context: String
@@ -4218,7 +4259,7 @@ enum PreviewPrefetch {
             }
             let url: URL
             if command == "details" || kind == "Series" { url = try AIOStreamsLink.item(id) }
-            else { url = try AIOStreamsLink.play(id, startMS: max(0, Int64(a.count > 2 ? a[2] : "") ?? 0)) }
+            else { url = try AIOStreamsLink.play(id, startMS: resume) }
             let opened = await MainActor.run {
                 if let requestID, !PreviewRequest.current(requestID) { return false }
                 return NSWorkspace.shared.open(url)
