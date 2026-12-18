@@ -229,7 +229,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.2.0-beta.9"
+    static let version = "2.2.0-beta.10"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -427,7 +427,25 @@ enum PreviewPresentation {
     static func continueResumeArgument(_ resume: Int64, stale: Bool) -> String {
         stale ? "-1" : String(resume)
     }
-    static func continueRequiresLiveResume(_ argument: String) -> Bool { argument == "-1" }
+    static func continueRequiresLiveResume(_ argument: String) -> Bool { ["-1", "-2"].contains(argument) }
+    static func continuePlaybackArgument(next: Bool) -> String { next ? "-2" : "-1" }
+    static func continueJobReusable(age: TimeInterval, completedAge: TimeInterval?,
+                                    successful: Bool, refresh: Bool) -> Bool {
+        guard age.isFinite, age >= 0 else { return false }
+        if let completedAge {
+            guard completedAge.isFinite, completedAge >= 0 else { return false }
+            return !refresh || (successful && completedAge <= 5)
+        }
+        return age <= 120
+    }
+    // Resume and Next Up rows represent a specific episode, never a license
+    // to silently retarget playback to another episode.
+    static func continuePlaybackPositionAllowed(next: Bool, resume: Int64, played: Bool,
+                                                episode: Bool, scopedMatch: Bool) -> Bool {
+        if episode && !scopedMatch { return false }
+        if resume > 0 { return true }
+        return next && episode && !played
+    }
 
     // Keep the cooldown for paging/back, but a new launch gets one bounded
     // recovery chain rather than inheriting a failed launch's cooldown.
@@ -1502,7 +1520,7 @@ enum PreviewPresentation {
     }
 
     static func moviePlaybackLabel(resume: Int64, watched: Bool) -> String {
-        resume == -1 ? "Play (check resume)" : (resume > 0 ? "Resume" : (watched ? "Replay" : "Play"))
+        resume == -1 || resume == -2 ? "Play (check watch state)" : (resume > 0 ? "Resume" : (watched ? "Replay" : "Play"))
     }
 
     static func movieDetailPlaybackLabel(resume: Int64, watched: Bool) -> String {
