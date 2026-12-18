@@ -8,3 +8,8 @@
 - Keep both Swift suites and package inventory checks. Report actual tests run.
 - Legacy source is preserved in archive/pre-rc2-legacy and Git history. No legacy build dependencies.
 - Feature freeze: regressions, docs, packaging and compatibility only. No public release or visibility change without approval.
+
+## Local-first iteration (development branches)
+
+- For owner Mac QA, prefer `bash scripts/build-local.sh` (native architecture, same two Swift suites, validation, signing and archive checks). Use `--no-open` to build without opening the importer. `python3 build.py --local-native` writes only .build/aio-local; it is never a release input.
+- Record exact source SHA and build mode with each candidate. Use the canonical universal CI pipeline for RC and immutable promotion, not local QA artifacts. CI is not a prerequisite for owner visual QA. See docs/LOCAL-DEVELOPMENT.md.

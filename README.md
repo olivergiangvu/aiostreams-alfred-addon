@@ -69,6 +69,7 @@ See the [complete navigation guide](docs/HOTKEYS.md).
 | [User guide](docs/USER-GUIDE.md) | [Architecture](docs/ARCHITECTURE.md) |
 | [Keyboard shortcuts](docs/HOTKEYS.md) | [Release process](docs/RELEASE-PROCESS.md) |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | [Release verification](docs/RELEASE-CHECKLIST.md) |
+| | [Local-first development / Mac QA](docs/LOCAL-DEVELOPMENT.md) |
 | [Screenshot gallery](docs/screenshots/README.md) | [Development history](docs/history/README.md) |
 
 [Changelog](CHANGELOG.md) · [Release notes](docs/RELEASE-NOTES-2.1.3.md) · [Third-party notices](docs/THIRD-PARTY-NOTICES.md)

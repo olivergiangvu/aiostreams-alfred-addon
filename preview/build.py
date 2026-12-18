@@ -2,6 +2,7 @@
 """Validate or build the standalone AIOStreams native Alfred workflow."""
 import hashlib
 import json
+import os
 import plistlib
 import subprocess
 import sys
@@ -1561,14 +1562,23 @@ def main():
         package_assets()
         print(f"RC static validation passed: {VERSION}")
         return
-    if sys.argv[1:]:
-        raise SystemExit("Usage: python3 preview/build.py [--validate-only]")
+    local_native = sys.argv[1:] == ["--local-native"]
+    if sys.argv[1:] and not local_native:
+        raise SystemExit("Usage: python3 preview/build.py [--validate-only | --local-native]")
     if sys.platform != "darwin":
         raise SystemExit("Build on macOS with Xcode command line tools.")
-    out = ROOT / ".build" / "aio-preview"
+    # Local QA is intentionally separate from canonical universal release output.
+    # Never let a native-only installer occupy the release artifact path.
+    native_arch = os.uname().machine
+    if local_native and native_arch not in {"arm64", "x86_64"}:
+        raise SystemExit(f"Unsupported local process architecture: {native_arch}")
+    build_archs = (native_arch,) if local_native else ("arm64", "x86_64")
+    out = ROOT / ".build" / ("aio-local" if local_native else "aio-preview")
     out.mkdir(parents=True, exist_ok=True)
-    result = out / "AIOStreams-Addon-Preview.alfredworkflow"
-    pending = out / "AIOStreams-Addon-Preview.tmp"
+    stem = "AIOStreams-Addon-Preview-local" if local_native else "AIOStreams-Addon-Preview"
+    result = out / (stem + ".alfredworkflow")
+    pending = out / (stem + ".tmp")
+    print("Build mode:", "LOCAL QA" if local_native else "UNIVERSAL", ", ".join(build_archs), flush=True)
     # Never leave an installable stale package at the advertised output path.
     result.unlink(missing_ok=True)
     pending.unlink(missing_ok=True)
@@ -1588,7 +1598,7 @@ def main():
                     "-o", str(presentation_tests)], check=True)
     subprocess.run([str(presentation_tests)], check=True)
     slices = []
-    for arch in ("arm64", "x86_64"):
+    for arch in build_archs:
         target = out / arch
         subprocess.run(["swiftc", "-O", "-target", f"{arch}-apple-macos13.0",
                         str(ROOT / "foundation/JellyfinClient.swift"),
@@ -1601,9 +1611,9 @@ def main():
     subprocess.run(["/usr/bin/codesign", "--force", "--identifier", BUNDLE, "--sign", "-", str(binary)], check=True)
     # Query the actual slices without the ambiguous variadic -verify_arch syntax.
     archs = set(subprocess.check_output(["/usr/bin/lipo", "-archs", str(binary)], text=True).split())
-    if archs != {"arm64", "x86_64"}:
-        raise RuntimeError(f"Unexpected universal binary architectures: {sorted(archs)}")
-    print("Universal binary architecture checks passed")
+    if archs != set(build_archs):
+        raise RuntimeError(f"Unexpected binary architectures: {sorted(archs)}; expected {build_archs}")
+    print("Local binary architecture checks passed" if local_native else "Universal binary architecture checks passed")
     subprocess.run(["/usr/bin/codesign", "--verify", "--strict", str(binary)], check=True)
     with ZipFile(pending, "w", ZIP_DEFLATED) as z:
         z.writestr("info.plist", info_plist)
