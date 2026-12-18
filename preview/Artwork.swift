@@ -305,6 +305,54 @@ struct PreviewArtwork {
         prune()
     }
 
+    // Deduplicate shared fallback requests across the current bounded batch.
+    // Cache each image only under its actual owner/type/tag, never under the
+    // episode's own Primary key. A newly advertised episode image can win.
+    func episodePreviewPaths(_ plans: [String: [PreviewPresentation.EpisodeArtworkCandidate]],
+                             cacheOnly: Bool) async -> (paths: [String: String], pending: Set<String>) {
+        defer { session.finishTasksAndInvalidate() }
+        typealias Candidate = PreviewPresentation.EpisodeArtworkCandidate
+        var cached: [Candidate: String] = [:]
+        let all = Set(plans.values.flatMap { $0 })
+        for candidate in all {
+            if let image = await fetch(id: candidate.id, tag: candidate.tag, watched: false,
+                                       kind: candidate.kind, cacheOnly: true) { cached[candidate] = image }
+        }
+        let ready = Set(cached.keys)
+        let pending = Set(plans.compactMap { id, candidates in
+            PreviewPresentation.episodeArtworkNeedsHydration(itemID: id, candidates: candidates, cached: ready) ? id : nil
+        })
+        if !cacheOnly {
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                      attributes: [.posixPermissions: 0o700])
+            var wanted = Set<Candidate>()
+            for id in pending {
+                let candidates = plans[id] ?? []
+                // Try missing higher-priority images in parallel, not a
+                // serial timeout for each missing episode thumbnail.
+                for candidate in candidates {
+                    if cached[candidate] != nil { break }
+                    wanted.insert(candidate)
+                }
+            }
+            let jobs = Array(wanted)
+            let downloaded = await bounded(Array(jobs.indices)) { index in
+                let candidate = jobs[index]
+                return (String(index), await fetch(id: candidate.id, tag: candidate.tag,
+                    watched: false, kind: candidate.kind))
+            }
+            for (index, candidate) in jobs.enumerated() {
+                if let image = downloaded[String(index)] { cached[candidate] = image }
+            }
+            prune()
+        }
+        var paths: [String: String] = [:]
+        for (id, candidates) in plans {
+            if let best = candidates.first(where: { cached[$0] != nil }) { paths[id] = cached[best] }
+        }
+        return (paths, pending)
+    }
+
     func seasonPaths(for items: [JellyfinItem], progress: [String: Int]) async -> [String: String] {
         defer { session.finishTasksAndInvalidate() }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
