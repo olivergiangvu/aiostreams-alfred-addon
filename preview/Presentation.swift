@@ -229,7 +229,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.2.0-beta.3"
+    static let version = "2.2.0-beta.4"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -346,11 +346,20 @@ enum PreviewPresentation {
         return .init(resumeLimit: 100, nextLimit: 50)
     }
 
-    // A cached complete list is enough for ordinary paging/reopening. Failed
-    // expansions are retried on a later visit, not on every artwork pulse.
-    static func continueShouldExpand(complete: Bool, refresh: Bool, lastAttempt: Date?, now: Date = Date()) -> Bool {
+    // Only a successful small recovery may schedule one explicit deep stage.
+    // A deep stage never schedules another recovery or deep stage.
+    static func continueFollowupAfterRecovery(plan: ContinueFetchPlan, resumeSucceeded: Bool,
+                                              nextSucceeded: Bool, current: Bool) -> Bool {
+        current && plan.recovering && resumeSucceeded && nextSucceeded
+    }
+
+    // Keep the cooldown for paging/back, but a new launch gets one bounded
+    // recovery chain rather than inheriting a failed launch's cooldown.
+    static func continueShouldExpand(complete: Bool, refresh: Bool, lastAttempt: Date?,
+                                     opening: Bool = false, now: Date = Date()) -> Bool {
         if refresh { return true } // Explicit ⌘2 retry bypasses the automatic cooldown.
         guard !complete else { return false }
+        if opening { return true }
         guard let lastAttempt else { return true }
         let age = now.timeIntervalSince(lastAttempt)
         return age < 0 || age >= 30
