@@ -2394,7 +2394,7 @@ enum PreviewPrefetch {
                     "badge": (row?["heroRowRatingIcon.hidden"] as? Bool) == false]
         }
         let now = Date().timeIntervalSince1970
-        let event: UI = ["at": now, "series": sid, "season": season, "version": PreviewPresentation.version,
+        let event: UI = ["at": now, "series": sid, "season": season, "version": PreviewDiagnostics.version,
             "origins": origins, "total": page.Items.count, "rows": rows.count, "badges": badgeCount,
             "valid": samples.filter { $0["valid"] as? Bool == true }.count,
             "logoAvailable": logoAvailable, "apiMs": Int(seconds * 1000), "samples": samples]
