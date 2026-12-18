@@ -465,7 +465,7 @@ private actor CWRetryProbe {
             (JellyfinPage(Items: [], TotalRecordCount: limit), nil)
         }
         let recoverCW = { (limit: Int, timeout: TimeInterval) async -> PreviewPresentation.ContinueResponse in
-            timeout == 12 ? (nil, "timeout") : (JellyfinPage(Items: [], TotalRecordCount: limit), nil)
+            timeout == 30 ? (nil, "timeout") : (JellyfinPage(Items: [], TotalRecordCount: limit), nil)
         }
         let failCW = { (_: Int, _: TimeInterval) async -> PreviewPresentation.ContinueResponse in (nil, "timeout") }
         let healthy = await PreviewPresentation.continueFullFetch(fetchResume: goodCW, fetchNext: goodCW, current: { true })
@@ -482,9 +482,9 @@ private actor CWRetryProbe {
         assert(failed.resume.0 == nil && failed.next.0 == nil && failed.resumeAttempts == 2 && failed.nextAttempts == 2)
         let cancelled = await PreviewPresentation.continueFullFetch(fetchResume: failCW, fetchNext: failCW, current: { false })
         assert(cancelled.resume.0 == nil && cancelled.next.0 == nil && cancelled.resumeAttempts == 1 && cancelled.nextAttempts == 1)
-        assert(healthy.resumeResult.attempts.map(\.timeout) == [12] && healthy.nextResult.attempts.map(\.timeout) == [12])
+        assert(healthy.resumeResult.attempts.map(\.timeout) == [30] && healthy.nextResult.attempts.map(\.timeout) == [30])
         assert(resumeRetry.resumeResult.attempts.map(\.outcome) == ["timeout", "ok"])
-        assert(resumeRetry.resumeResult.attempts.map(\.timeout) == [12, 10])
+        assert(resumeRetry.resumeResult.attempts.map(\.timeout) == [30, 15])
         assert(nextRetry.nextResult.attempts.map(\.outcome) == ["timeout", "ok"])
         assert(PreviewPresentation.continueOutcome((nil, "Jellyfin HTTP 503.")) == "http-503")
         assert(PreviewPresentation.continueOutcome((nil, "private arbitrary error text")) == "failed")
@@ -501,7 +501,7 @@ private actor CWRetryProbe {
         let probe = CWRetryProbe()
         let independent = await PreviewPresentation.continueFullFetch(
             fetchResume: { limit, timeout in
-                if timeout == 12 { return (nil, "timeout") }
+                if timeout == 30 { return (nil, "timeout") }
                 await probe.markRetry()
                 return (JellyfinPage(Items: [], TotalRecordCount: limit), nil)
             },
@@ -514,6 +514,25 @@ private actor CWRetryProbe {
             }, current: { true })
         assert(independent.resumeAttempts == 2 && independent.nextAttempts == 1 && independent.next.0 != nil)
         let cwNow = Date(timeIntervalSince1970: 1000)
+        assert(PreviewPresentation.continueCacheState(complete: true, fetchedAge: 900, modifiedAge: 900) == .fresh)
+        assert(PreviewPresentation.continueCacheState(complete: true, fetchedAge: 901, modifiedAge: 1) == .stale)
+        assert(PreviewPresentation.continueCacheState(complete: true, fetchedAge: 1, modifiedAge: 901) == .stale)
+        assert(PreviewPresentation.continueCacheState(complete: true, fetchedAge: 86400, modifiedAge: 0) == .stale)
+        assert(PreviewPresentation.continueCacheState(complete: true, fetchedAge: 86401, modifiedAge: 0) == .miss)
+        assert(PreviewPresentation.continueCacheState(complete: false, fetchedAge: 901, modifiedAge: 1) == .miss)
+        assert(PreviewPresentation.continueCacheState(complete: false, fetchedAge: 899, modifiedAge: 899) == .fresh)
+        assert(PreviewPresentation.continueCacheState(complete: true, fetchedAge: -1, modifiedAge: 0) == .miss)
+        assert(PreviewPresentation.continueCacheState(complete: true, fetchedAge: .infinity, modifiedAge: 0) == .miss)
+        assert(PreviewPresentation.continueRefreshComplete(stale: true, explicit: false, opening: true, lastAttempt: nil, now: cwNow))
+        assert(!PreviewPresentation.continueRefreshComplete(stale: false, explicit: false, opening: true, lastAttempt: nil, now: cwNow))
+        assert(!PreviewPresentation.continueRefreshComplete(stale: true, explicit: false, opening: false, lastAttempt: nil, now: cwNow))
+        assert(!PreviewPresentation.continueRefreshComplete(stale: true, explicit: false, opening: true, lastAttempt: cwNow, now: cwNow))
+        assert(PreviewPresentation.continueRefreshComplete(stale: true, explicit: false, opening: true, lastAttempt: cwNow.addingTimeInterval(-30), now: cwNow))
+        assert(PreviewPresentation.continueRefreshComplete(stale: true, explicit: true, opening: false, lastAttempt: cwNow, now: cwNow))
+        assert(PreviewPresentation.continueResumeArgument(120000, stale: true) == "-1")
+        assert(PreviewPresentation.continueResumeArgument(120000, stale: false) == "120000")
+        assert(PreviewPresentation.continueRequiresLiveResume("-1") && !PreviewPresentation.continueRequiresLiveResume("0"))
+        assert(PreviewPresentation.moviePlaybackLabel(resume: -1, watched: false) == "Play (check resume)")
         assert(PreviewPresentation.continueShouldExpand(complete: false, refresh: false,
             lastAttempt: cwNow, opening: true, now: cwNow))
         assert(!PreviewPresentation.continueShouldExpand(complete: true, refresh: false,
