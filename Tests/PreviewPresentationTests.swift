@@ -1,7 +1,7 @@
 import Foundation
 
 @main struct PreviewPresentationTests {
-    static func main() throws {
+    static func main() async throws {
         func item(_ json: String) throws -> JellyfinItem {
             try JSONDecoder().decode(JellyfinItem.self, from: Data(json.utf8))
         }
@@ -454,30 +454,28 @@ import Foundation
         assert(PreviewPresentation.continueNeedsRecovery(itemCount: 0, resumeUnavailable: false, nextUnavailable: true))
         assert(!PreviewPresentation.continueNeedsRecovery(itemCount: 0, resumeUnavailable: false, nextUnavailable: false))
         assert(!PreviewPresentation.continueNeedsRecovery(itemCount: 1, resumeUnavailable: true, nextUnavailable: true))
-        let healthyPlan = PreviewPresentation.continueFetchPlan(resumeUnavailable: false, nextUnavailable: false)
-        assert(healthyPlan.resumeLimit == 100 && healthyPlan.nextLimit == 50 && !healthyPlan.recovering)
-        let nextRecovery = PreviewPresentation.continueFetchPlan(resumeUnavailable: false, nextUnavailable: true)
-        assert(nextRecovery.resumeLimit == nil && nextRecovery.nextLimit == 12 && nextRecovery.recovering)
-        let resumeRecovery = PreviewPresentation.continueFetchPlan(resumeUnavailable: true, nextUnavailable: false)
-        assert(resumeRecovery.resumeLimit == 12 && resumeRecovery.nextLimit == nil && resumeRecovery.recovering)
-        let bothRecovery = PreviewPresentation.continueFetchPlan(resumeUnavailable: true, nextUnavailable: true)
-        assert(bothRecovery.resumeLimit == 12 && bothRecovery.nextLimit == 12 && bothRecovery.recovering)
-        // Simulated API outcomes: a single small recovery advances to deep
-        // only when both sources are available, and deep is terminal.
-        for plan in [nextRecovery, resumeRecovery, bothRecovery] {
-            assert(PreviewPresentation.continueFollowupAfterRecovery(plan: plan,
-                resumeSucceeded: true, nextSucceeded: true, current: true))
-            for (resumeOK, nextOK) in [(false, true), (true, false), (false, false)] {
-                assert(!PreviewPresentation.continueFollowupAfterRecovery(plan: plan,
-                    resumeSucceeded: resumeOK, nextSucceeded: nextOK, current: true))
-            }
-            assert(!PreviewPresentation.continueFollowupAfterRecovery(plan: plan,
-                resumeSucceeded: true, nextSucceeded: true, current: false))
+        // Mocked transport exercises the actual asynchronous full-fetch helper.
+        let goodCW = { (limit: Int, _: TimeInterval) async -> PreviewPresentation.ContinueResponse in
+            (JellyfinPage(Items: [], TotalRecordCount: limit), nil)
         }
-        assert(!PreviewPresentation.continueFollowupAfterRecovery(plan: healthyPlan,
-            resumeSucceeded: true, nextSucceeded: true, current: true))
-        assert(!PreviewPresentation.continueFollowupAfterRecovery(plan: healthyPlan,
-            resumeSucceeded: false, nextSucceeded: true, current: true))
+        let recoverCW = { (limit: Int, timeout: TimeInterval) async -> PreviewPresentation.ContinueResponse in
+            timeout == 30 ? (nil, "timeout") : (JellyfinPage(Items: [], TotalRecordCount: limit), nil)
+        }
+        let failCW = { (_: Int, _: TimeInterval) async -> PreviewPresentation.ContinueResponse in (nil, "timeout") }
+        let healthy = await PreviewPresentation.continueFullFetch(fetchResume: goodCW, fetchNext: goodCW, current: { true })
+        assert(healthy.resume.0?.TotalRecordCount == 100 && healthy.next.0?.TotalRecordCount == 50 && healthy.resumeAttempts == 1 && healthy.nextAttempts == 1)
+        let resumeRetry = await PreviewPresentation.continueFullFetch(fetchResume: recoverCW, fetchNext: goodCW, current: { true })
+        assert(resumeRetry.resume.0?.TotalRecordCount == 100 && resumeRetry.next.0?.TotalRecordCount == 50 && resumeRetry.resumeAttempts == 2 && resumeRetry.nextAttempts == 1)
+        let nextRetry = await PreviewPresentation.continueFullFetch(fetchResume: goodCW, fetchNext: recoverCW, current: { true })
+        assert(nextRetry.resume.0?.TotalRecordCount == 100 && nextRetry.next.0?.TotalRecordCount == 50 && nextRetry.resumeAttempts == 1 && nextRetry.nextAttempts == 2)
+        let bothRetry = await PreviewPresentation.continueFullFetch(fetchResume: recoverCW, fetchNext: recoverCW, current: { true })
+        assert(bothRetry.resume.0?.TotalRecordCount == 100 && bothRetry.next.0?.TotalRecordCount == 50 && bothRetry.resumeAttempts == 2 && bothRetry.nextAttempts == 2)
+        let partial = await PreviewPresentation.continueFullFetch(fetchResume: failCW, fetchNext: goodCW, current: { true })
+        assert(partial.resume.0 == nil && partial.next.0?.TotalRecordCount == 50 && partial.resumeAttempts == 2 && partial.nextAttempts == 1)
+        let failed = await PreviewPresentation.continueFullFetch(fetchResume: failCW, fetchNext: failCW, current: { true })
+        assert(failed.resume.0 == nil && failed.next.0 == nil && failed.resumeAttempts == 2 && failed.nextAttempts == 2)
+        let cancelled = await PreviewPresentation.continueFullFetch(fetchResume: failCW, fetchNext: failCW, current: { false })
+        assert(cancelled.resume.0 == nil && cancelled.next.0 == nil && cancelled.resumeAttempts == 1 && cancelled.nextAttempts == 1)
         let cwNow = Date(timeIntervalSince1970: 1000)
         assert(PreviewPresentation.continueShouldExpand(complete: false, refresh: false,
             lastAttempt: cwNow, opening: true, now: cwNow))
