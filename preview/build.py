@@ -1179,7 +1179,7 @@ def validate_navigation_layout(document):
                 yield from walk(child)
     nodes = list(walk(document["window"]["root"]))
     components = {n["id"]: n for n in nodes if "id" in n and "type" in n}
-    launch_events = [e for e in components["root"]["events"] if e["triggers"] == ["launched"]]
+    launch_events = [e for e in components["root"]["events"] if e["triggers"] == "launched"]
     assert len(launch_events) == 1
     launch_steps = launch_events[0]["action"]
     assert len(launch_steps) == 2 and launch_steps[0]["type"] == "json"
