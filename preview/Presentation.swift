@@ -447,6 +447,18 @@ enum PreviewPresentation {
         return next && episode && !played
     }
 
+    // Scoped Next Up excludes some active rewatches of already played episodes.
+    // Match the first Resume entry in server order for the series, mirroring
+    // mergedContinue's Resume-first series deduplication.
+    static func continueResumeMember(_ items: [JellyfinItem], seriesID: String) -> JellyfinItem? {
+        guard let series = try? AIOStreamsLink.normalizedID(seriesID) else { return nil }
+        return items.first { item in
+            guard item.Type == "Episode", let parent = item.SeriesId,
+                  (try? AIOStreamsLink.normalizedID(item.Id)) != nil else { return false }
+            return (try? AIOStreamsLink.normalizedID(parent)) == series
+        }
+    }
+
     // Keep the cooldown for paging/back, but a new launch gets one bounded
     // recovery chain rather than inheriting a failed launch's cooldown.
     static func continueShouldExpand(complete: Bool, refresh: Bool, lastAttempt: Date?,
