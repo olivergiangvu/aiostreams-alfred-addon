@@ -229,7 +229,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.2.0-beta.4"
+    static let version = "2.2.0-beta.5"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -332,25 +332,34 @@ enum PreviewPresentation {
         itemCount == 0 && (resumeUnavailable || nextUnavailable)
     }
 
-    // A partial endpoint failure is recovered at first-page size, without
-    // re-querying the healthy side. Only a healthy snapshot may expand deeply.
-    struct ContinueFetchPlan: Equatable {
-        let resumeLimit: Int?
-        let nextLimit: Int?
-        var recovering: Bool { resumeLimit != 100 || nextLimit != 50 }
+    // Fetch the real CW index in the current handler, not in a later UI pulse.
+    // A failed side gets one retry at full size; a successful side is never
+    // fetched twice. Request supersession prevents additional network work.
+    typealias ContinueResponse = (JellyfinPage?, String?)
+    struct ContinueFullResult {
+        let resume: ContinueResponse
+        let next: ContinueResponse
+        let resumeAttempts: Int
+        let nextAttempts: Int
     }
-    static func continueFetchPlan(resumeUnavailable: Bool, nextUnavailable: Bool) -> ContinueFetchPlan {
-        if resumeUnavailable || nextUnavailable {
-            return .init(resumeLimit: resumeUnavailable ? 12 : nil, nextLimit: nextUnavailable ? 12 : nil)
+    static func continueFullFetch(
+        fetchResume: (Int, TimeInterval) async -> ContinueResponse,
+        fetchNext: (Int, TimeInterval) async -> ContinueResponse,
+        current: () -> Bool
+    ) async -> ContinueFullResult {
+        async let initialResume = fetchResume(100, 30)
+        async let initialNext = fetchNext(50, 30)
+        let (r, n) = await (initialResume, initialNext)
+        let retryResume = r.0 == nil && current()
+        let retryNext = n.0 == nil && current()
+        if retryResume || retryNext {
+            async let rr: ContinueResponse = retryResume ? fetchResume(100, 15) : r
+            async let nn: ContinueResponse = retryNext ? fetchNext(50, 15) : n
+            let pair = await (rr, nn)
+            return .init(resume: pair.0, next: pair.1, resumeAttempts: retryResume ? 2 : 1,
+                         nextAttempts: retryNext ? 2 : 1)
         }
-        return .init(resumeLimit: 100, nextLimit: 50)
-    }
-
-    // Only a successful small recovery may schedule one explicit deep stage.
-    // A deep stage never schedules another recovery or deep stage.
-    static func continueFollowupAfterRecovery(plan: ContinueFetchPlan, resumeSucceeded: Bool,
-                                              nextSucceeded: Bool, current: Bool) -> Bool {
-        current && plan.recovering && resumeSucceeded && nextSucceeded
+        return .init(resume: r, next: n, resumeAttempts: 1, nextAttempts: 1)
     }
 
     // Keep the cooldown for paging/back, but a new launch gets one bounded
