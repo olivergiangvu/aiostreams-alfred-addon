@@ -310,16 +310,22 @@ enum PreviewContinueWorker {
     static func state(_ account: PreviewAccount) -> Job? {
         (try? locked { read(key(account)) }) ?? nil
     }
-    static func ensure(_ account: PreviewAccount, refresh: Bool) -> Job? {
+    // Read a consistent pair: a completed job may never certify an older
+    // snapshot read just before the worker committed the new one.
+    static func view(_ account: PreviewAccount) -> (Job?, PreviewContinueSnapshot.Value?) {
+        (try? locked { (read(key(account)), PreviewContinueSnapshot.load(account)) }) ?? (nil, nil)
+    }
+    static func ensure(_ account: PreviewAccount, refresh: Bool, force: Bool = false) -> Job? {
         let key = key(account)
         let reservation: (Job, Bool)
         do {
             reservation = try locked {
                 let now = Date()
-                if let old = read(key), PreviewPresentation.continueJobReusable(
+                if let old = read(key), !(force && old.completed != nil), PreviewPresentation.continueJobReusable(
                     age: now.timeIntervalSince(old.started),
                     completedAge: old.completed.map { now.timeIntervalSince($0) },
-                    successful: old.success, refresh: refresh) { return (old, false) }
+                    successful: old.success, refresh: refresh),
+                   !old.success || PreviewContinueSnapshot.load(account)?.isComplete == true { return (old, false) }
                 let job = Job(id: UUID().uuidString, generation: try generation(), started: now)
                 try store(job, key: key)
                 return (job, true)
@@ -2762,18 +2768,19 @@ enum PreviewPrefetch {
 
     static func continuePage(offset: Int, account: PreviewAccount, client: JellyfinClient, requestID: String? = nil,
                              reuseSnapshot: Bool = false, opening: Bool = false) async throws -> UI {
-        let cached = PreviewContinueSnapshot.load(account)
-        let refresh = opening || !reuseSnapshot || cached == nil || cached?.isStale == true
-        let job = PreviewContinueWorker.ensure(account, refresh: refresh)
+        let initial = PreviewContinueWorker.view(account)
+        let refresh = opening || !reuseSnapshot || initial.1 == nil || initial.1?.isStale == true
+        _ = PreviewContinueWorker.ensure(account, refresh: refresh, force: !reuseSnapshot && !opening)
+        let (job, cached) = PreviewContinueWorker.view(account)
         PreviewRequest.launchTrace("cw cache " + (cached.map { $0.isStale ? "stale" : "fresh" } ?? "miss")
-            + " items=\(cached?.items.count ?? 0) refresh=\(job?.completed == nil)")
+            + " items=\(cached?.items.count ?? 0) refresh=\(job.map { $0.completed == nil } ?? false)")
         return await renderContinueJob(job, cached: cached, offset: offset, account: account, client: client,
                                        requestID: requestID)
     }
 
     static func renderContinueJob(_ job: PreviewContinueWorker.Job?, cached: PreviewContinueSnapshot.Value?,
                                   offset: Int, account: PreviewAccount, client: JellyfinClient,
-                                  requestID: String?) async -> UI {
+                                  requestID: String?, freshFavorites: Bool = false) async -> UI {
         let active = job.map { $0.completed == nil } ?? false
         let first = job?.first
         // Limited responses are not evidence for deleting old full-index rows.
@@ -2790,7 +2797,14 @@ enum PreviewPrefetch {
             ? (isFirst ? "Live first page · full index loading" : "Verifying watch state")
             : (isFirst ? "Live first page · full index unavailable · ⌘R retry" : "Watch state not verified · ⌘R retry"))
         var result = await renderContinue(snapshot, offset: offset, account: account, client: client,
-            requestID: requestID, expand: active, notice: notice, freshFavorites: verified, provisional: provisional)
+            requestID: requestID, expand: active, notice: notice, freshFavorites: freshFavorites && verified, provisional: provisional)
+        if active, selected == nil, var changes = result["update"] as? UI, var ids = changes["ids"] as? UI {
+            var posters = ids["posters"] as? UI ?? [:]
+            posters["placeholder"] = "Loading Continue Watching…"
+            ids["posters"] = posters
+            changes["ids"] = ids
+            result["update"] = changes
+        }
         if active, let job {
             let revision = job.id + (isFirst ? "-first" : "-pending")
             result["pulse"] = continueExpansionPulse(revision: revision)
@@ -2855,13 +2869,12 @@ enum PreviewPrefetch {
         let stop: UI = ["pulse": ["interval": 0]]
         guard PreviewRequest.current(requestID), let account = try? PreviewKeychain.active(),
               let client = try? account.client() else { return stop }
-        let cached = PreviewContinueSnapshot.load(account)
-        var job = PreviewContinueWorker.state(account)
-        if job == nil || (job?.completed == nil && !PreviewPresentation.continueJobReusable(
-            age: Date().timeIntervalSince(job?.started ?? Date()), completedAge: nil, successful: false, refresh: false)) {
+        var (job, cached) = PreviewContinueWorker.view(account)
+        if let old = job, old.completed == nil, !PreviewPresentation.continueJobReusable(
+            age: Date().timeIntervalSince(old.started), completedAge: nil, successful: false, refresh: false) {
             // Expired/crashed job: do not leave the UI polling forever.
-            if let old = job { PreviewContinueWorker.finish(PreviewContinueWorker.key(account), old.id, account: account, full: nil) }
-            job = PreviewContinueWorker.state(account)
+            PreviewContinueWorker.finish(PreviewContinueWorker.key(account), old.id, account: account, full: nil)
+            (job, cached) = PreviewContinueWorker.view(account)
         }
         if let job, job.completed == nil {
             let first = job.first
@@ -2869,7 +2882,8 @@ enum PreviewPrefetch {
             let nextRevision = job.id + (showFirst ? "-first" : "-pending")
             if nextRevision == revision { return ["pulse": continueExpansionPulse(revision: revision)] }
         }
-        var result = await renderContinueJob(job, cached: cached, offset: offset, account: account, client: client, requestID: requestID)
+        var result = await renderContinueJob(job, cached: cached, offset: offset, account: account, client: client,
+            requestID: requestID, freshFavorites: true)
         guard PreviewRequest.current(requestID) else { return [:] }
         if var changes = result["update"] as? UI, var ids = changes["ids"] as? UI, var posters = ids["posters"] as? UI {
             posters.removeValue(forKey: "focus")
