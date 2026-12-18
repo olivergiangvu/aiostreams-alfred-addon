@@ -1,0 +1,11 @@
+# UI Studio integration candidate — 2.2.0-alpha.1
+
+Development only; Stable 2.1.3 unchanged. Upstream feature request [Viren070/AIOStreams#2196](https://github.com/Viren070/AIOStreams/issues/2196).
+
+In the observed self-hosted season test, all 37 rating values matched between metadata addon and Jellyfin; all 34 nonzero values were explicitly sourced from IMDb by the addon, but no source was returned by Jellyfin. This is not a library-wide provider audit. Do not infer source from ProviderIds. Existing CommunityRating is the only rating value used here.
+
+Temporary opt-in: in Alfred Workflow Configuration enter `1` in "Assume IMDb for episode ratings (experimental)" (`aio_episode_imdb`); blank/0/anything else disables. It applies to the local workflow, including switched profiles; only enable for known IMDb-dominant server configurations. The existing packaged IMDb SVG appears beside the unchanged score in Episode List only; tooltip identifies assumption. Existing generic star remains when disabled, logo unavailable, or explicitly supplied multi-provider data is present. Zero/missing/out-of-range scores get no IMDb badge. Unaired items retain native behavior. No backend change, extra metadata calls, playback/watch-state changes, or credential handling. Do not present this as verified provider attribution.
+
+The 48pt rating column is widened to 64pt for logo and number; keep single compact row and watched checkmark. No duplicate selected preview rating; existing focus, keyboard and selection actions unchanged. UI needs real Alfred QA: normal and missing rating rows, asset fallback, disabled/enabled config, 10.0, long titles, list scroll/reuse, selection and context menu, hotkeys, source handoff, watch state, account switch, light/dark. Test exact artifact on macOS. Portable checks and both Swift suites must pass CI before acceptance. No stable/public release authorized. Remove assumption once upstream provides an optional source, using explicit source or unknown star instead.
+
+Source review: foundation/JellyfinClient.swift already decodes CommunityRating; preview/Presentation.swift owns value formatting; preview/Preview.swift owns row bindings; preview/build.py generates native layout. Existing packaged SVG reused. No CSS is loaded by Alfred.

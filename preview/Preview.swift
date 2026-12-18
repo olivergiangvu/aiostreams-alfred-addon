@@ -2217,6 +2217,10 @@ enum PreviewPrefetch {
         var jobs: [UI] = []
         let placeholder = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
             .appendingPathComponent("AIOStreams.alfredui/assets/episode-placeholder.svg").path
+        let imdbLogo = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+            .appendingPathComponent("AIOStreams.alfredui/assets/ratings/imdb.svg").path
+        let showAssumedIMDb = PreviewPresentation.assumesIMDbEpisodeRatings()
+            && FileManager.default.fileExists(atPath: imdbLogo)
         let rows: [UI] = items.compactMap { item in
             guard let id = try? AIOStreamsLink.normalizedID(item.Id) else { return nil }
             let code = PreviewPresentation.episodeCode(item) ?? "Episode"
@@ -2227,6 +2231,7 @@ enum PreviewPrefetch {
             let complete = !unaired && PreviewPresentation.artworkComplete(item)
             let progress = unaired ? nil : PreviewPresentation.episodeRowProgress(item)
             let path = artwork[item.Id] ?? placeholder
+            let imdbValue = PreviewPresentation.assumedIMDbEpisodeValue(item, enabled: showAssumedIMDb && !unaired)
             var row: UI = ["uid": id, "itemID": id, "kind": unaired ? "Unaired" : "Episode",
                     "resume": String(PreviewPresentation.resumeMS(item)),
                     "heroRowTitle.text": title,
@@ -2234,13 +2239,20 @@ enum PreviewPrefetch {
                         ? (PreviewPresentation.resumeMS(item) > 0 ? " · ▶ " + PreviewPresentation.durationLabel(PreviewPresentation.resumeMS(item)) : "")
                         : " · " + state),
                     "heroRowTick.text": complete ? "✓" : "",
-                    "heroRowRating.text": PreviewPresentation.episodeRating(item),
+                    "heroRowRating.text": imdbValue ?? PreviewPresentation.episodeRating(item),
+                    "heroRowRating.tooltip": imdbValue.map { "IMDb (assumed) " + $0 } ?? PreviewPresentation.episodeRating(item),
+                    "heroRowRatingIcon.hidden": imdbValue == nil,
                     "heroRowProgress.progress": progress ?? 0.0,
                     "heroRowProgress.hidden": progress == nil,
                     "previewTitle": title, "sourceContext": PreviewPresentation.sourceContext(item), "previewFacts": facts,
                     "previewOverview": PreviewPresentation.episodeOverview(item),
                     "previewImage": path,
                     "previewPlay": PreviewPresentation.episodeActionLabel(item)]
+            if imdbValue != nil {
+                row["heroRowRatingIcon.image"] = ["type": "file", "src": imdbLogo]
+            } else {
+                row["heroRowRatingIcon.image"] = NSNull()
+            }
             row["menuWatched"] = item.UserData?.Played.map { $0 ? "1" : "0" } ?? ""
             row["heroRow.menu"] = nativeCellMenu(target: "heroRows", row: row, offset: 0, seriesID: seriesID, seasonID: seasonID)
             if progressive && artwork[item.Id] == nil {

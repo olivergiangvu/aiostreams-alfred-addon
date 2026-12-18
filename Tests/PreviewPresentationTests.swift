@@ -738,6 +738,26 @@ import Foundation
         assert(!PreviewPresentation.episodePreviewFacts(epMetadata).contains("★"))
         assert(PreviewPresentation.episodeRating(epMetadata) == "★ 8.5")
         assert(PreviewPresentation.episodeRating(nextProgress).isEmpty)
+        assert(!PreviewPresentation.assumesIMDbEpisodeRatings(environment: [:]))
+        assert(!PreviewPresentation.assumesIMDbEpisodeRatings(environment: ["aio_episode_imdb": "0"]))
+        assert(PreviewPresentation.assumesIMDbEpisodeRatings(environment: ["aio_episode_imdb": "1"]))
+        assert(PreviewPresentation.assumedIMDbEpisodeValue(epMetadata, enabled: false) == nil)
+        assert(PreviewPresentation.assumedIMDbEpisodeValue(epMetadata, enabled: true) == "8.5")
+        assert(PreviewPresentation.assumedIMDbEpisodeValue(nextProgress, enabled: true) == nil)
+        for invalid in [0.0, -1.0, 10.1] {
+            let unrated = try item("""
+            {"Id":"ep","Name":"Episode","Type":"Episode","CommunityRating":\(invalid)}
+            """)
+            assert(PreviewPresentation.assumedIMDbEpisodeValue(unrated, enabled: true) == nil)
+        }
+        let nonEpisodeScore = try item("""
+        {"Id":"movie","Name":"Movie","Type":"Movie","CommunityRating":8.5}
+        """)
+        assert(PreviewPresentation.assumedIMDbEpisodeValue(nonEpisodeScore, enabled: true) == nil)
+        let explicitEpisodeScore = try item("""
+        {"Id":"ep","Name":"Episode","Type":"Episode","CommunityRating":8.5,"aiostreams":{"ratings":[{"source":"trakt","value":85,"scale":100}]}}
+        """)
+        assert(PreviewPresentation.assumedIMDbEpisodeValue(explicitEpisodeScore, enabled: true) == nil)
         assert(PreviewPresentation.episodeActionLabel(epMetadata) == "Resume S01E02 · 10m")
         assert(PreviewPresentation.episodeState(epMetadata).hasPrefix("▶ Resume"))
         let futureEP = try item("""

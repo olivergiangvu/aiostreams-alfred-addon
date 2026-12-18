@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.1.3"
+VERSION = "2.2.0-alpha.1"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -481,8 +481,12 @@ def ui():
     hero_row = view("border", [
         region(inline("vertical", [
             sized(label("heroRowTick", size=14, weight="semibold", colour="#B39AFA", textalign="right"), 18),
-            sized(label("heroRowRating", size=11, secondary=True, textalign="right"), 14)
-        ], spacing=1), "right", {"width": 48}, left=6),
+            sized(inline("horizontal", [
+                {"type": "imageview", "id": "heroRowRatingIcon", "resize": "fit", "hidden": True,
+                 "constraints": {"size": {"width": 24, "height": 13}}},
+                label("heroRowRating", size=11, secondary=True, textalign="right")
+            ], spacing=3), 14)
+        ], spacing=1), "right", {"width": 64}, left=6),
         region(inline("vertical", [
             sized(label("heroRowTitle", size=13, weight="semibold"), 17),
             sized(label("heroRowSubtitle", size=11, secondary=True), 12),
@@ -1097,7 +1101,10 @@ def metadata():
              "config": {"default": "", "placeholder": "https://your-server.example/jellyfin", "required": False, "trim": True}},
             {"type": "textfield", "variable": "aio_username", "label": "Username / profile",
              "description": "Optional. Use the same profile as Desktop. After changing either field, run aiop-connect to sign in. Password and token are never workflow variables.",
-             "config": {"default": "", "placeholder": "Your username", "required": False, "trim": True}}
+             "config": {"default": "", "placeholder": "Your username", "required": False, "trim": True}},
+            {"type": "textfield", "variable": "aio_episode_imdb", "label": "Assume IMDb for episode ratings (experimental)",
+             "description": "Personal display assumption only, applies to every connected profile. Enter 1 only for a known IMDb-dominant server. Blank disables. Does not verify provider attribution.",
+             "config": {"default": "", "placeholder": "Blank (off) or 1 (on)", "required": False, "trim": True}}
         ],
         "createdby": "Truong Giang Vu (UI foundation inspired by Popped / Emilio Ayala)",
         "objects": [
@@ -1141,7 +1148,7 @@ def validate_workflow_metadata(data):
     assert data["connections"][connect["uid"]][0]["destinationuid"] == script["uid"]
     assert script["config"]["script"] == "exec ./aio-preview connect-dialog"
     config = data["userconfigurationconfig"]
-    assert {field["variable"] for field in config} == {"aio_server", "aio_username"}
+    assert {field["variable"] for field in config} == {"aio_server", "aio_username", "aio_episode_imdb"}
     assert all(field["config"]["default"] == "" and not field["config"]["required"] for field in config)
     assert data["bundleid"] == BUNDLE and data["version"] == VERSION
     print("Workflow launch metadata checks passed")
@@ -1197,6 +1204,8 @@ def validate_navigation_layout(document):
     changed = next(e["action"] for e in components["heroRows"]["events"] if e["triggers"] == "changed")
     assert changed["type"] == "json" and not changed["src"]["update"]["relayout"]
     assert components["heroRowProgress"]["type"] == "progress"
+    assert components["heroRowRatingIcon"]["type"] == "imageview"
+    assert components["heroRowRatingIcon"]["hidden"] is True
     assert not any(n.get("id") == "episodeRating" for n in episode_nodes)
     assert components["episodePlay"]["events"][0]["triggers"] == "actioned"
     episode_actions = components["heroRows"]["events"][-1]["action"]

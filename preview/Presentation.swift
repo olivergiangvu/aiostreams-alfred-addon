@@ -158,7 +158,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.1.3"
+    static let version = "2.2.0-alpha.1"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -1461,6 +1461,20 @@ enum PreviewPresentation {
     static func episodeRating(_ item: JellyfinItem) -> String {
         guard let score = item.CommunityRating, score.isFinite, score > 0, score <= 10 else { return "" }
         return String(format: "★ %.1f", score)
+    }
+
+    // UI Studio temporary local display assumption, not provider provenance.
+    // Default off for general Jellyfin servers. No new metadata requests.
+    static func assumesIMDbEpisodeRatings(environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
+        environment["aio_episode_imdb"]?.trimmingCharacters(in: .whitespacesAndNewlines) == "1"
+    }
+
+    static func assumedIMDbEpisodeValue(_ item: JellyfinItem, enabled: Bool) -> String? {
+        guard enabled, item.Type == "Episode", let score = item.CommunityRating,
+              score.isFinite, score > 0, score <= 10 else { return nil }
+        // Do not replace any explicitly supplied multi-provider metadata with an assumption.
+        guard item.aiostreams?.ratings?.isEmpty != false else { return nil }
+        return String(format: "%.1f", score)
     }
 
     static func isUnaired(_ item: JellyfinItem, now: Date = Date()) -> Bool {
