@@ -416,13 +416,10 @@ enum PreviewPresentation {
         if age <= continueFreshTTL { return .fresh }
         return complete && age <= continueStaleTTL ? .stale : .miss
     }
-    static func continueRefreshComplete(stale: Bool, explicit: Bool, opening: Bool,
-                                        lastAttempt: Date?, now: Date = Date()) -> Bool {
-        if explicit { return true }
-        guard stale, opening else { return false }
-        guard let lastAttempt else { return true }
-        let age = now.timeIntervalSince(lastAttempt)
-        return age < 0 || age >= 30
+    // Presentation freshness is not watch-state validity. Reopen/return
+    // checks live even if a recent complete snapshot is available.
+    static func continueNeedsLiveJob(opening: Bool, explicit: Bool, hasCache: Bool, stale: Bool) -> Bool {
+        opening || explicit || !hasCache || stale
     }
     static func continueResumeArgument(_ resume: Int64, stale: Bool) -> String {
         stale ? "-1" : String(resume)
