@@ -1716,7 +1716,10 @@ enum PreviewPresentation {
             func add(_ value: EpisodeArtworkCandidate?) {
                 if let value, seen.insert(value).inserted { candidates.append(value) }
             }
-            add(candidate(item.Id, "Primary", item.ImageTags?["Primary"]))
+            // Keep the legacy untagged episode cache/request path for
+            // providers that serve an image without advertising a tag.
+            add(candidate(item.Id, "Primary", item.ImageTags?["Primary"])
+                ?? .init(id: item.Id, kind: "Primary", tag: nil))
             add(candidate(item.Id, "Backdrop", item.BackdropImageTags?.first))
             if sameSeries(item) {
                 add(candidate(item.ParentBackdropItemId, "Backdrop", item.ParentBackdropImageTags?.first))
@@ -1739,7 +1742,9 @@ enum PreviewPresentation {
     static func episodeArtworkNeedsHydration(itemID: String, candidates: [EpisodeArtworkCandidate],
                                              cached: Set<EpisodeArtworkCandidate>) -> Bool {
         guard let best = candidates.first(where: { cached.contains($0) }) else { return !candidates.isEmpty }
-        return candidates.prefix(while: { $0 != best }).contains { $0.id == itemID }
+        // A known episode image may replace a cached fallback. Do not
+        // repeatedly probe an unadvertised image while shared art is ready.
+        return candidates.prefix(while: { $0 != best }).contains { $0.id == itemID && $0.tag != nil }
     }
     static func episodeFacts(_ item: JellyfinItem, hasArtwork: Bool) -> String {
         var facts: [String] = []
