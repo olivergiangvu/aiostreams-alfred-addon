@@ -162,7 +162,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.2.0-alpha.6"
+    static let version = "2.2.0-alpha.7"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -257,6 +257,12 @@ enum PreviewPresentation {
         let end = start + min(12, count - start)
         let preloadEnd = end + min(24, count - end)
         return (start, end, preloadEnd)
+    }
+
+    // An empty failed snapshot is not a successful empty library. Recover
+    // with the small first page, not the expensive deep index.
+    static func continueNeedsRecovery(itemCount: Int, resumeUnavailable: Bool, nextUnavailable: Bool) -> Bool {
+        itemCount == 0 && (resumeUnavailable || nextUnavailable)
     }
 
     // A cached complete list is enough for ordinary paging/reopening. Failed

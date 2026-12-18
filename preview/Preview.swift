@@ -2399,7 +2399,10 @@ enum PreviewPrefetch {
                                   account: account, client: client, grid: true, mode: "resume", offset: window.start, pageSize: 12,
                                   nextIDs: snapshot.nextIDs, requestID: requestID, preloadItems: lookahead, expandContinue: expand, freshFavorites: freshFavorites)
         var notices: [String] = []
-        if expand { notices.append("Expanding library…") }
+        let needsRecovery = PreviewPresentation.continueNeedsRecovery(itemCount: snapshot.items.count,
+            resumeUnavailable: snapshot.resumeUnavailable, nextUnavailable: snapshot.nextUnavailable)
+        if needsRecovery { notices.append("Continue Watching unavailable · ⌘2 retry") }
+        else if expand { notices.append("Expanding library…") }
         else if !snapshot.isComplete { notices.append("Partial list · ⌘2 retry") }
         if let notice = notice ?? snapshot.lastError { notices.append(notice) }
         else if !expand {
@@ -2420,24 +2423,41 @@ enum PreviewPrefetch {
     static func continuePage(offset: Int, account: PreviewAccount, client: JellyfinClient, requestID: String? = nil,
                              reuseSnapshot: Bool = false) async throws -> UI {
         if let cached = PreviewContinueSnapshot.load(account) {
-            // Page/back/launch reuse a complete snapshot. Explicit CW refresh revalidates
-            // without blanking it. A cooldown prevents a failed deep fetch looping.
+            // Explicit CW refresh bypasses cooldown. On ordinary reopening,
+            // respect the existing 30s cooldown for failed attempts.
             let expand = requestID != nil && PreviewPresentation.continueShouldExpand(
                 complete: cached.isComplete, refresh: !reuseSnapshot, lastAttempt: cached.lastAttempt)
-            return await renderContinue(cached, offset: offset, account: account, client: client,
-                                        requestID: requestID, expand: expand)
+            let needsRecovery = PreviewPresentation.continueNeedsRecovery(itemCount: cached.items.count,
+                resumeUnavailable: cached.resumeUnavailable, nextUnavailable: cached.nextUnavailable)
+            if !needsRecovery || !expand {
+                return await renderContinue(cached, offset: offset, account: account, client: client,
+                    requestID: requestID, expand: expand && !needsRecovery,
+                    notice: needsRecovery ? "Cached failure" + (cached.lastError.map { " · " + $0 } ?? "") : nil)
+            }
+            // Empty failed snapshot + eligible retry: fall through to small live requests.
         }
-        // Cold start: use the same modest limits as stable 0.1.1. Heavy requests
-        // run only after the first page has been emitted to Alfred.
+        // Cold start and empty-failure recovery: the same modest limits.
+        // Never immediately enqueue a deep fetch if no usable items and a side failed.
+        let started = ProcessInfo.processInfo.systemUptime
         async let resume = continueFetch { try await client.resume(limit: 12) }
         async let next = continueFetch { try await client.nextUp(limit: 12) }
         let (r, n) = await (resume, next)
+        let elapsed = ProcessInfo.processInfo.systemUptime - started
         if let requestID, !PreviewRequest.current(requestID) { return [:] }
-        let snapshot = continueSnapshot(resume: r.0, next: n.0, expanded: false)
+        var snapshot = continueSnapshot(resume: r.0, next: n.0, expanded: false)
+        let errors = [r.1.map { "Resume: " + $0 }, n.1.map { "Next Up: " + $0 }].compactMap { $0 }.joined(separator: " · ")
+        let needsRecovery = PreviewPresentation.continueNeedsRecovery(itemCount: snapshot.items.count,
+            resumeUnavailable: snapshot.resumeUnavailable, nextUnavailable: snapshot.nextUnavailable)
+        if needsRecovery {
+            snapshot.lastAttempt = Date()
+            snapshot.lastError = errors.isEmpty ? nil : errors
+        }
         PreviewContinueSnapshot.save(snapshot, account: account, requestID: requestID)
-        let notice = [r.1.map { "Resume: " + $0 }, n.1.map { "Next Up: " + $0 }].compactMap { $0 }.joined(separator: " · ")
+        let timing = PreviewPreferences.load().timingVisible
+            ? "Live API " + PreviewPresentation.latencyLabel(elapsed) : "Live request"
+        let notice = errors.isEmpty ? timing : timing + " · " + errors
         return await renderContinue(snapshot, offset: offset, account: account, client: client,
-                                    requestID: requestID, expand: requestID != nil, notice: notice.isEmpty ? nil : notice)
+            requestID: requestID, expand: requestID != nil && !needsRecovery, notice: notice)
     }
 
     static func expandContinue(requestID: String, offset: Int, selected: String) async -> UI {

@@ -449,6 +449,11 @@ import Foundation
         let lastCW = PreviewPresentation.continueWindow(total: 150, offset: 144)
         assert(lastCW.start == 144 && lastCW.end == 150 && lastCW.preloadEnd == 150)
 
+        assert(PreviewPresentation.continueNeedsRecovery(itemCount: 0, resumeUnavailable: true, nextUnavailable: true))
+        assert(PreviewPresentation.continueNeedsRecovery(itemCount: 0, resumeUnavailable: true, nextUnavailable: false))
+        assert(PreviewPresentation.continueNeedsRecovery(itemCount: 0, resumeUnavailable: false, nextUnavailable: true))
+        assert(!PreviewPresentation.continueNeedsRecovery(itemCount: 0, resumeUnavailable: false, nextUnavailable: false))
+        assert(!PreviewPresentation.continueNeedsRecovery(itemCount: 1, resumeUnavailable: true, nextUnavailable: true))
         let cwNow = Date(timeIntervalSince1970: 1000)
         assert(!PreviewPresentation.continueShouldExpand(complete: true, refresh: false, lastAttempt: nil, now: cwNow))
         assert(PreviewPresentation.continueShouldExpand(complete: false, refresh: false, lastAttempt: nil, now: cwNow))
