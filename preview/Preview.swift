@@ -2826,12 +2826,30 @@ enum PreviewPrefetch {
               item.UserData?.PlaybackPositionTicks != nil, let played = item.UserData?.Played,
               !PreviewPresentation.isUnaired(item) else { return nil }
         if let requestID, !PreviewRequest.current(requestID) { return nil }
-        let position = PreviewPresentation.resumeMS(item)
+        var position = PreviewPresentation.resumeMS(item)
         var scopedMatch = true
         if type == "Episode" {
-            guard let series = item.SeriesId,
-                  let page = try? await client.nextUp(limit: 1, seriesID: series, includeResumable: true, timeout: 8) else { return nil }
-            scopedMatch = page.Items.contains { (try? AIOStreamsLink.normalizedID($0.Id)) == id }
+            guard let series = item.SeriesId else { return nil }
+            // A played episode can carry independent active rewatch progress.
+            // Upstream scoped NextUp ignores a resume at/before the last played
+            // episode. Do not reject a valid rewatch solely on that basis.
+            let page = try? await client.nextUp(limit: 1, seriesID: series, includeResumable: true, timeout: 8)
+            scopedMatch = page?.Items.contains { (try? AIOStreamsLink.normalizedID($0.Id)) == id } == true
+            if let requestID, !PreviewRequest.current(requestID) { return nil }
+            if position > 0 && (played || !scopedMatch) {
+                guard let short = try? await client.resume(limit: 12, timeout: 8) else { return nil }
+                var member = PreviewPresentation.continueResumeMember(short.Items, seriesID: series)
+                if member == nil {
+                    if let requestID, !PreviewRequest.current(requestID) { return nil }
+                    guard let full = try? await client.resume(limit: 100, timeout: 30) else { return nil }
+                    member = PreviewPresentation.continueResumeMember(full.Items, seriesID: series)
+                }
+                guard let member, (try? AIOStreamsLink.normalizedID(member.Id)) == id,
+                      member.UserData?.PlaybackPositionTicks != nil,
+                      PreviewPresentation.resumeMS(member) > 0 else { return nil }
+                scopedMatch = true
+                position = PreviewPresentation.resumeMS(member)
+            }
         }
         if let requestID, !PreviewRequest.current(requestID) { return nil }
         return PreviewPresentation.continuePlaybackPositionAllowed(next: argument == "-2", resume: position,
