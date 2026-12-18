@@ -4129,7 +4129,7 @@ enum PreviewPrefetch {
                 let live = try? await liveClient.item(itemID: id, timeout: 8)
                 if let requestID, !PreviewRequest.current(requestID) { return [:] }
                 guard let live, live.Type == kind, (try? AIOStreamsLink.normalizedID(live.Id)) == id,
-                      live.UserData != nil, !PreviewPresentation.isUnaired(live) else {
+                      live.UserData?.PlaybackPositionTicks != nil, !PreviewPresentation.isUnaired(live) else {
                     return update(["status": ["text": "Live watch state unavailable. Refresh Continue Watching (⌘R)."]])
                 }
                 resume = PreviewPresentation.resumeMS(live)
