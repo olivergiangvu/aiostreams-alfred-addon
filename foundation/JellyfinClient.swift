@@ -294,15 +294,19 @@ struct JellyfinClient {
     }
 
     private func metadataPage(_ path: String, query: [URLQueryItem], key: String, timeout: TimeInterval? = nil) async throws -> JellyfinPage {
-        if let cached = navigationCache?.load(key) { return cached }
+        return (try await metadataPageWithOrigin(path, query: query, key: key, timeout: timeout)).page
+    }
+
+    private func metadataPageWithOrigin(_ path: String, query: [URLQueryItem], key: String, timeout: TimeInterval? = nil) async throws -> (page: JellyfinPage, origin: String) {
+        if let cached = navigationCache?.load(key) { return (cached, "navigation-cache") }
         if key == prefetchedItemKey,
            let cached = prefetchedItemCache?.load(key, maxAge: JellyfinPrefetchPolicy.maxAge) {
             // Do not refresh the timestamp of speculative watch state.
-            return cached
+            return (cached, "prefetch-cache")
         }
         let page: JellyfinPage = try await request(path, query: query, timeout: timeout)
         navigationCache?.save(page, key: key)
-        return page
+        return (page, "http-client")
     }
 
     mutating func authenticate(username: String, password: String) async throws {
@@ -641,12 +645,19 @@ struct JellyfinClient {
 
     // Fetch all server pages; the UI receives a single continuous list.
     func allEpisodes(seriesID: String, seasonID: String?) async throws -> JellyfinPage {
+        return (try await allEpisodesWithOrigins(seriesID: seriesID, seasonID: seasonID)).page
+    }
+
+    func allEpisodesWithOrigins(seriesID: String, seasonID: String?) async throws -> (page: JellyfinPage, origins: [String]) {
+        var origins: [String] = []
         var items: [JellyfinItem] = []
         var seen = Set<String>()
         var offset = 0
         var expected: Int?
         for _ in 0..<20 {
-            let page = try await episodes(seriesID: seriesID, seasonID: seasonID, start: offset, limit: 100)
+            let result = try await episodesWithOrigin(seriesID: seriesID, seasonID: seasonID, start: offset, limit: 100)
+            let page = result.page
+            origins.append(result.origin)
             if let total = page.TotalRecordCount {
                 guard total >= 0, total <= 2000, expected == nil || expected == total else { throw AIOClientError.invalidResponse }
                 expected = total
@@ -658,17 +669,21 @@ struct JellyfinClient {
             offset += page.Items.count
             if let expected, offset >= expected {
                 guard offset == expected else { throw AIOClientError.invalidResponse }
-                return JellyfinPage(Items: items, TotalRecordCount: expected)
+                return (JellyfinPage(Items: items, TotalRecordCount: expected), origins)
             }
             if page.Items.isEmpty || (expected == nil && page.Items.count < 100) {
                 guard expected == nil else { throw AIOClientError.invalidResponse }
-                return JellyfinPage(Items: items, TotalRecordCount: items.count)
+                return (JellyfinPage(Items: items, TotalRecordCount: items.count), origins)
             }
         }
         throw AIOClientError.invalidResponse
     }
 
     func episodes(seriesID: String, seasonID: String? = nil, start: Int = 0, limit: Int = 100) async throws -> JellyfinPage {
+        return (try await episodesWithOrigin(seriesID: seriesID, seasonID: seasonID, start: start, limit: limit)).page
+    }
+
+    private func episodesWithOrigin(seriesID: String, seasonID: String?, start: Int, limit: Int) async throws -> (page: JellyfinPage, origin: String) {
         guard let login else { throw AIOClientError.unauthenticated }
         let id = try AIOStreamsLink.normalizedID(seriesID)
         var query: [URLQueryItem] = [
@@ -678,7 +693,7 @@ struct JellyfinClient {
         ]
         if let seasonID { query.append(.init(name: "SeasonId", value: try AIOStreamsLink.normalizedID(seasonID))) }
         let seasonKey = try seasonID.map(AIOStreamsLink.normalizedID) ?? "all"
-        return try await metadataPage("Shows/\(id)/Episodes", query: query,
+        return try await metadataPageWithOrigin("Shows/\(id)/Episodes", query: query,
                                       key: "episodes-\(id)-\(seasonKey)-\(max(0, start))-\(min(100, max(1, limit)))")
     }
 }

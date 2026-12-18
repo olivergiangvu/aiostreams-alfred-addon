@@ -2242,7 +2242,8 @@ enum PreviewPrefetch {
     static func heroEpisodes(seriesID: String, seasonID: String, offset: Int,
                              account: PreviewAccount, client: JellyfinClient, preferredID: String = "", requestID: String? = nil) async throws -> UI {
         let started = ProcessInfo.processInfo.systemUptime
-        let page = try await client.allEpisodes(seriesID: seriesID, seasonID: seasonID.isEmpty ? nil : seasonID)
+        let fetched = try await client.allEpisodesWithOrigins(seriesID: seriesID, seasonID: seasonID.isEmpty ? nil : seasonID)
+        let page = fetched.page
         let apiFinished = ProcessInfo.processInfo.systemUptime
         let items = page.Items.filter { $0.Type == "Episode" }
         if let sid = try? AIOStreamsLink.normalizedID(seasonID),
@@ -2318,6 +2319,11 @@ enum PreviewPrefetch {
         let range = rows.isEmpty ? "No episodes" : "\(rows.count) episodes"
         let rowsFinished = ProcessInfo.processInfo.systemUptime
         let badgeCount = rows.filter { ($0["heroRowRatingIcon.hidden"] as? Bool) == false }.count
+        if prefs.timingVisible && imdbEnabled, let requestID, PreviewRequest.current(requestID) {
+            recordEpisodeRatingObservation(account: account, seriesID: seriesID, seasonID: seasonID,
+                page: page, origins: fetched.origins, rows: rows, badgeCount: badgeCount, logoAvailable: showAssumedIMDb,
+                seconds: apiFinished - started, requestID: requestID)
+        }
         let apiTime = PreviewPresentation.latencyLabel(apiFinished - started)
         let contextTime = PreviewPresentation.latencyLabel(contextFinished - apiFinished)
         let artworkTime = PreviewPresentation.latencyLabel(artworkFinished - contextFinished)
@@ -2359,6 +2365,54 @@ enum PreviewPrefetch {
             result: ["variables": ["activeView": "hero", "heroSeasonID": seasonID, "heroOffset": "0",
                               "clickArm": PreviewPresentation.initialClickArm(target: "heroRows", uid: selectedID)],
                 "update": ["relayout": true, "ids": ids]])
+    }
+
+    // Local diagnostic only, independent of the short-lived navigation cache.
+    // Store at most 12 observations per account; no names, URLs, credentials or watch state.
+    static func recordEpisodeRatingObservation(account: PreviewAccount, seriesID: String, seasonID: String,
+        page: JellyfinPage, origins: [String], rows: [UI], badgeCount: Int, logoAvailable: Bool,
+        seconds: TimeInterval, requestID: String) {
+        guard PreviewRequest.current(requestID),
+              let sid = try? AIOStreamsLink.normalizedID(seriesID),
+              let season = try? AIOStreamsLink.normalizedID(seasonID), page.Items.count <= 2000 else { return }
+        let directory = PreviewRequest.marker().deletingLastPathComponent()
+            .appendingPathComponent("rating-observations-v1", isDirectory: true)
+        let file = directory.appendingPathComponent(PreviewDetailCache.directory(account).lastPathComponent + ".json")
+        let rowByID = Dictionary(rows.compactMap { row -> (String, UI)? in
+            guard let uid = row["uid"] as? String else { return nil }
+            return (uid, row)
+        }, uniquingKeysWith: { first, _ in first })
+        let samples: [UI] = page.Items.map { item in
+            let uid = (try? AIOStreamsLink.normalizedID(item.Id)) ?? ""
+            let row = rowByID[uid]
+            let score = item.CommunityRating
+            let good = score.map { $0.isFinite && $0 > 0 && $0 <= 10 } ?? false
+            let value: Any = score.map { $0.isFinite ? $0 as Any : NSNull() as Any } ?? NSNull()
+            return ["episode": item.IndexNumber ?? 0, "score": value, "valid": good,
+                    "episodeType": item.Type == "Episode", "unaired": row?["kind"] as? String == "Unaired",
+                    "explicitRatings": item.aiostreams?.ratings?.isEmpty == false,
+                    "badge": (row?["heroRowRatingIcon.hidden"] as? Bool) == false]
+        }
+        let now = Date().timeIntervalSince1970
+        let event: UI = ["at": now, "series": sid, "season": season, "version": PreviewPresentation.version,
+            "origins": origins, "total": page.Items.count, "rows": rows.count, "badges": badgeCount,
+            "valid": samples.filter { $0["valid"] as? Bool == true }.count,
+            "logoAvailable": logoAvailable, "apiMs": Int(seconds * 1000), "samples": samples]
+        var history: [UI] = []
+        if let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 4 * 1024 * 1024,
+           let data = try? Data(contentsOf: file),
+           let old = try? JSONSerialization.jsonObject(with: data) as? [UI] {
+            history = old.filter { event in
+                guard let at = event["at"] as? Double else { return false }
+                return at <= now && now - at <= 86400
+            }
+        }
+        history.append(event)
+        guard let data = try? JSONSerialization.data(withJSONObject: Array(history.suffix(12))),
+              data.count <= 4 * 1024 * 1024, PreviewRequest.current(requestID) else { return }
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        try? data.write(to: file, options: .atomic)
     }
 
     // Return only safe failure categories; never log URLs, credentials or response bodies.

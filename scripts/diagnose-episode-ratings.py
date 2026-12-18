@@ -83,9 +83,35 @@ def report(label, rows, raw=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--trace", action="store_true", help="read recent in-process episode rating observations")
     modes.add_argument("--raw", action="store_true", help="fetch raw aggregator on home server")
     modes.add_argument("--jellyfin-json", type=Path, help="read a locally saved exact Jellyfin response")
     args = parser.parse_args()
+    if args.trace:
+        events = []
+        root = Path(tempfile.gettempdir()) / "local.alfred.aiostreams-addon.preview" / "rating-observations-v1"
+        for path in root.glob("*.json"):
+            try:
+                if path.stat().st_size > 4 * 1024 * 1024:
+                    continue
+                events.extend(e for e in json.loads(path.read_text())
+                              if e.get("series") == SERIES and e.get("season") == SEASON)
+            except (OSError, ValueError, TypeError, AttributeError):
+                continue
+        if not events:
+            print("No rating observations. Install beta.2, enable Show timing and Episode IMDb logo, then open Dr. Stone S4.")
+            return 2
+        for event in sorted(events, key=lambda x: x["at"])[-12:]:
+            stamp = dt.datetime.fromtimestamp(event["at"]).isoformat(timespec="seconds")
+            print(f"\n{stamp} | {event['version']} | {','.join(event['origins'])} | API {event['apiMs']}ms | rows={event['rows']} valid={event['valid']} badges={event['badges']} logo={event['logoAvailable']}")
+            samples = event["samples"]
+            good = {e["episode"] for e in samples if e["valid"]}
+            print("Previously rated, now missing:", sorted(BASELINE - good))
+            print("Valid but no badge:", sorted(e["episode"] for e in samples if e["valid"] and not e["badge"]))
+            for e in samples:
+                if e["episode"] in BASELINE and (not e["valid"] or not e["badge"]):
+                    print(f"  E{e['episode']:02d} score={e['score']} valid={e['valid']} unaired={e['unaired']} explicit={e['explicitRatings']} badge={e['badge']}")
+        return 0
     if args.raw:
         started = time.monotonic()
         try:

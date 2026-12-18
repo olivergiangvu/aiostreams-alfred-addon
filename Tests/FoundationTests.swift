@@ -15,6 +15,12 @@ private final class FavoriteTestProtocol: URLProtocol, @unchecked Sendable {
         precondition(values["UserId"] == "test" && !url.absoluteString.contains("dummy"))
         let response: String
         switch (request.httpMethod ?? "", url.path) {
+        case ("GET", "/jellyfin/mount/Shows/\(id)/Episodes"):
+            precondition(values["Limit"] == "100" && values["StartIndex"] == "0")
+            response = """
+                {"Items":[{"Id":"\(id)","Name":"Episode A","Type":"Episode","IndexNumber":1,"CommunityRating":8.9},
+                          {"Id":"abcdef0123456789abcdef0123456789","Name":"Episode B","Type":"Episode","IndexNumber":2}],"TotalRecordCount":2}
+                """
         case ("GET", "/jellyfin/mount/Items/\(id)/Similar"):
             precondition(values["Limit"] == "50" && values["StartIndex"] == nil)
             let candidate = "abcdef0123456789abcdef0123456789"
@@ -85,6 +91,15 @@ private final class FavoriteTestProtocol: URLProtocol, @unchecked Sendable {
         defer { favoriteSession.invalidateAndCancel() }
         var favoriteClient = try JellyfinClient(server: "https://example.invalid/jellyfin/mount", deviceID: "test", session: favoriteSession)
         try favoriteClient.restoreSession(JellyfinLogin(User: JellyfinUser(Id: "test", Name: nil), AccessToken: "dummy"))
+        let ratingCacheDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: ratingCacheDir) }
+        favoriteClient.navigationCache = JellyfinNavigationCache(directory: ratingCacheDir, allowRead: true, canWrite: { true })
+        let liveEpisodes = try await favoriteClient.allEpisodesWithOrigins(seriesID: id, seasonID: source)
+        assert(liveEpisodes.origins == ["http-client"] && liveEpisodes.page.Items.count == 2)
+        assert(liveEpisodes.page.Items[0].CommunityRating == 8.9 && liveEpisodes.page.Items[1].CommunityRating == nil)
+        let cachedEpisodes = try await favoriteClient.allEpisodesWithOrigins(seriesID: id, seasonID: source)
+        assert(cachedEpisodes.origins == ["navigation-cache"] && cachedEpisodes.page.Items[1].CommunityRating == nil)
+        favoriteClient.navigationCache = nil
         // Stream copy must preserve the exact source URL (especially signed HLS),
         // reject item aliases and use the selected version for authenticated fallback.
         let direct = try JSONDecoder().decode(JellyfinMediaSource.self, from: Data("""
