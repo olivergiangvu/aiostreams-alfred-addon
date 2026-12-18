@@ -261,10 +261,11 @@ enum PreviewParentFavorites {
         return entries.filter { (0...60).contains(Date().timeIntervalSince($0.value.checked)) }
     }
     static func lookup(_ ids: [String], account: PreviewAccount, client: JellyfinClient,
-                       fresh: Bool, requestID: String?) async -> [String: Bool] {
+                       fresh: Bool, requestID: String?, cacheOnly: Bool = false) async -> [String: Bool] {
         let ids = Array(Set(ids)).sorted()
         guard !ids.isEmpty else { return [:] }
         var entries = entries(account)
+        if cacheOnly { return entries.filter { ids.contains($0.key) }.mapValues { $0.flag } }
         let wanted = fresh ? ids : ids.filter { entries[$0] == nil }
         if !wanted.isEmpty {
             let live = (try? await client.favoriteStates(itemIDs: wanted)) ?? [:]
@@ -943,8 +944,10 @@ enum PreviewPrefetch {
                 let result = await completeSourceArtwork(requestID: args[1], itemID: args[2], context: args[3], loading: args[0] == "source-loading-artwork")
                 emit(PreviewRequest.current(args[1]) ? result : [:])
             case "continue-expand":
-                guard args.count == 4, PreviewRequest.current(args[1]) else { emit([:]); return }
-                let result = await expandContinue(requestID: args[1], offset: max(0, Int(args[2]) ?? 0), selected: args[3])
+                guard (4...5).contains(args.count), PreviewRequest.current(args[1]),
+                      args.count == 4 || args[4] == "auto" || args[4] == "deep" else { emit([:]); return }
+                let result = await expandContinue(requestID: args[1], offset: max(0, Int(args[2]) ?? 0),
+                                                  selected: args[3], forceDeep: args.count == 5 && args[4] == "deep")
                 emit(PreviewRequest.current(args[1]) ? result : [:])
             case "poster-artwork":
                 guard (2...3).contains(args.count), PreviewRequest.current(args[1]) else { emit([:]); return }
@@ -1447,7 +1450,7 @@ enum PreviewPrefetch {
         let parentIDs = media.filter { $0.Type == "Episode" }.compactMap { $0.SeriesId }.compactMap { try? AIOStreamsLink.normalizedID($0) }
         // Parent state lookup overlaps local artwork work instead of serializing it.
         async let parentLookup = PreviewParentFavorites.lookup(parentIDs, account: account, client: client,
-            fresh: freshFavorites, requestID: requestID)
+            fresh: freshFavorites, requestID: requestID, cacheOnly: expandContinue)
         if requestID.map(PreviewRequest.current) == true {
             for item in media.prefix(12) { PreviewArtwork.rememberSourceContext(item, account: account) }
         }
@@ -1564,7 +1567,8 @@ enum PreviewPrefetch {
         }
         if prefetch { result["pulse"] = PreviewPrefetch.samplePulse() }
         if progressive, expandContinue { result["pulse"] = continueExpansionPulse() }
-        if let requestID, progressive, !jobs.isEmpty,
+        // The CW data pulse takes priority; the final render queues artwork.
+        if let requestID, progressive, !expandContinue, !jobs.isEmpty,
            let file = PreviewRequest.artworkJob(requestID),
            let encoded = try? JSONSerialization.data(withJSONObject: jobs),
            PreviewRequest.current(requestID),
@@ -2468,8 +2472,8 @@ enum PreviewPrefetch {
                      expanded: expanded && resume != nil && next != nil, lastAttempt: attempted, fetchedAt: Date())
     }
 
-    static func continueExpansionPulse() -> UI {
-        ["src": "run", "args": ["continue-expand", "{var:requestID}", "{var:browseOffset}", "{value:posters.selected.uid}"],
+    static func continueExpansionPulse(forceDeep: Bool = false) -> UI {
+        ["src": "run", "args": ["continue-expand", "{var:requestID}", "{var:browseOffset}", "{value:posters.selected.uid}", forceDeep ? "deep" : "auto"],
          "interval": 0.2, "intervalmode": "delay"]
     }
 
@@ -2484,13 +2488,13 @@ enum PreviewPrefetch {
         var notices: [String] = []
         let needsRecovery = PreviewPresentation.continueNeedsRecovery(itemCount: snapshot.items.count,
             resumeUnavailable: snapshot.resumeUnavailable, nextUnavailable: snapshot.nextUnavailable)
-        if needsRecovery { notices.append("Continue Watching unavailable · ⌘2 retry") }
-        else if expand {
+        if expand {
             if snapshot.resumeUnavailable && snapshot.nextUnavailable { notices.append("Recovering Resume / Next Up…") }
             else if snapshot.resumeUnavailable { notices.append("Recovering Resume…") }
             else if snapshot.nextUnavailable { notices.append("Recovering Next Up…") }
             else { notices.append("Expanding library…") }
         }
+        else if needsRecovery { notices.append("Continue Watching unavailable · ⌘2 retry") }
         else if !snapshot.isComplete { notices.append("Partial list · ⌘2 retry") }
         if let notice = notice ?? snapshot.lastError { notices.append(notice) }
         else if !expand {
@@ -2509,23 +2513,18 @@ enum PreviewPrefetch {
     }
 
     static func continuePage(offset: Int, account: PreviewAccount, client: JellyfinClient, requestID: String? = nil,
-                             reuseSnapshot: Bool = false) async throws -> UI {
+                             reuseSnapshot: Bool = false, opening: Bool = false) async throws -> UI {
         if let cached = PreviewContinueSnapshot.load(account) {
-            // Explicit CW refresh bypasses cooldown. On ordinary reopening,
-            // respect the existing 30s cooldown for failed attempts.
             let expand = requestID != nil && PreviewPresentation.continueShouldExpand(
-                complete: cached.isComplete, refresh: !reuseSnapshot, lastAttempt: cached.lastAttempt)
+                complete: cached.isComplete, refresh: !reuseSnapshot, lastAttempt: cached.lastAttempt, opening: opening)
             let needsRecovery = PreviewPresentation.continueNeedsRecovery(itemCount: cached.items.count,
                 resumeUnavailable: cached.resumeUnavailable, nextUnavailable: cached.nextUnavailable)
-            if !needsRecovery || !expand {
-                return await renderContinue(cached, offset: offset, account: account, client: client,
-                    requestID: requestID, expand: expand && !needsRecovery,
-                    notice: needsRecovery ? "Cached failure" + (cached.lastError.map { " · " + $0 } ?? "") : nil)
-            }
-            // Empty failed snapshot + eligible retry: fall through to small live requests.
+            return await renderContinue(cached, offset: offset, account: account, client: client,
+                requestID: requestID, expand: expand,
+                notice: needsRecovery && !expand ? "Cached failure" + (cached.lastError.map { " · " + $0 } ?? "") : nil)
         }
-        // Cold start and empty-failure recovery: the same modest limits.
-        // Never immediately enqueue a deep fetch if no usable items and a side failed.
+        // Cold launch: small first page, then one recovery if necessary,
+        // followed by one full expansion only when both sides are healthy.
         let started = ProcessInfo.processInfo.systemUptime
         async let resume = continueFetch { try await client.resume(limit: 12) }
         async let next = continueFetch { try await client.nextUp(limit: 12) }
@@ -2534,8 +2533,6 @@ enum PreviewPrefetch {
         if let requestID, !PreviewRequest.current(requestID) { return [:] }
         var snapshot = continueSnapshot(resume: r.0, next: n.0, expanded: false)
         let errors = [r.1.map { "Resume: " + $0 }, n.1.map { "Next Up: " + $0 }].compactMap { $0 }.joined(separator: " · ")
-        let needsRecovery = PreviewPresentation.continueNeedsRecovery(itemCount: snapshot.items.count,
-            resumeUnavailable: snapshot.resumeUnavailable, nextUnavailable: snapshot.nextUnavailable)
         if snapshot.resumeUnavailable || snapshot.nextUnavailable {
             snapshot.lastAttempt = Date()
             snapshot.lastError = errors.isEmpty ? nil : errors
@@ -2545,16 +2542,16 @@ enum PreviewPrefetch {
             ? "Live API " + PreviewPresentation.latencyLabel(elapsed) : "Live request"
         let notice = errors.isEmpty ? timing : timing + " · " + errors
         return await renderContinue(snapshot, offset: offset, account: account, client: client,
-            requestID: requestID, expand: requestID != nil && !needsRecovery, notice: notice)
+            requestID: requestID, expand: requestID != nil, notice: notice)
     }
 
-    static func expandContinue(requestID: String, offset: Int, selected: String) async -> UI {
+    static func expandContinue(requestID: String, offset: Int, selected: String, forceDeep: Bool = false) async -> UI {
         let stop: UI = ["pulse": ["interval": 0]]
         guard PreviewRequest.current(requestID), let account = try? PreviewKeychain.active(),
               let client = try? account.client() else { return stop }
         let previous = PreviewContinueSnapshot.load(account) ?? continueSnapshot(resume: nil, next: nil, expanded: false)
-        let plan = PreviewPresentation.continueFetchPlan(resumeUnavailable: previous.resumeUnavailable,
-            nextUnavailable: previous.nextUnavailable)
+        let plan = PreviewPresentation.continueFetchPlan(resumeUnavailable: !forceDeep && previous.resumeUnavailable,
+            nextUnavailable: !forceDeep && previous.nextUnavailable)
         let started = ProcessInfo.processInfo.systemUptime
         // Keep the healthy side unchanged on recovery. Never turn an 8s failed
         // first-page request into a 30s deep request for the same endpoint.
@@ -2591,12 +2588,16 @@ enum PreviewPrefetch {
         let timing = PreviewPreferences.load().timingVisible
             ? (plan.recovering ? "Recovery " : "Deep API ") + PreviewPresentation.latencyLabel(elapsed) : nil
         let notice = [failure, timing].compactMap { $0 }.joined(separator: " · ")
-        // A recovered first page is usable immediately. Defer full expansion
-        // until a later eligible visit or explicit refresh; no back-to-back deep retry.
+        // A recovered small page schedules exactly one explicit deep stage.
+        // Passing the stage in the pulse prevents a failed disk write from
+        // accidentally re-entering small recovery on the next invocation.
+        let followup = PreviewPresentation.continueFollowupAfterRecovery(plan: plan,
+            resumeSucceeded: r.0 != nil, nextSucceeded: n.0 != nil, current: PreviewRequest.current(requestID))
         var result = await renderContinue(snapshot, offset: offset, account: account, client: client,
-                                          requestID: requestID, expand: false, notice: notice.isEmpty ? nil : notice,
+                                          requestID: requestID, expand: followup, notice: notice.isEmpty ? nil : notice,
                                           freshFavorites: !plan.recovering && failure == nil)
         guard PreviewRequest.current(requestID) else { return [:] }
+        if followup { result["pulse"] = continueExpansionPulse(forceDeep: true) }
         // Do not steal focus from a user typing a new search while refresh was in flight.
         if var changes = result["update"] as? UI, var ids = changes["ids"] as? UI,
            var posters = ids["posters"] as? UI {
@@ -3671,7 +3672,8 @@ enum PreviewPrefetch {
             return ["variables": ["heroMenuFavorite": current ? "0" : "1"], "update": ["ids": ["status": ["text": message], "heroFavorite": titleFavoriteControl(!current)]]]
         case "resume", "next", "resume-cached":
             return try await continuePage(offset: offset, account: account, client: client, requestID: requestID,
-                                          reuseSnapshot: pagingSearch || restoringBack || command == "resume-cached")
+                                          reuseSnapshot: pagingSearch || restoringBack || command == "resume-cached",
+                                          opening: command == "resume-cached" && !pagingSearch && !restoringBack)
         case "catalog":
             guard let key = a.first else { return [:] }
             let parts = key.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
