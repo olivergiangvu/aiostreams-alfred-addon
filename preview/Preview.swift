@@ -2402,7 +2402,12 @@ enum PreviewPrefetch {
         let needsRecovery = PreviewPresentation.continueNeedsRecovery(itemCount: snapshot.items.count,
             resumeUnavailable: snapshot.resumeUnavailable, nextUnavailable: snapshot.nextUnavailable)
         if needsRecovery { notices.append("Continue Watching unavailable · ⌘2 retry") }
-        else if expand { notices.append("Expanding library…") }
+        else if expand {
+            if snapshot.resumeUnavailable && snapshot.nextUnavailable { notices.append("Recovering Resume / Next Up…") }
+            else if snapshot.resumeUnavailable { notices.append("Recovering Resume…") }
+            else if snapshot.nextUnavailable { notices.append("Recovering Next Up…") }
+            else { notices.append("Expanding library…") }
+        }
         else if !snapshot.isComplete { notices.append("Partial list · ⌘2 retry") }
         if let notice = notice ?? snapshot.lastError { notices.append(notice) }
         else if !expand {
@@ -2448,7 +2453,7 @@ enum PreviewPrefetch {
         let errors = [r.1.map { "Resume: " + $0 }, n.1.map { "Next Up: " + $0 }].compactMap { $0 }.joined(separator: " · ")
         let needsRecovery = PreviewPresentation.continueNeedsRecovery(itemCount: snapshot.items.count,
             resumeUnavailable: snapshot.resumeUnavailable, nextUnavailable: snapshot.nextUnavailable)
-        if needsRecovery {
+        if snapshot.resumeUnavailable || snapshot.nextUnavailable {
             snapshot.lastAttempt = Date()
             snapshot.lastError = errors.isEmpty ? nil : errors
         }
@@ -2465,26 +2470,49 @@ enum PreviewPrefetch {
         guard PreviewRequest.current(requestID), let account = try? PreviewKeychain.active(),
               let client = try? account.client() else { return stop }
         let previous = PreviewContinueSnapshot.load(account) ?? continueSnapshot(resume: nil, next: nil, expanded: false)
-        // Only the deep index uses the longer timeout; detail and search remain unchanged.
-        async let resume = continueFetch { try await client.resume(limit: 100, timeout: 30) }
-        async let next = continueFetch { try await client.nextUp(limit: 50, timeout: 30) }
+        let plan = PreviewPresentation.continueFetchPlan(resumeUnavailable: previous.resumeUnavailable,
+            nextUnavailable: previous.nextUnavailable)
+        let started = ProcessInfo.processInfo.systemUptime
+        // Keep the healthy side unchanged on recovery. Never turn an 8s failed
+        // first-page request into a 30s deep request for the same endpoint.
+        let oldResume = previous.items.filter { !previous.nextIDs.contains($0.Id) }
+        let oldNext = previous.items.filter { previous.nextIDs.contains($0.Id) }
+        let cachedResume = JellyfinPage(Items: oldResume, TotalRecordCount: oldResume.count)
+        let cachedNext = JellyfinPage(Items: oldNext, TotalRecordCount: oldNext.count)
+        async let resume: (JellyfinPage?, String?) = {
+            guard let limit = plan.resumeLimit else { return (cachedResume, nil) }
+            return await continueFetch { try await client.resume(limit: limit, timeout: plan.recovering ? 8 : 30) }
+        }()
+        async let next: (JellyfinPage?, String?) = {
+            guard let limit = plan.nextLimit else { return (cachedNext, nil) }
+            return await continueFetch { try await client.nextUp(limit: limit, timeout: plan.recovering ? 8 : 30) }
+        }()
         let (r, n) = await (resume, next)
+        let elapsed = ProcessInfo.processInfo.systemUptime - started
         guard PreviewRequest.current(requestID) else { return [:] }
         let errors = [r.1.map { "Resume: " + $0 }, n.1.map { "Next Up: " + $0 }].compactMap { $0 }
-        let notice = errors.isEmpty ? nil : (previous.isComplete ? "Cached list · " : "") + errors.joined(separator: " · ")
+        let failure = errors.isEmpty ? nil : (previous.isComplete ? "Cached list · " : "") + errors.joined(separator: " · ")
         var snapshot: PreviewContinueSnapshot.Value
-        if (previous.isComplete && (r.0 == nil || n.0 == nil)) || (r.0 == nil && n.0 == nil) {
-            // A failed refresh must not downgrade the last complete 141-item (etc.) index.
+        let recoveryFailed = plan.recovering && (r.0 == nil || n.0 == nil)
+        let recoveredAny = (plan.resumeLimit != nil && r.0 != nil) || (plan.nextLimit != nil && n.0 != nil)
+        if (previous.isComplete && (r.0 == nil || n.0 == nil)) || (r.0 == nil && n.0 == nil) || (recoveryFailed && !recoveredAny) {
+            // Failed recovery must not extend the age of cached data or discard a healthy side.
             var retained = previous
             retained.lastAttempt = Date()
             snapshot = retained
         } else {
-            snapshot = continueSnapshot(resume: r.0, next: n.0, expanded: true, previous: previous, attempted: Date())
+            snapshot = continueSnapshot(resume: r.0, next: n.0, expanded: !plan.recovering, previous: previous, attempted: Date())
         }
-        snapshot.lastError = notice
+        snapshot.lastError = failure
         PreviewContinueSnapshot.save(snapshot, account: account, requestID: requestID)
+        let timing = PreviewPreferences.load().timingVisible
+            ? (plan.recovering ? "Recovery " : "Deep API ") + PreviewPresentation.latencyLabel(elapsed) : nil
+        let notice = [failure, timing].compactMap { $0 }.joined(separator: " · ")
+        // A recovered first page is usable immediately. Defer full expansion
+        // until a later eligible visit or explicit refresh; no back-to-back deep retry.
         var result = await renderContinue(snapshot, offset: offset, account: account, client: client,
-                                          requestID: requestID, expand: false, notice: notice, freshFavorites: true)
+                                          requestID: requestID, expand: false, notice: notice.isEmpty ? nil : notice,
+                                          freshFavorites: !plan.recovering && failure == nil)
         guard PreviewRequest.current(requestID) else { return [:] }
         // Do not steal focus from a user typing a new search while refresh was in flight.
         if var changes = result["update"] as? UI, var ids = changes["ids"] as? UI,

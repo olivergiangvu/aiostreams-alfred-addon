@@ -162,7 +162,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.2.0-alpha.7"
+    static let version = "2.2.0-alpha.8"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -263,6 +263,20 @@ enum PreviewPresentation {
     // with the small first page, not the expensive deep index.
     static func continueNeedsRecovery(itemCount: Int, resumeUnavailable: Bool, nextUnavailable: Bool) -> Bool {
         itemCount == 0 && (resumeUnavailable || nextUnavailable)
+    }
+
+    // A partial endpoint failure is recovered at first-page size, without
+    // re-querying the healthy side. Only a healthy snapshot may expand deeply.
+    struct ContinueFetchPlan: Equatable {
+        let resumeLimit: Int?
+        let nextLimit: Int?
+        var recovering: Bool { resumeLimit != 100 || nextLimit != 50 }
+    }
+    static func continueFetchPlan(resumeUnavailable: Bool, nextUnavailable: Bool) -> ContinueFetchPlan {
+        if resumeUnavailable || nextUnavailable {
+            return .init(resumeLimit: resumeUnavailable ? 12 : nil, nextLimit: nextUnavailable ? 12 : nil)
+        }
+        return .init(resumeLimit: 100, nextLimit: 50)
     }
 
     // A cached complete list is enough for ordinary paging/reopening. Failed
