@@ -18,7 +18,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.2.0-alpha.8"
+VERSION = "2.2.0-alpha.9"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -483,11 +483,21 @@ def ui():
     hero_row = view("border", [
         region(inline("vertical", [
             sized(label("heroRowTick", size=14, weight="semibold", colour="#B39AFA", textalign="right"), 18),
-            sized(view("border", [region(inline("horizontal", [
-                {"type": "imageview", "id": "heroRowRatingIcon", "resize": "fit", "hidden": True,
-                 "constraints": {"size": {"width": 24, "height": 13}}},
-                label("heroRowRating", size=11, weight="medium", secondary=True, textalign="right")
-            ], id="heroRowRatingGroup", spacing=2), "right", {"width": 56})]), 14)
+            # Fixed slots: 24pt logo + 5pt gap + 27pt score. The text starts
+            # at the same x coordinate regardless of its intrinsic width.
+            # Keep the generic star label independently right-aligned.
+            sized(view("border", [region(view("stack", [
+                view("border", [
+                    region(view("stack", [
+                        {"type": "imageview", "id": "heroRowRatingIcon", "resize": "fit", "hidden": True,
+                         "constraints": {"position": "centre", "size": {"width": 24, "height": 13}}}
+                    ], id="heroRowRatingIconSlot"), "left", {"width": 24}),
+                    region(label("heroRowIMDbValue", size=11, weight="medium", secondary=True,
+                                 textalign="left"), "right", {"width": 27})
+                ], id="heroRowIMDbGroup"),
+                label("heroRowRating", size=11, weight="medium", secondary=True, textalign="right",
+                      constraints={"position": "centre", "stretch": "horizontal"})
+            ], id="heroRowRatingGroup"), "right", {"width": 56})]), 14)
         ], spacing=1), "right", {"width": 64}, left=6),
         region(inline("vertical", [
             sized(label("heroRowTitle", size=13, weight="semibold"), 17),
@@ -1208,8 +1218,16 @@ def validate_navigation_layout(document):
     assert components["heroRowProgress"]["type"] == "progress"
     assert components["heroRowRatingIcon"]["type"] == "imageview"
     assert components["heroRowRatingIcon"]["hidden"] is True
-    assert components["heroRowRatingGroup"]["spacing"] == 2
+    assert components["heroRowRatingGroup"]["layout"] == "stack"
     assert components["heroRowRatingGroup"]["constraints"]["size"]["width"] == 56
+    assert components["heroRowIMDbGroup"]["layout"] == "border"
+    icon_slot = components["heroRowRatingIconSlot"]["constraints"]
+    score_slot = components["heroRowIMDbValue"]["constraints"]
+    assert icon_slot["region"] == "left" and icon_slot["size"]["width"] == 24
+    assert score_slot["region"] == "right" and score_slot["size"]["width"] == 27
+    assert 56 - icon_slot["size"]["width"] - score_slot["size"]["width"] == 5
+    assert components["heroRowIMDbValue"]["textalign"] == "left"
+    assert components["heroRowRating"]["textalign"] == "right"
     assert not any(n.get("id") == "episodeRating" for n in episode_nodes)
     assert components["episodePlay"]["events"][0]["triggers"] == "actioned"
     episode_actions = components["heroRows"]["events"][-1]["action"]
