@@ -242,6 +242,9 @@ enum PreviewContinueWorker {
         var first: PreviewContinueSnapshot.Value? = nil
     }
     enum Failure: Error { case lock, invalid }
+    // POSIX record locks are process-scoped, so serialize sibling Swift tasks
+    // as well as other native processes.
+    private static let processLock = NSLock()
     static func directory() -> URL {
         PreviewRequest.marker().deletingLastPathComponent().appendingPathComponent("continue-worker-v1", isDirectory: true)
     }
@@ -254,13 +257,15 @@ enum PreviewContinueWorker {
     static func jobFile(_ key: String) -> URL { directory().appendingPathComponent(key + ".json") }
     static func generationFile() -> URL { directory().appendingPathComponent("generation") }
     static func locked<T>(_ work: () throws -> T) throws -> T {
+        processLock.lock()
+        defer { processLock.unlock() }
         try FileManager.default.createDirectory(at: directory(), withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         let fd = Darwin.open(directory().appendingPathComponent("lock").path, O_CREAT | O_RDWR, mode_t(0o600))
         guard fd >= 0 else { throw Failure.lock }
         defer { Darwin.close(fd) }
-        guard Darwin.flock(fd, LOCK_EX) == 0 else { throw Failure.lock }
-        defer { _ = Darwin.flock(fd, LOCK_UN) }
+        guard Darwin.lockf(fd, F_LOCK, 0) == 0 else { throw Failure.lock }
+        defer { _ = Darwin.lockf(fd, F_ULOCK, 0) }
         return try work()
     }
     static func write(_ data: Data, to file: URL) throws {
