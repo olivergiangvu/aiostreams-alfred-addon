@@ -1975,7 +1975,16 @@ enum PreviewPrefetch {
                 // Legacy season jobs never replace the continuous rail HTML.
             }
         } else {
-            let images = await PreviewArtwork(client: client, account: account).paths(for: items, preferSeriesPoster: false, decorated: false)
+            // The immutable job carries the season-wide inherited art plan,
+            // so a later four-row batch does not lose shared parent tags.
+            var plans: [String: [PreviewPresentation.EpisodeArtworkCandidate]] = [:]
+            for job in batch {
+                guard let item = job["item"] as? UI, let id = item["Id"] as? String,
+                      let plan = job["episodeArtworkPlan"], let bytes = try? JSONSerialization.data(withJSONObject: plan),
+                      let candidates = try? JSONDecoder().decode([PreviewPresentation.EpisodeArtworkCandidate].self, from: bytes) else { continue }
+                plans[id] = candidates
+            }
+            let images = await PreviewArtwork(client: client, account: account).episodePreviewPaths(plans, cacheOnly: false).paths
             for job in batch {
                 guard let item = job["item"] as? UI, let id = item["Id"] as? String,
                       let path = images[id], var row = job["row"] as? UI, let uid = row["uid"] as? String else { continue }
@@ -2339,7 +2348,9 @@ enum PreviewPrefetch {
         }
         let contextFinished = ProcessInfo.processInfo.systemUptime
         let progressive = requestID.map(PreviewRequest.current) == true
-        let artwork = await PreviewArtwork(client: client, account: account).paths(for: items, preferSeriesPoster: false, decorated: false, cacheOnly: progressive)
+        let artworkPlans = PreviewPresentation.episodeArtworkPlans(items, seriesID: seriesID)
+        let previewArt = await PreviewArtwork(client: client, account: account).episodePreviewPaths(artworkPlans, cacheOnly: progressive)
+        let artwork = previewArt.paths
         let artworkFinished = ProcessInfo.processInfo.systemUptime
         var jobs: [UI] = []
         let placeholder = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
@@ -2401,8 +2412,10 @@ enum PreviewPrefetch {
             }
             row["menuWatched"] = item.UserData?.Played.map { $0 ? "1" : "0" } ?? ""
             row["heroRow.menu"] = nativeCellMenu(target: "heroRows", row: row, offset: 0, seriesID: seriesID, seasonID: seasonID)
-            if progressive && artwork[item.Id] == nil {
-                jobs.append(["role": "episode", "item": posterArtworkDescriptor(item), "row": row])
+            if progressive && previewArt.pending.contains(item.Id),
+               let plan = artworkPlans[item.Id], let bytes = try? JSONEncoder().encode(plan),
+               let encoded = try? JSONSerialization.jsonObject(with: bytes) {
+                jobs.append(["role": "episode", "item": posterArtworkDescriptor(item), "row": row, "episodeArtworkPlan": encoded])
             }
             return row
         }
