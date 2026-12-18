@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.2.0-alpha.3.c"
+VERSION = "2.2.0-alpha.3.d"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -486,7 +486,7 @@ def ui():
                  "constraints": {"size": {"width": 24, "height": 13}}},
                 label("heroRowRating", size=11, secondary=True, textalign="right")
             ], spacing=3), 14)
-        ], spacing=1), "right", {"width": 48}, left=6),
+        ], spacing=1), "right", {"width": 64}, left=6),
         region(inline("vertical", [
             sized(label("heroRowTitle", size=13, weight="semibold"), 17),
             sized(label("heroRowSubtitle", size=11, secondary=True), 12),
