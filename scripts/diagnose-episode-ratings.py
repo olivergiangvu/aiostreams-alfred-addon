@@ -108,6 +108,8 @@ def main():
             good = {e["episode"] for e in samples if e["valid"]}
             print("Previously rated, now missing:", sorted(BASELINE - good))
             print("Valid but no badge:", sorted(e["episode"] for e in samples if e["valid"] and not e["badge"]))
+            print("Cached badges:", event.get("cachedBadges", 0),
+                  "Episodes:", sorted(e["episode"] for e in samples if e.get("cached")))
             for e in samples:
                 if e["episode"] in BASELINE and (not e["valid"] or not e["badge"]):
                     print(f"  E{e['episode']:02d} score={e['score']} valid={e['valid']} unaired={e['unaired']} explicit={e['explicitRatings']} badge={e['badge']}")

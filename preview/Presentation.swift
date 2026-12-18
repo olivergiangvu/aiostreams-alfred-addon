@@ -97,6 +97,73 @@ struct PreviewPreferences: Codable, Equatable {
 }
 
 
+// Display-only cache: exact episode identity, no item DTO or watch state.
+struct PreviewEpisodeRatingCache: Codable, Equatable {
+    struct Entry: Codable, Equatable {
+        let score: Double
+        let observedAt: Date
+    }
+    struct Display: Equatable {
+        let value: String
+        let cached: Bool
+    }
+    static let ttl: TimeInterval = 86400
+    static let limit = 4096
+    static let maxBytes = 1024 * 1024
+    var entries: [String: Entry] = [:]
+
+    static func valid(_ score: Double?) -> Bool {
+        guard let score else { return false }
+        return score.isFinite && score > 0 && score <= 10
+    }
+    static func key(seriesID: String, seasonID: String, item: JellyfinItem) -> String? {
+        guard let series = try? AIOStreamsLink.normalizedID(seriesID),
+              let season = try? AIOStreamsLink.normalizedID(seasonID),
+              let episode = try? AIOStreamsLink.normalizedID(item.Id) else { return nil }
+        return series + "-" + season + "-" + episode
+    }
+    mutating func prune(now: Date) {
+        entries = entries.filter { _, entry in
+            Self.valid(entry.score) && (0...Self.ttl).contains(now.timeIntervalSince(entry.observedAt))
+        }
+        if entries.count > Self.limit {
+            entries = Dictionary(uniqueKeysWithValues: entries.sorted { $0.value.observedAt > $1.value.observedAt }
+                .prefix(Self.limit).map { ($0.key, $0.value) })
+        }
+    }
+    mutating func resolve(_ item: JellyfinItem, key: String?, enabled: Bool, unaired: Bool,
+                          fresh: Bool, now: Date) -> Display? {
+        guard enabled, item.Type == "Episode" else { return nil }
+        if unaired || item.aiostreams?.ratings?.isEmpty == false {
+            if fresh, let key { entries.removeValue(forKey: key) }
+            return nil
+        }
+        if let value = PreviewPresentation.assumedIMDbEpisodeValue(item, enabled: true),
+           let score = item.CommunityRating {
+            if fresh, let key { entries[key] = Entry(score: score, observedAt: now) }
+            return Display(value: value, cached: false)
+        }
+        guard item.CommunityRating == nil || item.CommunityRating == 0,
+              let key, let entry = entries[key], Self.valid(entry.score),
+              (0...Self.ttl).contains(now.timeIntervalSince(entry.observedAt)) else { return nil }
+        return Display(value: String(format: "%.1f", entry.score), cached: true)
+    }
+    static func load(from url: URL) -> Self {
+        guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+              size <= maxBytes, let data = try? Data(contentsOf: url),
+              let cache = try? JSONDecoder().decode(Self.self, from: data) else { return Self() }
+        return cache
+    }
+    func save(to url: URL) throws {
+        let data = try JSONEncoder().encode(self)
+        guard data.count <= Self.maxBytes else { return }
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        try data.write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+}
+
 // Bounded samples contain only durations, coarse action categories and counts.
 enum PreviewPerformance {
     static let limit = 64
@@ -162,7 +229,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.2.0-beta.2"
+    static let version = "2.2.0-beta.3"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"

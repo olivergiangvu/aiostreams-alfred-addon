@@ -790,6 +790,44 @@ import Foundation
         {"Id":"ep","Name":"Episode","Type":"Episode","CommunityRating":8.5,"aiostreams":{"ratings":[{"source":"trakt","value":85,"scale":100}]}}
         """)
         assert(PreviewPresentation.assumedIMDbEpisodeValue(explicitEpisodeScore, enabled: true) == nil)
+        let ratingID = "0123456789abcdef0123456789abcdef"
+        let ratingItem = try item("""
+        {"Id":"\(ratingID)","Name":"Episode","Type":"Episode","CommunityRating":8.1}
+        """)
+        let ratingZero = try item("""
+        {"Id":"\(ratingID)","Name":"Episode","Type":"Episode","CommunityRating":0}
+        """)
+        let ratingNew = try item("""
+        {"Id":"\(ratingID)","Name":"Episode","Type":"Episode","CommunityRating":9.2}
+        """)
+        let ratingNil = try item("""
+        {"Id":"\(ratingID)","Name":"Episode","Type":"Episode"}
+        """)
+        let ratingKey = PreviewEpisodeRatingCache.key(seriesID: ratingID, seasonID: ratingID, item: ratingItem)!
+        var ratings = PreviewEpisodeRatingCache()
+        let ratingDate = Date(timeIntervalSince1970: 100000)
+        let later = ratingDate.addingTimeInterval(100)
+        assert(ratings.resolve(ratingZero, key: ratingKey, enabled: true, unaired: false, fresh: true, now: ratingDate) == nil)
+        assert(ratings.resolve(ratingItem, key: ratingKey, enabled: true, unaired: false, fresh: true, now: ratingDate)?.value == "8.1")
+        assert(ratings.resolve(ratingZero, key: ratingKey, enabled: true, unaired: false, fresh: true, now: later)?.cached == true)
+        assert(ratings.resolve(ratingNil, key: ratingKey, enabled: true, unaired: false, fresh: true, now: later)?.value == "8.1")
+        assert(ratings.resolve(ratingZero, key: ratingKey, enabled: false, unaired: false, fresh: true, now: later) == nil)
+        assert(ratings.resolve(ratingZero, key: "different-episode", enabled: true, unaired: false, fresh: true, now: later) == nil)
+        assert(ratings.resolve(ratingItem, key: ratingKey, enabled: true, unaired: false, fresh: false, now: later)?.cached == false)
+        assert(ratings.entries[ratingKey]?.observedAt == ratingDate)
+        assert(ratings.resolve(ratingZero, key: ratingKey, enabled: true, unaired: false, fresh: true, now: ratingDate.addingTimeInterval(86401)) == nil)
+        assert(ratings.resolve(ratingNew, key: ratingKey, enabled: true, unaired: false, fresh: true, now: later)?.value == "9.2")
+        assert(ratings.resolve(ratingZero, key: ratingKey, enabled: true, unaired: false, fresh: true, now: later)?.value == "9.2")
+        let ratingTestFile = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: ratingTestFile) }
+        try ratings.save(to: ratingTestFile)
+        assert(PreviewEpisodeRatingCache.load(from: ratingTestFile) == ratings)
+        assert(ratings.resolve(explicitEpisodeScore, key: ratingKey, enabled: true, unaired: false, fresh: true, now: later) == nil)
+        assert(ratings.entries[ratingKey] == nil)
+        _ = ratings.resolve(ratingItem, key: ratingKey, enabled: true, unaired: false, fresh: true, now: later)
+        assert(ratings.resolve(ratingZero, key: ratingKey, enabled: true, unaired: true, fresh: true, now: later) == nil)
+        assert(ratings.entries[ratingKey] == nil)
+        assert(PreviewEpisodeRatingCache.key(seriesID: "invalid", seasonID: ratingID, item: ratingItem) == nil)
         assert(PreviewPresentation.episodeActionLabel(epMetadata) == "Resume S01E02 · 10m")
         assert(PreviewPresentation.episodeState(epMetadata).hasPrefix("▶ Resume"))
         let futureEP = try item("""

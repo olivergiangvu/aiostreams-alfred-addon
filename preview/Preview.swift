@@ -605,6 +605,8 @@ enum PreviewPrefetch {
     }
 
     private static func clearConnectionCaches() {
+        try? FileManager.default.removeItem(at: PreviewPreferences.location.deletingLastPathComponent()
+            .appendingPathComponent("episode-rating-cache-v1", isDirectory: true))
         PreviewBrowseCache.clear()
         PreviewDetailCache.clear()
         PreviewPrefetch.clear()
@@ -2266,6 +2268,15 @@ enum PreviewPrefetch {
         let prefs = PreviewPreferences.load()
         let imdbEnabled = prefs.episodeIMDbEnabled
         let showAssumedIMDb = imdbEnabled && FileManager.default.fileExists(atPath: imdbLogo)
+        let ratingFile = PreviewPreferences.location.deletingLastPathComponent()
+            .appendingPathComponent("episode-rating-cache-v1", isDirectory: true)
+            .appendingPathComponent(PreviewDetailCache.directory(account).lastPathComponent + ".json")
+        let ratingActive = showAssumedIMDb && requestID.map(PreviewRequest.current) == true
+        let ratingNow = Date()
+        let ratingFresh = !fetched.origins.isEmpty && fetched.origins.allSatisfy { $0 == "http-client" }
+        let originalRatings = ratingActive ? PreviewEpisodeRatingCache.load(from: ratingFile) : PreviewEpisodeRatingCache()
+        var ratingCache = originalRatings
+        ratingCache.prune(now: ratingNow)
         let rows: [UI] = items.compactMap { item in
             guard let id = try? AIOStreamsLink.normalizedID(item.Id) else { return nil }
             let code = PreviewPresentation.episodeCode(item) ?? "Episode"
@@ -2276,7 +2287,11 @@ enum PreviewPrefetch {
             let complete = !unaired && PreviewPresentation.artworkComplete(item)
             let progress = unaired ? nil : PreviewPresentation.episodeRowProgress(item)
             let path = artwork[item.Id] ?? placeholder
-            let imdbValue = PreviewPresentation.assumedIMDbEpisodeValue(item, enabled: showAssumedIMDb && !unaired)
+            let rating = ratingCache.resolve(item,
+                key: ratingActive ? PreviewEpisodeRatingCache.key(seriesID: seriesID, seasonID: seasonID, item: item) : nil,
+                enabled: showAssumedIMDb, unaired: unaired, fresh: ratingActive && ratingFresh, now: ratingNow)
+            let imdbValue = rating?.value
+            let cachedRating = rating?.cached == true
             var row: UI = ["uid": id, "itemID": id, "kind": unaired ? "Unaired" : "Episode",
                     "resume": String(PreviewPresentation.resumeMS(item)),
                     "heroRowTitle.text": title,
@@ -2288,7 +2303,8 @@ enum PreviewPrefetch {
                     "heroRowRating.tooltip": imdbValue == nil ? PreviewPresentation.episodeRating(item) : "",
                     "heroRowRating.hidden": imdbValue != nil,
                     "heroRowIMDbValue.text": imdbValue ?? "",
-                    "heroRowIMDbValue.tooltip": imdbValue.map { "IMDb (assumed) " + $0 } ?? "",
+                    "heroRowIMDbValue.tooltip": imdbValue.map { "IMDb (assumed) " + $0 + (cachedRating ? " · Last known score (up to 24h old)" : "") } ?? "",
+                    "ratingCached": cachedRating,
                     "heroRowIMDbGroup.hidden": imdbValue == nil,
                     "heroRowRatingIcon.hidden": imdbValue == nil,
                     "heroRowProgress.progress": progress ?? 0.0,
@@ -2317,8 +2333,13 @@ enum PreviewPrefetch {
         let future = items.count - aired.count
         let episodeSummary = "\(watched)/\(aired.count) watched" + (future > 0 ? " · \(future) unaired" : "")
         let range = rows.isEmpty ? "No episodes" : "\(rows.count) episodes"
-        let rowsFinished = ProcessInfo.processInfo.systemUptime
         let badgeCount = rows.filter { ($0["heroRowRatingIcon.hidden"] as? Bool) == false }.count
+        let cachedRatingCount = rows.filter { $0["ratingCached"] as? Bool == true }.count
+        ratingCache.prune(now: ratingNow)
+        if ratingActive, ratingCache != originalRatings, let requestID, PreviewRequest.current(requestID) {
+            try? ratingCache.save(to: ratingFile)
+        }
+        let rowsFinished = ProcessInfo.processInfo.systemUptime
         if prefs.timingVisible && imdbEnabled, let requestID, PreviewRequest.current(requestID) {
             recordEpisodeRatingObservation(account: account, seriesID: seriesID, seasonID: seasonID,
                 page: page, origins: fetched.origins, rows: rows, badgeCount: badgeCount, logoAvailable: showAssumedIMDb,
@@ -2333,6 +2354,7 @@ enum PreviewPrefetch {
         let detail = prefs.timingVisible
             ? range + " · API " + apiTime + " · Context " + contextTime + " · Artwork " + artworkTime + " · Rows " + rowTime
                 + " · IMDb " + (imdbEnabled ? String(badgeCount) : "Off")
+                + (cachedRatingCount > 0 ? " · Cached " + String(cachedRatingCount) : "")
             : range
         var ids: UI = [
             "hero": ["hidden": true], "episodePanel": ["hidden": false],
@@ -2353,7 +2375,8 @@ enum PreviewPrefetch {
             "heroPrevious": ["enabled": false, "hidden": true],
             "heroNext": ["enabled": false, "hidden": true],
             "previousPage": ["enabled": false], "nextPage": ["enabled": false],
-            "status": ["text": range + (imdbEnabled && prefs.timingVisible ? " · IMDb " + String(badgeCount) : "") + timing,
+            "status": ["text": range + (imdbEnabled && prefs.timingVisible ? " · IMDb " + String(badgeCount) : "")
+                       + (cachedRatingCount > 0 ? " · Cached " + String(cachedRatingCount) : "") + timing,
                        "tooltip": detail]
         ]
         // Navigation into the split panel never exposes stale grid actions.
@@ -2391,13 +2414,15 @@ enum PreviewPrefetch {
             return ["episode": item.IndexNumber ?? 0, "score": value, "valid": good,
                     "episodeType": item.Type == "Episode", "unaired": row?["kind"] as? String == "Unaired",
                     "explicitRatings": item.aiostreams?.ratings?.isEmpty == false,
-                    "badge": (row?["heroRowRatingIcon.hidden"] as? Bool) == false]
+                    "badge": (row?["heroRowRatingIcon.hidden"] as? Bool) == false,
+                    "cached": row?["ratingCached"] as? Bool == true]
         }
         let now = Date().timeIntervalSince1970
         let event: UI = ["at": now, "series": sid, "season": season, "version": PreviewDiagnostics.version,
             "origins": origins, "total": page.Items.count, "rows": rows.count, "badges": badgeCount,
             "valid": samples.filter { $0["valid"] as? Bool == true }.count,
-            "logoAvailable": logoAvailable, "apiMs": Int(seconds * 1000), "samples": samples]
+            "logoAvailable": logoAvailable, "apiMs": Int(seconds * 1000), "samples": samples,
+            "cachedBadges": samples.filter { $0["cached"] as? Bool == true }.count]
         var history: [UI] = []
         if let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 4 * 1024 * 1024,
            let data = try? Data(contentsOf: file),
