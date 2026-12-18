@@ -18,7 +18,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.2.0-beta.5"
+VERSION = "2.2.0-beta.6"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -1012,7 +1012,10 @@ def ui():
         root
     ], id="root", cliptobounds=True,
         events=[event("preload", action("init", "{var:query}")),
-                event("launched", action("launch", "{var:query}"))],
+                event("launched", [
+                    {"type": "json", "src": {"pulse": {"interval": 0}, "update": {"relayout": False, "ids": {"status": {"text": "Loading…"}}}}},
+                    {"type": "script", "src": "run", "args": ["launch-load", "{var:query}"], "async": True}
+                ])],
         shortcuts=[shortcut("⌘L", search_focus()),
                    shortcut("⌘F", action("focus-filter", "{var:activeView}", "{var:sourceLoadingActive}", "{var:helpOpen}", "{var:browseMode}")),
                    shortcut("⌘⇧F", source_filter_clear),
@@ -1176,6 +1179,12 @@ def validate_navigation_layout(document):
                 yield from walk(child)
     nodes = list(walk(document["window"]["root"]))
     components = {n["id"]: n for n in nodes if "id" in n and "type" in n}
+    launch_events = [e for e in components["root"]["events"] if e["triggers"] == ["launched"]]
+    assert len(launch_events) == 1
+    launch_steps = launch_events[0]["action"]
+    assert len(launch_steps) == 2 and launch_steps[0]["type"] == "json"
+    assert launch_steps[1]["type"] == "script" and launch_steps[1]["async"] is True
+    assert launch_steps[1]["args"] == ["launch-load", "{var:query}"]
     for identifier in ("results", "posters", "heroRows", "catalogRows"):
         triggers = [e["triggers"] for e in components[identifier]["events"]]
         assert triggers == (["changed", "actioned"] if identifier in ("heroRows", "posters") else ["actioned"]), identifier
