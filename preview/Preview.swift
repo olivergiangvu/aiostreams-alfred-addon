@@ -2514,7 +2514,7 @@ enum PreviewPrefetch {
     static func continueFetch(_ work: () async throws -> JellyfinPage) async -> (JellyfinPage?, String?) {
         do { return (try await work(), nil) }
         catch let e as URLError {
-            return (nil, e.code == .timedOut ? "timeout" : "network error")
+            return (nil, e.code == .timedOut ? "timeout" : (e.code == .cancelled ? "cancelled" : "network error"))
         } catch let e as AIOClientError {
             return (nil, e.description)
         } catch is DecodingError { return (nil, "response decoding failed") }
@@ -2604,7 +2604,16 @@ enum PreviewPrefetch {
         let fetched = await PreviewPresentation.continueFullFetch(
             fetchResume: { limit, timeout in await continueFetch { try await client.resume(limit: limit, timeout: timeout) } },
             fetchNext: { limit, timeout in await continueFetch { try await client.nextUp(limit: limit, timeout: timeout) } },
-            current: { requestID.map(PreviewRequest.current) ?? true })
+            current: { requestID.map(PreviewRequest.current) ?? true },
+            initialTimeout: previous?.isComplete == true ? 30 : 12,
+            retryTimeout: previous?.isComplete == true ? 15 : 10)
+        // Serialize trace writes after the parallel fetches have settled.
+        // Preserve the first failure even if the retry recovered.
+        for (side, attempts) in [("R", fetched.resumeResult.attempts), ("N", fetched.nextResult.attempts)] {
+            for (index, attempt) in attempts.enumerated() {
+                PreviewRequest.launchTrace("cw \(side)\(index + 1) timeout=\(Int(attempt.timeout))s ms=\(Int(attempt.elapsed * 1000)) result=\(attempt.outcome) items=\(attempt.items)")
+            }
+        }
         let r = fetched.resume
         let n = fetched.next
         let elapsed = ProcessInfo.processInfo.systemUptime - started
@@ -2626,6 +2635,8 @@ enum PreviewPrefetch {
                 + " · R " + (r.0.map { String($0.Items.count) } ?? "fail")
                 + " · N " + (n.0.map { String($0.Items.count) } ?? "fail")
                 + " · retry " + String(fetched.resumeAttempts + fetched.nextAttempts - 2)
+                + (fetched.resumeAttempts > 1 || fetched.nextAttempts > 1
+                    ? " (" + [fetched.resumeAttempts > 1 ? "R" : "", fetched.nextAttempts > 1 ? "N" : ""].joined() + ")" : "")
             : nil
         let notice = [failure, timing].compactMap { $0 }.joined(separator: " · ")
         return await renderContinue(snapshot, offset: offset, account: account, client: client,
