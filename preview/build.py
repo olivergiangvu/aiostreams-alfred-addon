@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.2.0-alpha.1"
+VERSION = "2.2.0-alpha.2"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -60,6 +60,7 @@ SHORTCUT_GROUPS = (
         ("⌘⌥7", "Cycle default home view", ("settingHome",)),
         ("⌘⌥8", "Show timing in footer", ("settingTimings",)),
         ("⌘⌥9", "Prioritize pinned catalogs", ("settingPinOrder",)),
+        ("⌘⌥0", "Assume IMDb episode ratings", ("settingEpisodeIMDb",)),
         ("⌘⌥D", "Run connection diagnostics", ("diagnosticRun",)),
         ("⌘⌥C", "Copy support report", ("diagnosticCopy",)),
     )),
@@ -109,7 +110,7 @@ def ui():
         "cat-other": 116, "cat-favorites": 125, "catalogFavorite": 110,
         "sourceFilterClear": 28, "back": 55, "previousPage": 32, "nextPage": 32, "shortcutHelp": 32,
         "settingBrowse": 68, "settingDetail": 68, "settingHome": 146, "settingPinOrder": 68,
-        "settingPrefetch": 68, "settingSearch": 68, "settingTimings": 68,
+        "settingPrefetch": 68, "settingSearch": 68, "settingTimings": 68, "settingEpisodeIMDb": 68,
         "clearMetadata": 160, "clearArtwork": 160, "diagnosticRun": 100, "diagnosticCopy": 112, "settingsDone": 70,
         "heroPrevious": 32, "heroNext": 32, "heroSeasonBack": 82,
     }
@@ -557,7 +558,7 @@ def ui():
                        {"type": "script", "src": "run", "args": ["ui", "season-rail-event", *rail_args], "async": False},
                        {"type": "script", "src": "run", "args": ["season-rail-open", *rail_args], "async": True}
                    ])]}
-    season_zone = view("stack", [season_grid], id="seasonZone", hidden=True,
+    season_zone = view("stack", [season_grid], id="seasonZone", hidden=True, background="#24242B", cornerradius=9, cliptobounds=True,
                        shortcuts=[shortcut("↑", action("detail-arrow", "{var:activeView}", "seasonGrid", "up", "{var:heroTargetKind}")),
                                   shortcut("↓", focus("back")), shortcut("⌘L", focus("search"))])
     movie_summary = inline("vertical", [
@@ -860,7 +861,8 @@ def ui():
                 label("settingsPerformance", "Search & Performance", size=15, weight="semibold"),
                 preference_row("settingPrefetch", "Metadata prefetch", "One bounded background request.", "prefetch", "⌘⌥3"),
                 preference_row("settingSearch", "Combine search", "Off: separate movies and shows.", "search", "⌘⌥6"),
-                preference_row("settingTimings", "Show timing", "Latency in footer; profiling stays on.", "timings", "⌘⌥8")
+                preference_row("settingTimings", "Show timing", "Latency in footer; profiling stays on.", "timings", "⌘⌥8"),
+                preference_row("settingEpisodeIMDb", "Episode IMDb logo", "Assumed provider; personal server only.", "episode-imdb", "⌘⌥0")
             ], spacing=3), "centre")
         ]), 178),
         label("settingsCache", "Cache management", size=15, weight="semibold"),
@@ -1040,6 +1042,7 @@ def ui():
                    shortcut("⌘⌥7", setting_action("home")),
                    shortcut("⌘⌥8", setting_action("timings")),
                    shortcut("⌘⌥9", setting_action("pin-order")),
+                   shortcut("⌘⌥0", setting_action("episode-imdb")),
                    shortcut("⌘⌥D", diagnostic_run), shortcut("⌘⌥C", diagnostic_copy),
                    *[shortcut("⌥" + str(i + 1), category_key(group))
                      for i, group in enumerate(("all", "series", "movies", "collections", "other", "favorites"))]])
@@ -1185,6 +1188,7 @@ def validate_navigation_layout(document):
     assert prefetch_event["variables"]["prefetchID"] == "{value:posters.selected.itemID}"
     rail = components["seasonGrid"]
     assert rail["type"] == "webkitview" and rail["openlinksexternally"] is False
+    assert components["seasonZone"]["cornerradius"] == 9 and components["seasonZone"]["cliptobounds"] is True
     assert rail["events"][0]["triggers"] == "changed"
     assert rail["events"][0]["action"][0]["args"][:2] == ["ui", "season-rail-event"]
     assert rail["events"][0]["action"][1]["args"][0] == "season-rail-open"
@@ -1244,8 +1248,9 @@ def validate_navigation_layout(document):
     for key in ("⌘1", "⌘2", "⌘3", "⌘I", "⌘D", "⌘S", "⌘P", "⌘↑", "⌘R", "⌘⇧D", "⌥1", "⌥2", "⌥3", "⌥4", "⌥5"):
         assert key in global_keys
     assert components["settingsPanel"]["hidden"] is True
+    assert components["settingEpisodeIMDb"]["type"] == "button"
     assert global_keys["⌘,"][1]["args"][2] == "settings"
-    for key, value in (("⌘⌥1", "browse"), ("⌘⌥2", "detail"), ("⌘⌥3", "prefetch"), ("⌘⌥6", "search"), ("⌘⌥7", "home"), ("⌘⌥8", "timings"), ("⌘⌥9", "pin-order")):
+    for key, value in (("⌘⌥1", "browse"), ("⌘⌥2", "detail"), ("⌘⌥3", "prefetch"), ("⌘⌥6", "search"), ("⌘⌥7", "home"), ("⌘⌥8", "timings"), ("⌘⌥9", "pin-order"), ("⌘⌥0", "episode-imdb")):
         assert global_keys[key][1]["args"][2:] == ["setting-toggle", "{var:activeView}", value]
     for key, value in (("⌘⌥4", "metadata"), ("⌘⌥5", "artwork")):
         assert global_keys[key][1]["args"][2:] == ["setting-clear", "{var:activeView}", value]

@@ -2219,8 +2219,8 @@ enum PreviewPrefetch {
             .appendingPathComponent("AIOStreams.alfredui/assets/episode-placeholder.svg").path
         let imdbLogo = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
             .appendingPathComponent("AIOStreams.alfredui/assets/ratings/imdb.svg").path
-        let showAssumedIMDb = PreviewPresentation.assumesIMDbEpisodeRatings()
-            && FileManager.default.fileExists(atPath: imdbLogo)
+        let imdbEnabled = PreviewPreferences.load().episodeIMDbEnabled
+        let showAssumedIMDb = imdbEnabled && FileManager.default.fileExists(atPath: imdbLogo)
         let rows: [UI] = items.compactMap { item in
             guard let id = try? AIOStreamsLink.normalizedID(item.Id) else { return nil }
             let code = PreviewPresentation.episodeCode(item) ?? "Episode"
@@ -2287,7 +2287,7 @@ enum PreviewPrefetch {
             "heroPrevious": ["enabled": false, "hidden": true],
             "heroNext": ["enabled": false, "hidden": true],
             "previousPage": ["enabled": false], "nextPage": ["enabled": false],
-            "status": ["text": range]
+            "status": ["text": range + (imdbEnabled ? " · IMDb badges " + String(rows.filter { ($0["heroRowRatingIcon.hidden"] as? Bool) == false }.count) : "")]
         ]
         // Navigation into the split panel never exposes stale grid actions.
         for key in ["details", "desktop", "sources"] { ids[key] = ["hidden": true, "enabled": false] }
@@ -2519,6 +2519,7 @@ enum PreviewPrefetch {
         ids["settingHome"] = ["text": prefs.homeLabel]
         ids["settingTimings"] = ["text": prefs.timingVisible ? "On" : "Off"]
         ids["settingPinOrder"] = ["text": prefs.pinFirst ? "On" : "Off"]
+        ids["settingEpisodeIMDb"] = ["text": prefs.episodeIMDbEnabled ? "On" : "Off"]
         ids["settingsMessage"] = ["text": message + " · Account: aiop-connect"]
         ids["diagnosticSummary"] = ["text": "Run checks to inspect connection and local caches."]
         ids["diagnosticTiming"] = ["text": ""]
@@ -2633,8 +2634,10 @@ enum PreviewPrefetch {
                 if command == "setting-toggle", prefs.toggle(a[1]) {
                     do {
                         try prefs.save()
-                        PreviewBrowseCache.clear()
-                        if !prefs.prefetch { PreviewPrefetch.clear() }
+                        if a[1] != "episode-imdb" {
+                            PreviewBrowseCache.clear()
+                            if !prefs.prefetch { PreviewPrefetch.clear() }
+                        }
                         message = "Saved locally."
                     } catch { prefs = PreviewPreferences.load(); message = "Could not save preferences." }
                 } else if command == "setting-clear" {
@@ -2663,7 +2666,7 @@ enum PreviewPrefetch {
             if command != "settings" {
                 var vars = result["variables"] as? UI ?? [:]
                 let controls = ["browse": "settingBrowse", "detail": "settingDetail", "prefetch": "settingPrefetch", "search": "settingSearch", "home": "settingHome",
-                                "timings": "settingTimings", "pin-order": "settingPinOrder"]
+                                "timings": "settingTimings", "pin-order": "settingPinOrder", "episode-imdb": "settingEpisodeIMDb"]
                 vars["focusZone"] = command == "setting-toggle" ? (controls[a[1]] ?? "settingBrowse") :
                     (a[1] == "artwork" ? "clearArtwork" : "clearMetadata")
                 result["variables"] = vars

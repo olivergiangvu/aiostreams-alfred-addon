@@ -46,6 +46,12 @@ struct PreviewPreferences: Codable, Equatable {
     var homeView: String? = nil
     var showTimings: Bool? = nil
     var favoritesFirst: Bool? = nil
+    // Local persisted override takes precedence over the legacy workflow variable.
+    var assumeIMDbEpisodes: Bool? = nil
+    var episodeIMDbEnabled: Bool { resolvedEpisodeIMDb() }
+    func resolvedEpisodeIMDb(environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
+        assumeIMDbEpisodes ?? PreviewPresentation.assumesIMDbEpisodeRatings(environment: environment)
+    }
     var timingVisible: Bool { showTimings ?? true }
     var pinFirst: Bool { favoritesFirst ?? true }
 
@@ -83,6 +89,7 @@ struct PreviewPreferences: Codable, Equatable {
         case "search": combineSearch = !(combineSearch ?? false)
         case "timings": showTimings = !timingVisible
         case "pin-order": favoritesFirst = !pinFirst
+        case "episode-imdb": assumeIMDbEpisodes = !episodeIMDbEnabled
         case "home":
             let options = ["resume", "catalogs", "watchlist", "favorites"]
             homeView = options[((options.firstIndex(of: resolvedHomeView) ?? 0) + 1) % options.count]
@@ -158,7 +165,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.2.0-alpha.1"
+    static let version = "2.2.0-alpha.2"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -672,7 +679,7 @@ enum PreviewPresentation {
         }
         if view == "settings" {
             let left = ["settingBrowse", "settingDetail", "settingHome", "settingPinOrder"]
-            let right = ["settingPrefetch", "settingSearch", "settingTimings"]
+            let right = ["settingPrefetch", "settingSearch", "settingTimings", "settingEpisodeIMDb"]
             let cache = ["clearMetadata", "clearArtwork"]
             let diagnostic = ["diagnosticRun", "diagnosticCopy", "settingsDone"].filter { !blocked.contains($0) }
             for (column, other, cacheTarget, leftSide) in [(left, right, cache[0], true), (right, left, cache[1], false)] {
@@ -1566,7 +1573,7 @@ enum PreviewPresentation {
             "movie": ["heroPlay", "heroFavorite", "heroWatched", "heroMore", "heroSimilar", "search"],
             "catalogPicker": ["catalogRows", "catalogFilter"],
             "source": ["sourceRows", "sourceFilter", "sourceNative", "sourceRefresh", "sourceFilterClear"],
-            "settings": ["settingBrowse", "settingDetail", "settingPrefetch", "clearMetadata", "clearArtwork", "settingSearch", "settingHome", "settingTimings", "settingPinOrder", "diagnosticRun", "diagnosticCopy", "settingsDone"],
+            "settings": ["settingBrowse", "settingDetail", "settingPrefetch", "clearMetadata", "clearArtwork", "settingSearch", "settingHome", "settingTimings", "settingPinOrder", "settingEpisodeIMDb", "diagnosticRun", "diagnosticCopy", "settingsDone"],
             "info": ["castRows", "crewRows", "infoRows", "infoReader", "search"], "person-profile": ["profilePortrait", "infoRows", "infoReader", "search"]
         ]
         let choices = targets[view] ?? ["search"]
@@ -1769,15 +1776,15 @@ enum PreviewPresentation {
             return "<button class='card' data-id='\(esc(card.id))' tabindex='\(i == initial ? 0 : -1)' aria-label='\(esc(card.name + " " + card.progress))'><span class='poster'>\(img)\(badge)</span><b>\(esc(card.name))</b><small>\(esc(card.progress))</small><small>\(esc(card.extra))</small></button>"
         }.joined()
         return """
-        <!doctype html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light dark">
+        <!doctype html><html><head><meta charset="utf-8"><meta name="color-scheme" content="dark">
         <meta name="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
         <style>
-        *{box-sizing:border-box}html,body{margin:0;height:100%;background:transparent;color:CanvasText;font:12px -apple-system,BlinkMacSystemFont,sans-serif;overflow:hidden}
-        #rail{display:flex;gap:5px;overflow-x:auto;overflow-y:hidden;height:100%;padding:3px 2px 8px;overscroll-behavior-x:contain}
+        *{box-sizing:border-box}html,body{margin:0;height:100%;background:#24242b;color:#f4f4f6;font:12px -apple-system,BlinkMacSystemFont,sans-serif;overflow:hidden}
+        #rail{display:flex;gap:5px;overflow-x:auto;overflow-y:hidden;height:100%;padding:3px 2px 8px;overscroll-behavior-x:contain;background:linear-gradient(135deg,#292b35,#20212a)}
         .card{flex:0 0 140px;min-width:0;height:174px;display:flex;flex-direction:column;align-items:center;gap:2px;color:inherit;background:none;border:0;padding:2px;outline:none;font:inherit}
         .poster{width:88px;height:128px;flex:none;position:relative;display:flex;align-items:center;justify-content:center;border:2px solid transparent;border-radius:7px;background:#7773;overflow:hidden}
         .poster img{width:100%;height:100%;object-fit:cover;border-radius:4px}.placeholder{font-size:22px;opacity:.5}.badge{position:absolute;top:3px;right:3px;border-radius:10px;background:#8062c7;color:white;padding:2px 6px;font-size:11px}
-        .card.selected .poster{border-color:CanvasText}.card b,.card small{flex:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:12px}.card b{font-weight:600;line-height:14px}.card small{font-size:10px;opacity:.75}
+        .card.selected .poster{border-color:#f4f4f6}.card b,.card small{flex:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:12px}.card b{font-weight:600;line-height:14px}.card small{font-size:10px;opacity:.75}
         </style></head><body><div id="rail" role="list" aria-label="Seasons">\(rows)</div>
         <script>
         const cards=[...document.querySelectorAll('.card')];let selected=\(initial),seq=0;
