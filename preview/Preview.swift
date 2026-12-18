@@ -947,7 +947,7 @@ enum PreviewPrefetch {
                 guard (4...5).contains(args.count), PreviewRequest.current(args[1]),
                       args.count == 4 || args[4] == "auto" || args[4] == "deep" else { emit([:]); return }
                 let result = await expandContinue(requestID: args[1], offset: max(0, Int(args[2]) ?? 0),
-                                                  selected: args[3], forceDeep: args.count == 5 && args[4] == "deep")
+                                                  selected: args[3])
                 emit(PreviewRequest.current(args[1]) ? result : [:])
             case "poster-artwork":
                 guard (2...3).contains(args.count), PreviewRequest.current(args[1]) else { emit([:]); return }
@@ -2472,8 +2472,8 @@ enum PreviewPrefetch {
                      expanded: expanded && resume != nil && next != nil, lastAttempt: attempted, fetchedAt: Date())
     }
 
-    static func continueExpansionPulse(forceDeep: Bool = false) -> UI {
-        ["src": "run", "args": ["continue-expand", "{var:requestID}", "{var:browseOffset}", "{value:posters.selected.uid}", forceDeep ? "deep" : "auto"],
+    static func continueExpansionPulse() -> UI {
+        ["src": "run", "args": ["continue-expand", "{var:requestID}", "{var:browseOffset}", "{value:posters.selected.uid}"],
          "interval": 0.2, "intervalmode": "delay"]
     }
 
@@ -2514,91 +2514,69 @@ enum PreviewPrefetch {
 
     static func continuePage(offset: Int, account: PreviewAccount, client: JellyfinClient, requestID: String? = nil,
                              reuseSnapshot: Bool = false, opening: Bool = false) async throws -> UI {
-        if let cached = PreviewContinueSnapshot.load(account) {
-            let expand = requestID != nil && PreviewPresentation.continueShouldExpand(
+        let cached = PreviewContinueSnapshot.load(account)
+        if let cached {
+            let refresh = requestID != nil && PreviewPresentation.continueShouldExpand(
                 complete: cached.isComplete, refresh: !reuseSnapshot, lastAttempt: cached.lastAttempt, opening: opening)
-            let needsRecovery = PreviewPresentation.continueNeedsRecovery(itemCount: cached.items.count,
-                resumeUnavailable: cached.resumeUnavailable, nextUnavailable: cached.nextUnavailable)
-            return await renderContinue(cached, offset: offset, account: account, client: client,
-                requestID: requestID, expand: expand,
-                notice: needsRecovery && !expand ? "Cached failure" + (cached.lastError.map { " · " + $0 } ?? "") : nil)
+            // Ordinary warm launch and paging remain local. Only a complete
+            // snapshot may use the optional background refresh pulse.
+            if cached.isComplete || !refresh {
+                return await renderContinue(cached, offset: offset, account: account, client: client,
+                    requestID: requestID, expand: cached.isComplete && refresh)
+            }
         }
-        // Cold launch: small first page, then one recovery if necessary,
-        // followed by one full expansion only when both sides are healthy.
-        let started = ProcessInfo.processInfo.systemUptime
-        async let resume = continueFetch { try await client.resume(limit: 12) }
-        async let next = continueFetch { try await client.nextUp(limit: 12) }
-        let (r, n) = await (resume, next)
-        let elapsed = ProcessInfo.processInfo.systemUptime - started
-        if let requestID, !PreviewRequest.current(requestID) { return [:] }
-        var snapshot = continueSnapshot(resume: r.0, next: n.0, expanded: false)
-        let errors = [r.1.map { "Resume: " + $0 }, n.1.map { "Next Up: " + $0 }].compactMap { $0 }.joined(separator: " · ")
-        if snapshot.resumeUnavailable || snapshot.nextUnavailable {
-            snapshot.lastAttempt = Date()
-            snapshot.lastError = errors.isEmpty ? nil : errors
-        }
-        PreviewContinueSnapshot.save(snapshot, account: account, requestID: requestID)
-        let timing = PreviewPreferences.load().timingVisible
-            ? "Live API " + PreviewPresentation.latencyLabel(elapsed) : "Live request"
-        let notice = errors.isEmpty ? timing : timing + " · " + errors
-        return await renderContinue(snapshot, offset: offset, account: account, client: client,
-            requestID: requestID, expand: requestID != nil, notice: notice)
+        // Cold or eligible incomplete launch: fetch the full index in this
+        // handler before emitting a navigable shelf. No second UI pulse.
+        return await fetchContinueFull(offset: offset, account: account, client: client,
+                                       requestID: requestID, previous: cached)
     }
 
-    static func expandContinue(requestID: String, offset: Int, selected: String, forceDeep: Bool = false) async -> UI {
-        let stop: UI = ["pulse": ["interval": 0]]
-        guard PreviewRequest.current(requestID), let account = try? PreviewKeychain.active(),
-              let client = try? account.client() else { return stop }
-        let previous = PreviewContinueSnapshot.load(account) ?? continueSnapshot(resume: nil, next: nil, expanded: false)
-        let plan = PreviewPresentation.continueFetchPlan(resumeUnavailable: !forceDeep && previous.resumeUnavailable,
-            nextUnavailable: !forceDeep && previous.nextUnavailable)
+    static func fetchContinueFull(offset: Int, account: PreviewAccount, client: JellyfinClient,
+                                  requestID: String?, previous: PreviewContinueSnapshot.Value?,
+                                  freshFavorites: Bool = false) async -> UI {
         let started = ProcessInfo.processInfo.systemUptime
-        // Keep the healthy side unchanged on recovery. Never turn an 8s failed
-        // first-page request into a 30s deep request for the same endpoint.
-        let oldResume = previous.items.filter { !previous.nextIDs.contains($0.Id) }
-        let oldNext = previous.items.filter { previous.nextIDs.contains($0.Id) }
-        let cachedResume = JellyfinPage(Items: oldResume, TotalRecordCount: oldResume.count)
-        let cachedNext = JellyfinPage(Items: oldNext, TotalRecordCount: oldNext.count)
-        async let resume: (JellyfinPage?, String?) = {
-            guard let limit = plan.resumeLimit else { return (cachedResume, nil) }
-            return await continueFetch { try await client.resume(limit: limit, timeout: plan.recovering ? 8 : 30) }
-        }()
-        async let next: (JellyfinPage?, String?) = {
-            guard let limit = plan.nextLimit else { return (cachedNext, nil) }
-            return await continueFetch { try await client.nextUp(limit: limit, timeout: plan.recovering ? 8 : 30) }
-        }()
-        let (r, n) = await (resume, next)
+        let fetched = await PreviewPresentation.continueFullFetch(
+            fetchResume: { limit, timeout in await continueFetch { try await client.resume(limit: limit, timeout: timeout) } },
+            fetchNext: { limit, timeout in await continueFetch { try await client.nextUp(limit: limit, timeout: timeout) } },
+            current: { requestID.map(PreviewRequest.current) ?? true })
+        let r = fetched.resume
+        let n = fetched.next
         let elapsed = ProcessInfo.processInfo.systemUptime - started
-        guard PreviewRequest.current(requestID) else { return [:] }
+        if let requestID, !PreviewRequest.current(requestID) { return [:] }
         let errors = [r.1.map { "Resume: " + $0 }, n.1.map { "Next Up: " + $0 }].compactMap { $0 }
-        let failure = errors.isEmpty ? nil : (previous.isComplete ? "Cached list · " : "") + errors.joined(separator: " · ")
+        let failure = errors.isEmpty ? nil : (previous?.isComplete == true ? "Cached list · " : "") + errors.joined(separator: " · ")
         var snapshot: PreviewContinueSnapshot.Value
-        let recoveryFailed = plan.recovering && (r.0 == nil || n.0 == nil)
-        let recoveredAny = (plan.resumeLimit != nil && r.0 != nil) || (plan.nextLimit != nil && n.0 != nil)
-        if (previous.isComplete && (r.0 == nil || n.0 == nil)) || (r.0 == nil && n.0 == nil) || (recoveryFailed && !recoveredAny) {
-            // Failed recovery must not extend the age of cached data or discard a healthy side.
+        if let previous, (previous.isComplete && (r.0 == nil || n.0 == nil)) || (r.0 == nil && n.0 == nil) {
             var retained = previous
             retained.lastAttempt = Date()
             snapshot = retained
         } else {
-            snapshot = continueSnapshot(resume: r.0, next: n.0, expanded: !plan.recovering, previous: previous, attempted: Date())
+            snapshot = continueSnapshot(resume: r.0, next: n.0, expanded: true, previous: previous, attempted: Date())
         }
         snapshot.lastError = failure
         PreviewContinueSnapshot.save(snapshot, account: account, requestID: requestID)
-        let timing = PreviewPreferences.load().timingVisible
-            ? (plan.recovering ? "Recovery " : "Deep API ") + PreviewPresentation.latencyLabel(elapsed) : nil
+        let timing: String? = PreviewPreferences.load().timingVisible
+            ? "Full API " + PreviewPresentation.latencyLabel(elapsed)
+                + " · R " + (r.0.map { String($0.Items.count) } ?? "fail")
+                + " · N " + (n.0.map { String($0.Items.count) } ?? "fail")
+                + " · retry " + String(fetched.resumeAttempts + fetched.nextAttempts - 2)
+            : nil
         let notice = [failure, timing].compactMap { $0 }.joined(separator: " · ")
-        // A recovered small page schedules exactly one explicit deep stage.
-        // Passing the stage in the pulse prevents a failed disk write from
-        // accidentally re-entering small recovery on the next invocation.
-        let followup = PreviewPresentation.continueFollowupAfterRecovery(plan: plan,
-            resumeSucceeded: r.0 != nil, nextSucceeded: n.0 != nil, current: PreviewRequest.current(requestID))
-        var result = await renderContinue(snapshot, offset: offset, account: account, client: client,
-                                          requestID: requestID, expand: followup, notice: notice.isEmpty ? nil : notice,
-                                          freshFavorites: !plan.recovering && failure == nil)
+        return await renderContinue(snapshot, offset: offset, account: account, client: client,
+            requestID: requestID, expand: false, notice: notice.isEmpty ? nil : notice,
+            freshFavorites: freshFavorites && failure == nil)
+    }
+
+    // Only complete cached shelves use this optional live refresh path.
+    // It is terminal even if a retry fails; no expansion/recovery pulse chain.
+    static func expandContinue(requestID: String, offset: Int, selected: String) async -> UI {
+        let stop: UI = ["pulse": ["interval": 0]]
+        guard PreviewRequest.current(requestID), let account = try? PreviewKeychain.active(),
+              let client = try? account.client() else { return stop }
+        let previous = PreviewContinueSnapshot.load(account)
+        var result = await fetchContinueFull(offset: offset, account: account, client: client,
+                                             requestID: requestID, previous: previous, freshFavorites: true)
         guard PreviewRequest.current(requestID) else { return [:] }
-        if followup { result["pulse"] = continueExpansionPulse(forceDeep: true) }
-        // Do not steal focus from a user typing a new search while refresh was in flight.
         if var changes = result["update"] as? UI, var ids = changes["ids"] as? UI,
            var posters = ids["posters"] as? UI {
             posters.removeValue(forKey: "focus")
@@ -3308,7 +3286,7 @@ enum PreviewPrefetch {
                 if ["resume", "next"].contains(a[1]), let requestID {
                     // Warm refresh immediately restores the existing shelf, then
                     // revalidates both server sources on the existing guarded pulse.
-                    if let cached = PreviewContinueSnapshot.load(account), !cached.items.isEmpty {
+                    if let cached = PreviewContinueSnapshot.load(account), cached.isComplete, !cached.items.isEmpty {
                         var result = await renderContinue(cached, offset: page, account: account, client: client,
                             requestID: requestID, expand: true, notice: "Refreshing watch state…")
                         result = restoreBrowseSelection(result, preferred: selected)
