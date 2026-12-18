@@ -22,6 +22,33 @@ private actor CWRetryProbe {
         let rememberedItem = "0123456789abcdef0123456789abcdef"
         let rememberedVersion = "abcdef0123456789abcdef0123456789"
         let otherVersion = "11111111111111111111111111111111"
+        // Landscape preview: own thumbnail, inherited backdrop, series poster.
+        let artSeries = "22222222222222222222222222222222"
+        let artEpisode = "33333333333333333333333333333333"
+        let missingEpisode = "44444444444444444444444444444444"
+        let fullArt = try item("""
+        {"Id":"\(artEpisode)","Name":"Episode","Type":"Episode","SeriesId":"\(artSeries)","ImageTags":{"Primary":"episode-tag"},"ParentBackdropItemId":"\(artSeries)","ParentBackdropImageTags":["background-tag"],"SeriesPrimaryImageTag":"poster-tag"}
+        """)
+        let noArt = try item("""
+        {"Id":"\(missingEpisode)","Name":"Missing","Type":"Episode","SeriesId":"\(artSeries)"}
+        """)
+        let episodePlans = PreviewPresentation.episodeArtworkPlans([fullArt, noArt], seriesID: artSeries)
+        let fullPlan = episodePlans[artEpisode] ?? []
+        let missingPlan = episodePlans[missingEpisode] ?? []
+        assert(fullPlan.map(\.kind) == ["Primary", "Backdrop", "Primary"])
+        assert(fullPlan.map(\.id) == [artEpisode, artSeries, artSeries])
+        assert(missingPlan == Array(fullPlan.dropFirst()))
+        assert(!PreviewPresentation.episodeArtworkNeedsHydration(itemID: missingEpisode, candidates: missingPlan, cached: Set(missingPlan)))
+        assert(PreviewPresentation.episodeArtworkNeedsHydration(itemID: artEpisode, candidates: fullPlan, cached: Set(missingPlan)))
+        assert(!PreviewPresentation.episodeArtworkNeedsHydration(itemID: artEpisode, candidates: fullPlan, cached: Set(fullPlan)))
+        assert(PreviewPresentation.episodeArtworkNeedsHydration(itemID: missingEpisode, candidates: missingPlan, cached: []))
+        let tagless = PreviewPresentation.episodeArtworkPlans([noArt], seriesID: artSeries)[missingEpisode] ?? []
+        assert(tagless.map(\.kind) == ["Backdrop", "Primary"] && tagless.allSatisfy { $0.id == artSeries && $0.tag == nil })
+        let unrelated = PreviewPresentation.episodeArtworkPlans([fullArt, noArt], seriesID: otherVersion)
+        assert(unrelated[missingEpisode]?.isEmpty == true)
+        assert(unrelated[artEpisode]?.map(\.id) == [artEpisode])
+        let restoredPlan = try JSONDecoder().decode([PreviewPresentation.EpisodeArtworkCandidate].self, from: JSONEncoder().encode(fullPlan))
+        assert(restoredPlan == fullPlan)
         let rememberedSource = try JSONDecoder().decode(JellyfinMediaSource.self, from: Data("{\"Id\":\"\(rememberedItem)\",\"aiostreams\":{\"id\":\"\(rememberedVersion)\"}}".utf8))
         let otherSource = try JSONDecoder().decode(JellyfinMediaSource.self, from: Data("{\"Id\":\"\(otherVersion)\"}".utf8))
         let providerNotice = try JSONDecoder().decode(JellyfinMediaSource.self, from: Data("{\"Id\":\"\(rememberedVersion)\",\"Type\":\"Placeholder\"}".utf8))
