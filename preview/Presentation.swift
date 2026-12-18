@@ -229,7 +229,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.2.0-beta.6"
+    static let version = "2.2.0-beta.7"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -332,34 +332,76 @@ enum PreviewPresentation {
         itemCount == 0 && (resumeUnavailable || nextUnavailable)
     }
 
-    // Fetch the real CW index in the current handler, not in a later UI pulse.
-    // A failed side gets one retry at full size; a successful side is never
-    // fetched twice. Request supersession prevents additional network work.
+    // Fetch both full-size shelves concurrently, and retry each failed
+    // endpoint independently rather than waiting for the other one.
     typealias ContinueResponse = (JellyfinPage?, String?)
+    struct ContinueAttempt {
+        let timeout: TimeInterval
+        let elapsed: TimeInterval
+        let outcome: String
+        let items: Int
+    }
+    struct ContinueEndpointResult {
+        let response: ContinueResponse
+        let attempts: [ContinueAttempt]
+    }
     struct ContinueFullResult {
-        let resume: ContinueResponse
-        let next: ContinueResponse
-        let resumeAttempts: Int
-        let nextAttempts: Int
+        let resumeResult: ContinueEndpointResult
+        let nextResult: ContinueEndpointResult
+        var resume: ContinueResponse { resumeResult.response }
+        var next: ContinueResponse { nextResult.response }
+        var resumeAttempts: Int { resumeResult.attempts.count }
+        var nextAttempts: Int { nextResult.attempts.count }
+    }
+    // Fixed categories only. Never persist arbitrary transport error strings.
+    static func continueOutcome(_ response: ContinueResponse) -> String {
+        if response.0 != nil { return "ok" }
+        switch response.1 {
+        case "timeout": return "timeout"
+        case "network error": return "network"
+        case "response decoding failed": return "decode"
+        case "cancelled": return "cancelled"
+        case "Jellyfin authentication required.": return "auth"
+        default:
+            if let error = response.1, error.hasPrefix("Jellyfin HTTP "), error.hasSuffix("."),
+               let status = Int(error.dropFirst("Jellyfin HTTP ".count).dropLast()), (100...599).contains(status) {
+                return "http-\(status)"
+            }
+            return "failed"
+        }
+    }
+    static func continueEndpoint(
+        limit: Int, initialTimeout: TimeInterval, retryTimeout: TimeInterval,
+        fetch: (Int, TimeInterval) async -> ContinueResponse,
+        current: () -> Bool
+    ) async -> ContinueEndpointResult {
+        func attempt(_ timeout: TimeInterval) async -> (ContinueResponse, ContinueAttempt) {
+            let started = ProcessInfo.processInfo.systemUptime
+            let response = await fetch(limit, timeout)
+            return (response, .init(timeout: timeout, elapsed: ProcessInfo.processInfo.systemUptime - started,
+                                    outcome: continueOutcome(response), items: response.0?.Items.count ?? 0))
+        }
+        let first = await attempt(initialTimeout)
+        guard first.0.0 == nil, current(), !Task.isCancelled,
+              !["cancelled", "auth", "http-401", "http-403"].contains(first.1.outcome) else {
+            return .init(response: first.0, attempts: [first.1])
+        }
+        let retry = await attempt(retryTimeout)
+        return .init(response: retry.0, attempts: [first.1, retry.1])
     }
     static func continueFullFetch(
         fetchResume: (Int, TimeInterval) async -> ContinueResponse,
         fetchNext: (Int, TimeInterval) async -> ContinueResponse,
-        current: () -> Bool
+        current: () -> Bool,
+        initialTimeout: TimeInterval = 12,
+        retryTimeout: TimeInterval = 10
     ) async -> ContinueFullResult {
-        async let initialResume = fetchResume(100, 30)
-        async let initialNext = fetchNext(50, 30)
-        let (r, n) = await (initialResume, initialNext)
-        let retryResume = r.0 == nil && current()
-        let retryNext = n.0 == nil && current()
-        if retryResume || retryNext {
-            async let rr: ContinueResponse = retryResume ? fetchResume(100, 15) : r
-            async let nn: ContinueResponse = retryNext ? fetchNext(50, 15) : n
-            let pair = await (rr, nn)
-            return .init(resume: pair.0, next: pair.1, resumeAttempts: retryResume ? 2 : 1,
-                         nextAttempts: retryNext ? 2 : 1)
-        }
-        return .init(resume: r, next: n, resumeAttempts: 1, nextAttempts: 1)
+        async let r = continueEndpoint(limit: 100, initialTimeout: initialTimeout, retryTimeout: retryTimeout,
+                                       fetch: fetchResume, current: current)
+        async let n = continueEndpoint(limit: 50, initialTimeout: initialTimeout, retryTimeout: retryTimeout,
+                                       fetch: fetchNext, current: current)
+        let pair = await (r, n)
+        return .init(resumeResult: pair.0, nextResult: pair.1)
     }
 
     // Keep the cooldown for paging/back, but a new launch gets one bounded
