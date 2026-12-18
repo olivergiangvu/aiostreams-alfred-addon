@@ -229,7 +229,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.2.0-beta.7"
+    static let version = "2.2.0-beta.8"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -393,8 +393,8 @@ enum PreviewPresentation {
         fetchResume: (Int, TimeInterval) async -> ContinueResponse,
         fetchNext: (Int, TimeInterval) async -> ContinueResponse,
         current: () -> Bool,
-        initialTimeout: TimeInterval = 12,
-        retryTimeout: TimeInterval = 10
+        initialTimeout: TimeInterval = 30,
+        retryTimeout: TimeInterval = 15
     ) async -> ContinueFullResult {
         async let r = continueEndpoint(limit: 100, initialTimeout: initialTimeout, retryTimeout: retryTimeout,
                                        fetch: fetchResume, current: current)
@@ -403,6 +403,31 @@ enum PreviewPresentation {
         let pair = await (r, n)
         return .init(resumeResult: pair.0, nextResult: pair.1)
     }
+
+    // Freshness is measured from the original successful fetch, never from
+    // a failed refresh writing lastAttempt or touching the file.
+    static let continueFreshTTL: TimeInterval = 15 * 60
+    static let continueStaleTTL: TimeInterval = 24 * 60 * 60
+    enum ContinueCacheState: String { case fresh, stale, miss }
+    static func continueCacheState(complete: Bool, fetchedAge: TimeInterval,
+                                   modifiedAge: TimeInterval) -> ContinueCacheState {
+        guard fetchedAge.isFinite, modifiedAge.isFinite, fetchedAge >= 0, modifiedAge >= 0 else { return .miss }
+        let age = max(fetchedAge, modifiedAge)
+        if age <= continueFreshTTL { return .fresh }
+        return complete && age <= continueStaleTTL ? .stale : .miss
+    }
+    static func continueRefreshComplete(stale: Bool, explicit: Bool, opening: Bool,
+                                        lastAttempt: Date?, now: Date = Date()) -> Bool {
+        if explicit { return true }
+        guard stale, opening else { return false }
+        guard let lastAttempt else { return true }
+        let age = now.timeIntervalSince(lastAttempt)
+        return age < 0 || age >= 30
+    }
+    static func continueResumeArgument(_ resume: Int64, stale: Bool) -> String {
+        stale ? "-1" : String(resume)
+    }
+    static func continueRequiresLiveResume(_ argument: String) -> Bool { argument == "-1" }
 
     // Keep the cooldown for paging/back, but a new launch gets one bounded
     // recovery chain rather than inheriting a failed launch's cooldown.
@@ -1477,7 +1502,7 @@ enum PreviewPresentation {
     }
 
     static func moviePlaybackLabel(resume: Int64, watched: Bool) -> String {
-        resume > 0 ? "Resume" : (watched ? "Replay" : "Play")
+        resume == -1 ? "Play (check resume)" : (resume > 0 ? "Resume" : (watched ? "Replay" : "Play"))
     }
 
     static func movieDetailPlaybackLabel(resume: Int64, watched: Bool) -> String {
