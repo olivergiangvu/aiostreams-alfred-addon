@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.2.0-alpha.3.a"
+VERSION = "2.2.0-alpha.3.b"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -1097,7 +1097,10 @@ def metadata():
              "config": {"default": "", "placeholder": "https://your-server.example/jellyfin", "required": False, "trim": True}},
             {"type": "textfield", "variable": "aio_username", "label": "Username / profile",
              "description": "Optional. Use the same profile as Desktop. After changing either field, run aiop-connect to sign in. Password and token are never workflow variables.",
-             "config": {"default": "", "placeholder": "Your username", "required": False, "trim": True}}
+             "config": {"default": "", "placeholder": "Your username", "required": False, "trim": True}},
+            {"type": "textfield", "variable": "aio_episode_imdb", "label": "Assume IMDb for episode ratings (experimental)",
+             "description": "Personal display assumption only, applies to every connected profile. Enter 1 only for a known IMDb-dominant server. Blank disables. Does not verify provider attribution.",
+             "config": {"default": "", "placeholder": "Blank (off) or 1 (on)", "required": False, "trim": True}}
         ],
         "createdby": "Truong Giang Vu (UI foundation inspired by Popped / Emilio Ayala)",
         "objects": [
@@ -1141,7 +1144,7 @@ def validate_workflow_metadata(data):
     assert data["connections"][connect["uid"]][0]["destinationuid"] == script["uid"]
     assert script["config"]["script"] == "exec ./aio-preview connect-dialog"
     config = data["userconfigurationconfig"]
-    assert {field["variable"] for field in config} == {"aio_server", "aio_username"}
+    assert {field["variable"] for field in config} == {"aio_server", "aio_username", "aio_episode_imdb"}
     assert all(field["config"]["default"] == "" and not field["config"]["required"] for field in config)
     assert data["bundleid"] == BUNDLE and data["version"] == VERSION
     print("Workflow launch metadata checks passed")
