@@ -53,16 +53,19 @@ struct PreviewArtwork {
         } else if let id = item.ParentLogoItemId, let tag = item.ParentLogoImageTag, !tag.isEmpty {
             names["logo"] = digest(id + "|" + tag + "|Logo|v1") + ".png"
         }
+        // Decode the existing local index once rather than reading twice per episode.
+        let existing: [String: String]? = {
+            guard let data = try? Data(contentsOf: file), data.count <= 512 else { return nil }
+            return try? JSONDecoder().decode([String: String].self, from: data)
+        }()
         // Avoid repeated metadata probes for an item known to have no logo/backdrop.
         if metadataResolved { names["resolved"] = "1" }
-        else if let data = try? Data(contentsOf: file), data.count <= 512,
-                let old = try? JSONDecoder().decode([String: String].self, from: data), old["resolved"] == "1" {
+        else if let old = existing, old["resolved"] == "1" {
             // Browse snapshots may omit inherited artwork fields; keep the richer
             // previously resolved mapping unless a supplied tag has changed.
             if names.allSatisfy({ old[$0.key] == $0.value }) { names = old }
         }
-        if let data = try? Data(contentsOf: file), data.count <= 512,
-           let old = try? JSONDecoder().decode([String: String].self, from: data), old == names { return }
+        if existing == names { return }
         do {
             let dir = sourceDirectory(account)
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,

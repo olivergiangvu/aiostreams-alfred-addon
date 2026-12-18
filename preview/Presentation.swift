@@ -46,12 +46,9 @@ struct PreviewPreferences: Codable, Equatable {
     var homeView: String? = nil
     var showTimings: Bool? = nil
     var favoritesFirst: Bool? = nil
-    // Local persisted override takes precedence over the legacy workflow variable.
+    // Single source of truth: persisted opt-in in-app setting.
     var assumeIMDbEpisodes: Bool? = nil
-    var episodeIMDbEnabled: Bool { resolvedEpisodeIMDb() }
-    func resolvedEpisodeIMDb(environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
-        assumeIMDbEpisodes ?? PreviewPresentation.assumesIMDbEpisodeRatings(environment: environment)
-    }
+    var episodeIMDbEnabled: Bool { assumeIMDbEpisodes ?? false }
     var timingVisible: Bool { showTimings ?? true }
     var pinFirst: Bool { favoritesFirst ?? true }
 
@@ -165,7 +162,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.2.0-alpha.4"
+    static let version = "2.2.0-alpha.5"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -1472,10 +1469,6 @@ enum PreviewPresentation {
 
     // UI Studio temporary local display assumption, not provider provenance.
     // Default off for general Jellyfin servers. No new metadata requests.
-    static func assumesIMDbEpisodeRatings(environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
-        environment["aio_episode_imdb"]?.trimmingCharacters(in: .whitespacesAndNewlines) == "1"
-    }
-
     static func assumedIMDbEpisodeValue(_ item: JellyfinItem, enabled: Bool) -> String? {
         guard enabled, item.Type == "Episode", let score = item.CommunityRating,
               score.isFinite, score > 0, score <= 10 else { return nil }

@@ -2203,7 +2203,9 @@ enum PreviewPrefetch {
 
     static func heroEpisodes(seriesID: String, seasonID: String, offset: Int,
                              account: PreviewAccount, client: JellyfinClient, preferredID: String = "", requestID: String? = nil) async throws -> UI {
+        let started = ProcessInfo.processInfo.systemUptime
         let page = try await client.allEpisodes(seriesID: seriesID, seasonID: seasonID.isEmpty ? nil : seasonID)
+        let apiFinished = ProcessInfo.processInfo.systemUptime
         let items = page.Items.filter { $0.Type == "Episode" }
         if let sid = try? AIOStreamsLink.normalizedID(seasonID),
            page.TotalRecordCount == items.count, page.Items.count == items.count,
@@ -2213,21 +2215,24 @@ enum PreviewPrefetch {
         if requestID.map(PreviewRequest.current) == true {
             for item in items { PreviewArtwork.rememberSourceContext(item, account: account) }
         }
+        let contextFinished = ProcessInfo.processInfo.systemUptime
         let progressive = requestID.map(PreviewRequest.current) == true
         let artwork = await PreviewArtwork(client: client, account: account).paths(for: items, preferSeriesPoster: false, decorated: false, cacheOnly: progressive)
+        let artworkFinished = ProcessInfo.processInfo.systemUptime
         var jobs: [UI] = []
         let placeholder = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
             .appendingPathComponent("AIOStreams.alfredui/assets/episode-placeholder.svg").path
         let imdbLogo = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
-            .appendingPathComponent("AIOStreams.alfredui/assets/ratings/imdb.svg").path
-        let imdbEnabled = PreviewPreferences.load().episodeIMDbEnabled
+            .appendingPathComponent("AIOStreams.alfredui/assets/ratings/imdb-episode.svg").path
+        let prefs = PreviewPreferences.load()
+        let imdbEnabled = prefs.episodeIMDbEnabled
         let showAssumedIMDb = imdbEnabled && FileManager.default.fileExists(atPath: imdbLogo)
         let rows: [UI] = items.compactMap { item in
             guard let id = try? AIOStreamsLink.normalizedID(item.Id) else { return nil }
             let code = PreviewPresentation.episodeCode(item) ?? "Episode"
             let title = item.Name.replacingOccurrences(of: "\n", with: " ")
             let state = PreviewPresentation.episodeState(item)
-            let facts = [code, PreviewPresentation.episodePreviewFacts(item), PreviewPresentation.episodeState(item)].joined(separator: " · ")
+            let facts = [code, PreviewPresentation.episodePreviewFacts(item), state].joined(separator: " · ")
             let unaired = PreviewPresentation.isUnaired(item)
             let complete = !unaired && PreviewPresentation.artworkComplete(item)
             let progress = unaired ? nil : PreviewPresentation.episodeRowProgress(item)
@@ -2269,6 +2274,18 @@ enum PreviewPrefetch {
         let future = items.count - aired.count
         let episodeSummary = "\(watched)/\(aired.count) watched" + (future > 0 ? " · \(future) unaired" : "")
         let range = rows.isEmpty ? "No episodes" : "\(rows.count) episodes"
+        let rowsFinished = ProcessInfo.processInfo.systemUptime
+        let badgeCount = rows.filter { ($0["heroRowRatingIcon.hidden"] as? Bool) == false }.count
+        let apiTime = PreviewPresentation.latencyLabel(apiFinished - started)
+        let contextTime = PreviewPresentation.latencyLabel(contextFinished - apiFinished)
+        let artworkTime = PreviewPresentation.latencyLabel(artworkFinished - contextFinished)
+        let rowTime = PreviewPresentation.latencyLabel(rowsFinished - artworkFinished)
+        let localTime = PreviewPresentation.latencyLabel(rowsFinished - apiFinished)
+        let timing = prefs.timingVisible ? " · API " + apiTime + " · Local " + localTime : ""
+        let detail = prefs.timingVisible
+            ? range + " · API " + apiTime + " · Context " + contextTime + " · Artwork " + artworkTime + " · Rows " + rowTime
+                + " · IMDb " + (imdbEnabled ? String(badgeCount) : "Off")
+            : range
         var ids: UI = [
             "hero": ["hidden": true], "episodePanel": ["hidden": false],
             "resultsZone": ["hidden": true], "postersZone": ["hidden": true], "infoPanel": ["hidden": true], "catalogPanel": ["hidden": true],
@@ -2288,7 +2305,8 @@ enum PreviewPrefetch {
             "heroPrevious": ["enabled": false, "hidden": true],
             "heroNext": ["enabled": false, "hidden": true],
             "previousPage": ["enabled": false], "nextPage": ["enabled": false],
-            "status": ["text": range + (imdbEnabled ? " · IMDb badges " + String(rows.filter { ($0["heroRowRatingIcon.hidden"] as? Bool) == false }.count) : "")]
+            "status": ["text": range + (imdbEnabled && prefs.timingVisible ? " · IMDb " + String(badgeCount) : "") + timing,
+                       "tooltip": detail]
         ]
         // Navigation into the split panel never exposes stale grid actions.
         for key in ["details", "desktop", "sources"] { ids[key] = ["hidden": true, "enabled": false] }
