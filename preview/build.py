@@ -17,7 +17,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.2.0-alpha.3.b"
+VERSION = "2.2.0-alpha.3.c"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -481,7 +481,11 @@ def ui():
     hero_row = view("border", [
         region(inline("vertical", [
             sized(label("heroRowTick", size=14, weight="semibold", colour="#B39AFA", textalign="right"), 18),
-            sized(label("heroRowRating", size=11, secondary=True, textalign="right"), 14)
+            sized(inline("horizontal", [
+                {"type": "imageview", "id": "heroRowRatingIcon", "resize": "fit", "hidden": True,
+                 "constraints": {"size": {"width": 24, "height": 13}}},
+                label("heroRowRating", size=11, secondary=True, textalign="right")
+            ], spacing=3), 14)
         ], spacing=1), "right", {"width": 48}, left=6),
         region(inline("vertical", [
             sized(label("heroRowTitle", size=13, weight="semibold"), 17),
@@ -1200,6 +1204,8 @@ def validate_navigation_layout(document):
     changed = next(e["action"] for e in components["heroRows"]["events"] if e["triggers"] == "changed")
     assert changed["type"] == "json" and not changed["src"]["update"]["relayout"]
     assert components["heroRowProgress"]["type"] == "progress"
+    assert components["heroRowRatingIcon"]["type"] == "imageview"
+    assert components["heroRowRatingIcon"]["hidden"] is True
     assert not any(n.get("id") == "episodeRating" for n in episode_nodes)
     assert components["episodePlay"]["events"][0]["triggers"] == "actioned"
     episode_actions = components["heroRows"]["events"][-1]["action"]
