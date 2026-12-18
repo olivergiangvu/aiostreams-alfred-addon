@@ -462,7 +462,27 @@ import Foundation
         assert(resumeRecovery.resumeLimit == 12 && resumeRecovery.nextLimit == nil && resumeRecovery.recovering)
         let bothRecovery = PreviewPresentation.continueFetchPlan(resumeUnavailable: true, nextUnavailable: true)
         assert(bothRecovery.resumeLimit == 12 && bothRecovery.nextLimit == 12 && bothRecovery.recovering)
+        // Simulated API outcomes: a single small recovery advances to deep
+        // only when both sources are available, and deep is terminal.
+        for plan in [nextRecovery, resumeRecovery, bothRecovery] {
+            assert(PreviewPresentation.continueFollowupAfterRecovery(plan: plan,
+                resumeSucceeded: true, nextSucceeded: true, current: true))
+            for (resumeOK, nextOK) in [(false, true), (true, false), (false, false)] {
+                assert(!PreviewPresentation.continueFollowupAfterRecovery(plan: plan,
+                    resumeSucceeded: resumeOK, nextSucceeded: nextOK, current: true))
+            }
+            assert(!PreviewPresentation.continueFollowupAfterRecovery(plan: plan,
+                resumeSucceeded: true, nextSucceeded: true, current: false))
+        }
+        assert(!PreviewPresentation.continueFollowupAfterRecovery(plan: healthyPlan,
+            resumeSucceeded: true, nextSucceeded: true, current: true))
+        assert(!PreviewPresentation.continueFollowupAfterRecovery(plan: healthyPlan,
+            resumeSucceeded: false, nextSucceeded: true, current: true))
         let cwNow = Date(timeIntervalSince1970: 1000)
+        assert(PreviewPresentation.continueShouldExpand(complete: false, refresh: false,
+            lastAttempt: cwNow, opening: true, now: cwNow))
+        assert(!PreviewPresentation.continueShouldExpand(complete: true, refresh: false,
+            lastAttempt: cwNow, opening: true, now: cwNow))
         assert(!PreviewPresentation.continueShouldExpand(complete: true, refresh: false, lastAttempt: nil, now: cwNow))
         assert(PreviewPresentation.continueShouldExpand(complete: false, refresh: false, lastAttempt: nil, now: cwNow))
         assert(PreviewPresentation.continueShouldExpand(complete: true, refresh: true, lastAttempt: nil, now: cwNow))
