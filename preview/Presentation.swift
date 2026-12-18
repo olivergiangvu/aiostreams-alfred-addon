@@ -162,7 +162,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.2.0-alpha.5"
+    static let version = "2.2.0-alpha.6"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -1799,8 +1799,9 @@ enum PreviewPresentation {
         <meta name="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
         <style>
         *{box-sizing:border-box}html,body{margin:0;height:100%;background:#24242b;color:#f4f4f6;font:12px -apple-system,BlinkMacSystemFont,sans-serif;overflow:hidden}
+        html,body{overflow:hidden;overflow:clip;overscroll-behavior:none}
         body{position:relative}
-        body::before{content:'';position:absolute;inset:-326px -16px -69px;pointer-events:none;background-size:cover;background-position:center;background-repeat:no-repeat;\(backdropStyle)}
+        body::before{content:'';position:absolute;top:-326px;left:-16px;width:calc(100% + 32px);height:600px;pointer-events:none;background-size:cover;background-position:center;background-repeat:no-repeat;\(backdropStyle)}
         #rail{position:relative;display:flex;gap:5px;overflow-x:auto;overflow-y:hidden;height:100%;padding:3px 2px 8px;overscroll-behavior-x:contain;background:transparent}
         .card{flex:0 0 140px;min-width:0;height:174px;display:flex;flex-direction:column;align-items:center;gap:2px;color:inherit;background:none;border:0;padding:2px;outline:none;font:inherit}
         .poster{width:88px;height:128px;flex:none;position:relative;display:flex;align-items:center;justify-content:center;border:2px solid transparent;border-radius:7px;background:#7773;overflow:hidden}
@@ -1808,10 +1809,10 @@ enum PreviewPresentation {
         .card.selected .poster{border-color:#f4f4f6}.card b,.card small{flex:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:12px}.card b{font-weight:600;line-height:14px}.card small{font-size:10px;opacity:.75}
         </style></head><body><div id="rail" role="list" aria-label="Seasons">\(rows)</div>
         <script>
-        const cards=[...document.querySelectorAll('.card')];let selected=\(initial),seq=0;
+        const rail=document.getElementById('rail'),cards=[...document.querySelectorAll('.card')];let selected=\(initial),seq=0;
         const token='\(esc(token))';
         function emit(kind,i){if(cards[i])location.hash=token+'|'+kind+'|'+cards[i].dataset.id+'|'+(++seq)}
-        function select(i,focus){if(!cards.length)return;selected=Math.max(0,Math.min(cards.length-1,i));cards.forEach((c,j)=>{c.classList.toggle('selected',j===selected);c.tabIndex=j===selected?0:-1;if(j===selected)c.setAttribute('aria-current','true');else c.removeAttribute('aria-current')});const c=cards[selected];if(focus)c.focus({preventScroll:true});c.scrollIntoView({block:'nearest',inline:'nearest'})}
+        function select(i,focus){if(!cards.length)return;selected=Math.max(0,Math.min(cards.length-1,i));cards.forEach((c,j)=>{c.classList.toggle('selected',j===selected);c.tabIndex=j===selected?0:-1;if(j===selected)c.setAttribute('aria-current','true');else c.removeAttribute('aria-current')});const c=cards[selected];if(focus)c.focus({preventScroll:true});const left=c.offsetLeft,right=left+c.offsetWidth;if(left<rail.scrollLeft)rail.scrollLeft=left;else if(right>rail.scrollLeft+rail.clientWidth)rail.scrollLeft=right-rail.clientWidth}
         cards.forEach((c,i)=>{c.addEventListener('click',e=>{e.preventDefault();const already=i===selected;select(i,true);emit(already?'open':'select',i)});c.addEventListener('contextmenu',e=>{e.preventDefault();emit('context',i)})});
         document.addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;if(e.key==='ArrowLeft'||e.key==='ArrowRight'||e.key==='Home'||e.key==='End'){e.preventDefault();const old=selected;select(e.key==='Home'?0:e.key==='End'?cards.length-1:selected+(e.key==='ArrowRight'?1:-1),true);if(old!==selected)emit('select',selected)}else if(e.key==='Enter'){e.preventDefault();emit('open',selected)}});
         select(selected,false);

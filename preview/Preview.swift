@@ -1866,7 +1866,7 @@ enum PreviewPrefetch {
                 ids["heroLogo"] = ["hidden": false, "image": ["type": "file", "src": path]]
                 ids["heroTitle"] = ["hidden": true]
             }
-            if let path = images["hero-backdrop"] {
+            if batch.first?["railBackdropLocked"] as? Bool != true, let path = images["hero-backdrop"] {
                 ids["windowBackdrop"] = ["hidden": false, "image": ["type": "file", "src": path]]
                 ids["windowBackdropWash"] = ["hidden": false]
                 ids["heroHeader"] = ["background": "#10101866"]
@@ -1941,14 +1941,15 @@ enum PreviewPrefetch {
     }
 
     static func detail(_ id: String, account: PreviewAccount, client: JellyfinClient, preferredSeasonID: String = "", seasonOffset: Int? = nil, requestID: String? = nil) async throws -> UI {
+        let detailStarted = ProcessInfo.processInfo.systemUptime
         let selected = try await client.item(itemID: id)
         let canonical = PreviewPresentation.detailID(selected)
         if selected.Type == "Episode", canonical != selected.Id,
            let parent = try? await client.item(itemID: canonical), parent.Type == "Series" {
-            return try await hero(parent, account: account, client: client, episode: selected, preferredSeasonID: preferredSeasonID, seasonOffset: seasonOffset, requestID: requestID)
+            return try await hero(parent, account: account, client: client, episode: selected, preferredSeasonID: preferredSeasonID, seasonOffset: seasonOffset, requestID: requestID, detailLookupSeconds: ProcessInfo.processInfo.systemUptime - detailStarted)
         }
         // Preserve access to the selected episode if parent is unavailable.
-        return try await hero(selected, account: account, client: client, preferredSeasonID: preferredSeasonID, seasonOffset: seasonOffset, requestID: requestID)
+        return try await hero(selected, account: account, client: client, preferredSeasonID: preferredSeasonID, seasonOffset: seasonOffset, requestID: requestID, detailLookupSeconds: ProcessInfo.processInfo.systemUptime - detailStarted)
     }
 
     static func titleFavoriteControl(_ flag: Bool?) -> UI {
@@ -1964,7 +1965,8 @@ enum PreviewPrefetch {
     }
 
     static func hero(_ item: JellyfinItem, account: PreviewAccount, client: JellyfinClient,
-                     episode: JellyfinItem? = nil, preferredSeasonID: String = "", seasonOffset: Int? = nil, requestID: String? = nil) async throws -> UI {
+                     episode: JellyfinItem? = nil, preferredSeasonID: String = "", seasonOffset: Int? = nil, requestID: String? = nil, detailLookupSeconds: TimeInterval = 0) async throws -> UI {
+        let heroStarted = ProcessInfo.processInfo.systemUptime
         let id = try AIOStreamsLink.normalizedID(item.Id)
         let type = item.Type ?? ""
         let series = type == "Series"
@@ -1973,7 +1975,12 @@ enum PreviewPrefetch {
         async let seasonLookup: JellyfinPage? = series ? (try? await client.seasons(seriesID: id)) : nil
         async let nextLookup: JellyfinPage? = series && episode == nil
             ? (try? await client.nextUp(limit: 1, seriesID: id, includeResumable: true)) : nil
-        let (seasonPage, nextPage) = await (seasonLookup, nextLookup)
+        // Continue Watching already has its exact episode; run the independent count
+        // lookup beside seasons instead of adding another serial network wait.
+        // Ordinary series navigation keeps its existing Next Up concurrency.
+        async let earlyCounts: JellyfinPage? = series && episode != nil
+            ? (try? await client.seasonProgressEpisodes(seriesID: id)) : nil
+        let (seasonPage, nextPage, earlyCountPage) = await (seasonLookup, nextLookup, earlyCounts)
         let resolvedEpisode = episode ?? PreviewPresentation.seriesPlaybackTarget(seriesID: id, candidates: nextPage?.Items ?? [])
         let target = resolvedEpisode ?? item
         let targetID = try AIOStreamsLink.normalizedID(target.Id)
@@ -2000,7 +2007,11 @@ enum PreviewPrefetch {
         // No request per season.
         let watchDirectory = PreviewArtwork.cacheDirectory(account: account)
         let cachedHeaderSummary = series ? PreviewArtwork.cachedWatchSummary(item, directory: watchDirectory) : nil
-        let countPage = series ? (try? await client.seasonProgressEpisodes(seriesID: id)) : nil
+        let countPage: JellyfinPage?
+        if series && episode != nil { countPage = earlyCountPage }
+        else if series { countPage = try? await client.seasonProgressEpisodes(seriesID: id) }
+        else { countPage = nil }
+        let metadataFinished = ProcessInfo.processInfo.systemUptime
         let countEpisodes: [JellyfinItem]? = countPage.flatMap { page in
             guard let total = page.TotalRecordCount, total == page.Items.count else { return nil }
             return page.Items
@@ -2052,19 +2063,37 @@ enum PreviewPrefetch {
         // No-season fallback keeps header handling synchronous; the episode
         // renderer owns the only pulse for that screen.
         let progressive = requestID.map(PreviewRequest.current) == true && (!series || !seasonItems.isEmpty)
-        let showBackdrop = PreviewPreferences.load().detailBackdrop
-        // Rail HTML is rendered once to preserve scroll position. Fetch cold season art in the existing bounded batch; header remains progressive.
+        let detailPrefs = PreviewPreferences.load()
+        let showBackdrop = detailPrefs.detailBackdrop
+        let artworkStarted = ProcessInfo.processInfo.systemUptime
+        // Rail HTML is rendered once; share a cold backdrop request with the
+        // existing bounded season-art batch to keep native and WebKit planes aligned.
         var images = await PreviewArtwork(client: client, account: account).heroAssets(for: item, seasons: seasonItems, seasonProgress: seasonProgress, cacheOnly: progressive, includeBackdrop: showBackdrop, headerWatchedOverride: headerWatched, headerProgress: headerProgress)
         let missingSeasonArt = seasonItems.filter { images[$0.Id] == nil }
-        if progressive && !missingSeasonArt.isEmpty, requestID.map(PreviewRequest.current) == true {
-            let loaded = await PreviewArtwork(client: client, account: account, connections: 4).seasonPaths(for: missingSeasonArt, progress: seasonProgress)
+        let hasRail = series && !seasonItems.isEmpty
+        let wantsColdBackdrop = hasRail && showBackdrop && images["hero-backdrop"] == nil &&
+            (item.BackdropImageTags?.first != nil || item.ParentBackdropImageTags?.first != nil)
+        if progressive && (!missingSeasonArt.isEmpty || wantsColdBackdrop), requestID.map(PreviewRequest.current) == true {
+            let loaded: [String: String]
+            if wantsColdBackdrop {
+                loaded = await PreviewArtwork(client: client, account: account, connections: 4).heroAssets(for: item, seasons: missingSeasonArt, seasonProgress: seasonProgress, includeBackdrop: true, headerWatchedOverride: headerWatched, headerProgress: headerProgress)
+            } else {
+                loaded = await PreviewArtwork(client: client, account: account, connections: 4).seasonPaths(for: missingSeasonArt, progress: seasonProgress)
+            }
             images.merge(loaded) { _, new in new }
         }
+        let railBackdrop = hasRail && showBackdrop ? PreviewPresentation.seasonRailBackdropBytes(path: images["hero-backdrop"]) : nil
+        // If a bounded cold load did not yield usable rail artwork, do not
+        // show a mismatched native backdrop now or in a later header pulse.
+        // The late fetch may warm the cache for the next detail navigation.
+        let lockRailBackdrop = hasRail && showBackdrop && railBackdrop == nil
+        if lockRailBackdrop { images.removeValue(forKey: "hero-backdrop") }
+        let artworkFinished = ProcessInfo.processInfo.systemUptime
         var jobs: [UI] = []
         if progressive && (images[item.Id] == nil ||
             (images["hero-logo"] == nil && (item.ImageTags?["Logo"] != nil || item.ParentLogoImageTag != nil)) ||
             (showBackdrop && images["hero-backdrop"] == nil && (item.BackdropImageTags?.first != nil || item.ParentBackdropImageTags?.first != nil))) {
-            var job: UI = ["role": "header", "item": posterArtworkDescriptor(item)]
+            var job: UI = ["role": "header", "item": posterArtworkDescriptor(item), "railBackdropLocked": lockRailBackdrop]
             if let headerWatched { job["headerWatched"] = headerWatched }
             if let headerProgress { job["headerProgress"] = headerProgress }
             jobs.append(job)
@@ -2150,6 +2179,7 @@ enum PreviewPrefetch {
                              "heroTargetWatched": target.UserData?.Played.map { $0 ? "1" : "0" } ?? "",
                              "heroSeasonID": "", "heroOffset": "0"]
         if series {
+            let railStarted = ProcessInfo.processInfo.systemUptime
             var remainingImageBytes = 10_000_000
             let seasons: [PreviewPresentation.SeasonRailCard] = seasonItems.compactMap { season in
                 guard let sid = try? AIOStreamsLink.normalizedID(season.Id) else { return nil }
@@ -2176,16 +2206,24 @@ enum PreviewPrefetch {
                 variables["seasonRailToken"] = token
                 variables["seasonRailIDs"] = availableSeasonIDs.joined(separator: "|")
                 ids["seasonZone"] = ["hidden": false]
-                ids["seasonGrid"] = ["hidden": false, "focus": true,
-                    "text": PreviewPresentation.seasonRailHTML(seasons, selected: selectedID, token: token,
-                        backdrop: showBackdrop ? PreviewPresentation.seasonRailBackdropBytes(path: images["hero-backdrop"]) : nil)]
+                let railHTML = PreviewPresentation.seasonRailHTML(seasons, selected: selectedID, token: token, backdrop: railBackdrop)
+                ids["seasonGrid"] = ["hidden": false, "focus": true, "text": railHTML]
                 let context = resolvedEpisode.map { " · " + PreviewPresentation.episodeActionLabel($0) }
                     ?? (episode == nil && nextPage == nil ? " · Next Up unavailable" : "")
                 let total = seasons.count
                 ids["heroSection"] = ["hidden": false, "text": "Seasons · \(total)"]
                 ids["previousPage"] = ["enabled": false]
                 ids["nextPage"] = ["enabled": false]
-                ids["status"] = ["text": "\(total) \(total == 1 ? "season" : "seasons") · ←→ Select · ↵ Episodes" + context]
+                let railTime = ProcessInfo.processInfo.systemUptime - railStarted
+                let baseStatus = "\(total) \(total == 1 ? "season" : "seasons") · ←→ Select · ↵ Episodes" + context
+                let itemTime = PreviewPresentation.latencyLabel(detailLookupSeconds)
+                let metaTime = PreviewPresentation.latencyLabel(metadataFinished - heroStarted)
+                let artTime = PreviewPresentation.latencyLabel(artworkFinished - artworkStarted)
+                let railLabel = PreviewPresentation.latencyLabel(railTime)
+                let stageText = "Item " + itemTime + " · Meta " + metaTime + " · Art " + artTime
+                let backdropState = !showBackdrop ? "Off" : (railBackdrop == nil ? "Fallback" : "Cached")
+                ids["status"] = ["text": baseStatus + (detailPrefs.timingVisible ? " · " + stageText : ""),
+                    "tooltip": detailPrefs.timingVisible ? stageText + " · Rail " + railLabel + " · HTML " + String(railHTML.utf8.count / 1024) + " KiB · Backdrop " + backdropState : baseStatus]
             } else {
                 // Some providers do not expose explicit seasons. Preserve the working
                 // all-episodes route instead of making those series inaccessible.
