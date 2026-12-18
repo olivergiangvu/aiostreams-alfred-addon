@@ -28,3 +28,7 @@ Performance targets are aspirational: cached launch/CW <500 ms, healthy fresh CW
 ## Release gate
 
 Beta local build is not a release artifact. After accepted Beta, create canonical universal RC, verify both architectures and checksums, and test that exact artifact before immutable Stable promotion with owner approval. Do not modify main, stable tags, release visibility, credentials, server or cache as part of this Beta preparation.
+
+## Beta 1 owner QA and reopened rating data gate — 2026-12-18
+
+Owner reports B01–B08 all PASS. Subsequent report: Dr. Stone S4 again shows only 18/37 IMDb badges instead of the historical 34/37. Record original 8/8 acceptance; reopen rating-data consistency as a separate B09 gate and hold RC1. This recurrence was also observed in Alpha 8. Alpha 9 and Beta 1 have identical rating logic (version-only runtime difference). No conclusion yet about the responsible layer. The badge count is computed from prepared rows, not native image rendering. Valid CommunityRating, no explicit nonempty aiostreams.ratings, aired Episode, enabled preference and packaged logo are required. Navigation metadata cache TTL is 30 seconds. Capture decoded cached episode page while issue is present, compare live raw metadata and then fresh Jellyfin response if necessary. See scripts/diagnose-episode-ratings.py and rating research. Do not fill missing scores with guessed values or change rating formatting, eligibility, cache TTL, or server configuration before evidence. No runtime build, release or tag changes at this checkpoint.
