@@ -229,7 +229,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.2.0-beta.8"
+    static let version = "2.2.0-beta.9"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -1679,6 +1679,68 @@ enum PreviewPresentation {
         return resume > 0 ? label + " · " + durationLabel(resume) : label
     }
 
+    // Episode previews have their own landscape-first artwork policy. The
+    // series/season/poster grid policy remains unchanged.
+    struct EpisodeArtworkCandidate: Codable, Hashable, Sendable {
+        let id: String
+        let kind: String
+        let tag: String?
+    }
+    static func episodeArtworkPlans(_ items: [JellyfinItem], seriesID: String) -> [String: [EpisodeArtworkCandidate]] {
+        let series = try? AIOStreamsLink.normalizedID(seriesID)
+        func tag(_ value: String?) -> String? {
+            guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            return value
+        }
+        func candidate(_ id: String?, _ kind: String, _ rawTag: String?) -> EpisodeArtworkCandidate? {
+            guard let id, (try? AIOStreamsLink.normalizedID(id)) != nil, let value = tag(rawTag) else { return nil }
+            return .init(id: id, kind: kind, tag: value)
+        }
+        func sameSeries(_ item: JellyfinItem) -> Bool {
+            guard let series else { return false }
+            guard let parent = item.SeriesId else { return true }
+            return (try? AIOStreamsLink.normalizedID(parent)) == series
+        }
+        let siblings = items.filter { $0.Type == "Episode" && sameSeries($0) }
+        let sharedBackdrop = siblings.compactMap {
+            candidate($0.ParentBackdropItemId, "Backdrop", $0.ParentBackdropImageTags?.first)
+        }.first
+        let sharedPoster = siblings.compactMap {
+            candidate(series, "Primary", $0.SeriesPrimaryImageTag)
+        }.first
+        var plans: [String: [EpisodeArtworkCandidate]] = [:]
+        for item in items where item.Type == "Episode" {
+            guard (try? AIOStreamsLink.normalizedID(item.Id)) != nil else { continue }
+            var candidates: [EpisodeArtworkCandidate] = []
+            var seen = Set<EpisodeArtworkCandidate>()
+            func add(_ value: EpisodeArtworkCandidate?) {
+                if let value, seen.insert(value).inserted { candidates.append(value) }
+            }
+            add(candidate(item.Id, "Primary", item.ImageTags?["Primary"]))
+            add(candidate(item.Id, "Backdrop", item.BackdropImageTags?.first))
+            if sameSeries(item) {
+                add(candidate(item.ParentBackdropItemId, "Backdrop", item.ParentBackdropImageTags?.first))
+                add(sharedBackdrop)
+                add(candidate(series, "Primary", item.SeriesPrimaryImageTag))
+                add(sharedPoster)
+                // Some providers omit all inherited image tags. Try only the
+                // verified series ID, not a different episode's artwork.
+                if sharedBackdrop == nil && sharedPoster == nil, let series {
+                    add(.init(id: series, kind: "Backdrop", tag: nil))
+                    add(.init(id: series, kind: "Primary", tag: nil))
+                }
+            }
+            plans[item.Id] = candidates
+        }
+        return plans
+    }
+    // A cached series fallback is ready to display, but must not suppress
+    // hydration of known episode-specific artwork.
+    static func episodeArtworkNeedsHydration(itemID: String, candidates: [EpisodeArtworkCandidate],
+                                             cached: Set<EpisodeArtworkCandidate>) -> Bool {
+        guard let best = candidates.first(where: { cached.contains($0) }) else { return !candidates.isEmpty }
+        return candidates.prefix(while: { $0 != best }).contains { $0.id == itemID }
+    }
     static func episodeFacts(_ item: JellyfinItem, hasArtwork: Bool) -> String {
         var facts: [String] = []
         if let ticks = item.RunTimeTicks, ticks > 0 { facts.append("◷ " + durationLabel(ticks / 10_000)) }
