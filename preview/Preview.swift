@@ -12,6 +12,25 @@ enum PreviewRequest {
             .appendingPathComponent("local.alfred.aiostreams-addon.preview", isDirectory: true)
             .appendingPathComponent("request-id")
     }
+    // Local bounded QA trace. No query, request UUID, titles, account or URL.
+    static func launchTrace(_ event: String) {
+        let folder = marker().deletingLastPathComponent()
+        let file = folder.appendingPathComponent("launch-qa.log")
+        let fm = FileManager.default
+        do {
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            if !fm.fileExists(atPath: file.path) ||
+                ((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) > 32_000 {
+                try Data().write(to: file, options: .atomic)
+                try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+            }
+            let handle = try FileHandle(forWritingTo: file)
+            defer { try? handle.close() }
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data(("\(Date().timeIntervalSince1970) pid=\(ProcessInfo.processInfo.processIdentifier) " + event + "\n").utf8))
+        } catch { /* Optional diagnostics only. */ }
+    }
+
     static func begin() throws -> String {
         let file = marker()
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(),
@@ -19,6 +38,14 @@ enum PreviewRequest {
                                                 attributes: [.posixPermissions: 0o700])
         let id = UUID().uuidString
         try Data(id.utf8).write(to: file, options: .atomic)
+        let args = Array(CommandLine.arguments.dropFirst())
+        let stage = args.first ?? ""
+        let stages: Set<String> = ["launch-load", "begin", "focused-prepare", "menu-prepare", "menu-cell-prepare",
+                                   "search-action", "search-action-similar", "page-key", "season-rail-open", "focused-click",
+                                   "connect-dialog", "configure", "disconnect"]
+        let routes: Set<String> = ["launch", "resume", "refresh-context", "navigate-back", "catalogs", "search", "screen-refresh"]
+        let route = stage == "begin" && args.count > 1 && routes.contains(args[1]) ? " " + args[1] : ""
+        launchTrace("marker " + (stages.contains(stage) ? stage : "other") + route)
         for path in (try? FileManager.default.contentsOfDirectory(at: file.deletingLastPathComponent(), includingPropertiesForKeys: nil)) ?? []
             where path.lastPathComponent.hasPrefix("artwork-") && path.pathExtension == "json" {
             try? FileManager.default.removeItem(at: path)
@@ -954,6 +981,43 @@ enum PreviewPrefetch {
                 let result = await completePosterArtwork(requestID: args[1], prefetch: args.count == 3 && args[2] == "1",
                                                          expandContinue: args.count == 3 && args[2] == "continue-expand")
                 emit(PreviewRequest.current(args[1]) ? result : [:])
+            case "launch-load":
+                // One async UI action owns startup from request creation to
+                // publication. Do not pass a requestID through a second event.
+                guard args.count <= 2 else { emit([:]); return }
+                let id = try PreviewRequest.begin()
+                let started = ProcessInfo.processInfo.systemUptime
+                PreviewRequest.launchTrace("launch start")
+                do {
+                    var result = try await handle(["launch", args.count == 2 ? args[1] : ""], requestID: id)
+                    guard PreviewRequest.current(id) else {
+                        PreviewRequest.launchTrace("launch superseded")
+                        emit([:]); return
+                    }
+                    var vars = result["variables"] as? UI ?? [:]
+                    vars["requestID"] = id
+                    vars["clickArm"] = ""
+                    vars["clickBefore"] = ""
+                    vars["focusedReady"] = ""
+                    result["variables"] = vars
+                    let elapsed = ProcessInfo.processInfo.systemUptime - started
+                    let output = completed(timed(result, elapsed: elapsed, requestID: id))
+                    guard PreviewRequest.current(id) else {
+                        PreviewRequest.launchTrace("launch superseded before emit")
+                        emit([:]); return
+                    }
+                    PreviewRequest.launchTrace("launch emit ms=" + String(Int(elapsed * 1000)))
+                    emit(output)
+                } catch {
+                    guard PreviewRequest.current(id) else {
+                        PreviewRequest.launchTrace("launch superseded after error")
+                        emit([:]); return
+                    }
+                    PreviewRequest.launchTrace("launch failed")
+                    emit(completed(["variables": ["requestID": id, "clickArm": "", "clickBefore": "", "focusedReady": ""],
+                                    "pulse": ["interval": 0],
+                                    "update": ["ids": ["status": ["text": "Launch unavailable. Try Continue Watching (⌘2)."]]]]))
+                }
             case "load", "focused-load":
                 let focused = args.first == "focused-load"
                 guard args.count >= (focused ? 4 : 3), PreviewRequest.current(args[1]),
@@ -998,6 +1062,8 @@ enum PreviewPrefetch {
                 emit(args.count > 1 && PreviewRequest.current(args[1]) ? completed(update(["status": ["text": feedback]])) : [:])
             } else if ["search-action", "search-action-similar"].contains(args.first ?? "") {
                 emit(searchIndicatorFinished(update(["status": ["text": message]])))
+            } else if args.first == "launch-load" {
+                emit(completed(["pulse": ["interval": 0], "update": ["ids": ["status": ["text": message]]]]))
             } else if args.first == "ui" { emit(update(["status": ["text": message]])) }
             else { print(message); exit(1) }
         }
