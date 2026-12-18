@@ -2774,7 +2774,8 @@ enum PreviewPrefetch {
     static func continuePage(offset: Int, account: PreviewAccount, client: JellyfinClient, requestID: String? = nil,
                              reuseSnapshot: Bool = false, opening: Bool = false) async throws -> UI {
         let initial = PreviewContinueWorker.view(account)
-        let refresh = opening || !reuseSnapshot || initial.1 == nil || initial.1?.isStale == true
+        let refresh = PreviewPresentation.continueNeedsLiveJob(opening: opening, explicit: !reuseSnapshot,
+            hasCache: initial.1 != nil, stale: initial.1?.isStale == true)
         _ = PreviewContinueWorker.ensure(account, refresh: refresh, force: !reuseSnapshot && !opening)
         let (job, cached) = PreviewContinueWorker.view(account)
         PreviewRequest.launchTrace("cw cache " + (cached.map { $0.isStale ? "stale" : "fresh" } ?? "miss")
@@ -2799,8 +2800,8 @@ enum PreviewPrefetch {
         let isFirst = !verified && usableFirst != nil
         let provisional = !verified && !isFirst && cached != nil
         let notice: String? = verified ? nil : (active
-            ? (isFirst ? "Live first page · full index loading" : "Verifying watch state")
-            : (isFirst ? "Live first page · full index unavailable · ⌘R retry" : "Watch state not verified · ⌘R retry"))
+            ? (isFirst ? "Live limited results · full index loading" : "Verifying watch state")
+            : (isFirst ? "Live limited results · full index unavailable · ⌘R retry" : "Watch state not verified · ⌘R retry"))
         var result = await renderContinue(snapshot, offset: offset, account: account, client: client,
             requestID: requestID, expand: active, notice: notice, freshFavorites: freshFavorites && verified, provisional: provisional)
         if active, selected == nil, var changes = result["update"] as? UI, var ids = changes["ids"] as? UI {
@@ -3974,7 +3975,7 @@ enum PreviewPrefetch {
         case "resume", "next", "resume-cached":
             return try await continuePage(offset: offset, account: account, client: client, requestID: requestID,
                                           reuseSnapshot: pagingSearch || restoringBack || command == "resume-cached",
-                                          opening: command == "resume-cached" && !pagingSearch && !restoringBack)
+                                          opening: !pagingSearch && (command == "resume-cached" || restoringBack))
         case "catalog":
             guard let key = a.first else { return [:] }
             let parts = key.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
