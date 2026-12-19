@@ -1,4 +1,4 @@
-# Keyboard shortcuts — 2.1.3
+# Keyboard shortcuts — 2.2.0
 
 [Home](../README.md) · [User guide](USER-GUIDE.md)
 
@@ -31,7 +31,7 @@ In Alfred Preferences → Workflows → AIOStreams Add-on, open the native Hotke
 
 - Sources: Cmd+F filter, Cmd+Shift+F clear, focused Cmd+C copy exact source link.
 - Info: Cmd+C copy focused field, Cmd+Shift+C copy all metadata. Person profile: Option+4 opens Filmography.
-- Settings: Cmd+Option+7 cycle home view, Cmd+Option+8 timing display, Cmd+Option+9 pinned-first ordering.
+- Settings: Cmd+Option+7 cycle home view, Cmd+Option+8 timing display, Cmd+Option+9 pinned-first ordering, Cmd+Option+0 assumed IMDb episode ratings, Cmd+Option+W Continue Watching limit (12/24/36/48).
 - Right-click targets the clicked item; More Actions and keyboard commands target selection. Whole-series watch changes require confirmation.
 
 ## Physical navigation
