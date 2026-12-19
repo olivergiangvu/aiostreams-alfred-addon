@@ -240,7 +240,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.2.0-beta.11"
+    static let version = "2.2.0-beta.12"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -523,6 +523,31 @@ enum PreviewPresentation {
             if items.count == cap { break }
         }
         return (items, nextIDs)
+    }
+
+    // A disappearing bounded Resume entry is not evidence of completion.
+    // Suppress the old Next Up candidate until a later server query resolves it.
+    static func continueSeriesKey(_ item: JellyfinItem) -> String? {
+        guard let id = item.SeriesId, !id.isEmpty else { return nil }
+        return id.replacingOccurrences(of: "-", with: "").lowercased()
+    }
+    static func continuePendingTransitions(previous: [JellyfinItem], current: [JellyfinItem],
+                                           pending: [String: Date], observed: Date, nextStarted: Date?) -> [String: Date] {
+        let active = Set(current.compactMap(continueSeriesKey))
+        var result = pending.filter { key, date in
+            !active.contains(key) && (nextStarted.map { $0 < date } ?? true)
+        }
+        for key in Set(previous.compactMap(continueSeriesKey)).subtracting(active) {
+            result[key] = observed
+        }
+        return result
+    }
+    static func continueVisibleNext(_ next: [JellyfinItem], pending: [String: Date],
+                                    nextStarted: Date?) -> [JellyfinItem] {
+        next.filter { item in
+            guard let key = continueSeriesKey(item), let changed = pending[key] else { return true }
+            return nextStarted.map { $0 >= changed } ?? false
+        }
     }
 
     static func mergedContinue(resume: [JellyfinItem], next: [JellyfinItem]) -> [JellyfinItem] {
