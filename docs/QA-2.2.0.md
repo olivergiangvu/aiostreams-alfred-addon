@@ -177,3 +177,23 @@ Owner specifies multiples of the 12-poster page size. Replace 50 with 48; settin
 Separate account-scoped Resume and Next Up lane jobs and data; publish each successful endpoint independently under the existing generation lock. Resume refresh while shelf visible: 4 s after successful fetch, initial timeout 8 s, retry 15 s; Next Up 60 s or earlier after disappearance of an active series; failures back off 15 s. No completion inference from bounded membership. Suppress stale Next Up for disappeared Resume series until a Next Up request started after detection completes. Keep server-confirmed ranking, cap, playback validation, cache fallback, request guard and artwork chaining. Full bounded Next Up reconciliation is used for now; scoped replacement requires separate live API validation. No server change, no release promotion. Native compile, tests and measured live latency pending. Owner QA must include transitions, pagination, cross-device updates, failure/backoff and artwork focus.
 
 Source follow-up: exclude Resume/Next from generic Back render-cache restore; opening refreshes Resume, not Next Up unless due, explicit Cmd-R forces both. Cold failure no longer leaves the loading state indefinitely. An isolated Linux Swift 5 compile with a manually transcribed copy of the transition helpers and minimal item stub passed seven assertions (normalized key, stale and absent Next Up suppression, later query, autoplay, pending cleanup and movie disappearance). This is not the full repository test suite or a native build.
+
+
+### Beta 12 — Final owner acceptance (2026-12-19)
+
+Owner reports 12/12 PASS on the native development candidate, source baseline `3254a587072f2f11addacf3ea79d44637f109b37`, version `2.2.0-beta.12`:
+
+- Native build and footer version: PASS
+- Next Up to Resume after playback threshold: PASS
+- Live progress during playback: PASS
+- Recently played series moves to top: PASS
+- Pause/stop resume point: PASS
+- Completed episode to next episode in Next Up: PASS
+- Autoplay next episode to Resume: PASS
+- Cross-device watch state: PASS
+- No duplicate series or incorrect pagination: PASS
+- Smart Resume and Select Source: PASS
+- No flicker or keyboard focus loss: PASS
+- No new polling after leaving Alfred: PASS
+
+Beta 11 functional owner QA was 6/6 PASS. Beta 12 supersedes Beta 11 as the accepted runtime baseline. Owner acceptance is qualitative; no measured end-to-end latency, failure-injection/backoff benchmark, or independent universal CI artifact verification is claimed. Freeze runtime for 2.2.0; reconcile release-only changes in a new candidate based on this accepted runtime. Do not promote the previous Beta 11-derived RC artifact. No stable release or server change in this record.
