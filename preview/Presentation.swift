@@ -498,13 +498,15 @@ enum PreviewPresentation {
         let cap = PreviewPreferences.validContinueLimit(limit)
         let candidates = Array(resume.prefix(cap)).map { (item: $0, next: false) }
             + Array(next.prefix(cap)).map { (item: $0, next: true) }
-        let ranked = candidates.enumerated().map { entry in
-            let item = entry.element.item
-            let isNext = entry.element.next
+        var ranked: [(item: JellyfinItem, next: Bool, order: Int, time: TimeInterval)] = []
+        for (index, candidate) in candidates.enumerated() {
+            let item = candidate.item
+            let isNext = candidate.next
             let primary = date(isNext ? item.aiostreams?.showWatchedAt : item.UserData?.LastPlayedDate)
             let fallback = date(isNext ? item.UserData?.LastPlayedDate : item.aiostreams?.showWatchedAt)
-            return (item: item, next: isNext, order: entry.offset, time: primary == 0 ? fallback : primary)
-        }.sorted { lhs, rhs in
+            ranked.append((item, isNext, index, primary == 0 ? fallback : primary))
+        }
+        ranked.sort { lhs, rhs in
             lhs.time == rhs.time ? lhs.order < rhs.order : lhs.time > rhs.time
         }
         var seen = Set<String>()
