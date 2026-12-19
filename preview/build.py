@@ -18,7 +18,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.2.0-beta.13"
+VERSION = "2.2.0-beta.14"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -355,11 +355,12 @@ def ui():
         region(label("rowTitle", size=14, weight="semibold"), "top", {"height": 24}),
         region(label("rowSubtitle", size=12, secondary=True), "centre")
     ], id="resultRow", padding=8, cornerradius=7)
-    results = dataview("results", row, 58, events=native_activation("results", action("open", *selected)), behaviour=click_selection,
+    list_activate = action("browse-open", *selected, "{var:browseMode}", "{value:results.selected.sourceContext}", "list")
+    results = dataview("results", row, 58, events=native_activation("results", list_activate), behaviour=click_selection,
                        constraints={"size": {"height": 405}}, accessibility={"label": "Media results"})
     cell_context_menu(results)
     results_zone = view("stack", [results], id="resultsZone",
-                        shortcuts=keys("results", action("open", *selected)))
+                        shortcuts=keys("results", list_activate))
     poster = view("border", [
         region(view("stack", [picture_frame("posterFrame", "posterImage", 120, 180, {
             "type": "imageview", "id": "posterPlaceholder", "resize": "centre",
@@ -435,7 +436,7 @@ def ui():
     # toggled; the native button and its shortcuts are constructed together.
     native_refresh_down = collection_down("posters", "similarRefresh")
     hero_buttons = inline("horizontal", arrow_action_row([
-        icon_button("heroPlay", "Play", "play.fill", action("open", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", ""),
+        icon_button("heroPlay", "Play", "play.fill", action("smart-resume", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", "", "{var:activeView}", "{var:heroSourceTitle}"),
                     constraints={"size": {"width": 190, "height": 28}}),
         icon_button("heroSources", "Sources", "list.bullet.rectangle", action("sources", "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", "", "{var:activeView}", "{var:heroSourceTitle}"), hidden=True),
         icon_button("heroDesktop", "Desktop", "display", action("details", "{var:heroID}", "{var:heroKind}", "{var:heroResume}", ""), hidden=True),
