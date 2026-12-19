@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.2.0 — RC1 (publication pending)
+
+- Owner accepted Beta 11 final functional QA 6/6; native ARM64 build and bounded refresh verified at `db482ebb754683a2afb69f279fd001b43a70b362`. Earlier Beta 8 SWR 6/6, regression 8/8 and Beta 9 artwork/performance 5/5 retained as historical gates.
+- Continue Watching uses configurable 12/24/36/48 items (default 48), one bounded parallel Resume/Next Up pair, recent watch activity ordering, deduplication, and independent background refresh on open/return. Retain provisional cache and validate playback against live server state. Preserve rewatch positions and source selection.
+- Episode artwork falls back to series backdrop/poster; refine IMDb badges and optional last-known eligible scores, season rail/backdrop, detail loading and timing diagnostics.
+- Freeze accepted runtime with final numeric version only. Canonical universal CI and exact-artifact acceptance pending. Backend latency and eventual sync remain limitations; no stable publication yet.
+
 ## 2.1.3 — Stable (2026-12-17 UTC)
 
 - Beta.4 accepted by owner 18/18 (12 core + 6 final regression); development macOS CI 50123206040 succeeded on `047ab433bcd92f79f13fbed8edef05ecd15d5117`.
