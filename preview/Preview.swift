@@ -491,6 +491,7 @@ enum PreviewContinueSocket {
         var touched: Date
         var heartbeat: Date?
         var connectedAt: Date?
+        var workerTick: Date?
         var retryAfter: Date?
     }
     typealias Delta = PreviewPresentation.ContinueDelta
@@ -534,7 +535,8 @@ enum PreviewContinueSocket {
             let now = Date()
             if var lease = leaseLocked(key) {
                 if let retry = lease.retryAfter, retry > now { return nil }
-                if lease.retryAfter == nil, now.timeIntervalSince(lease.touched) <= 20 {
+                if lease.retryAfter == nil, now.timeIntervalSince(lease.touched) <= 20,
+                   let tick = lease.workerTick, now.timeIntervalSince(tick) <= 5 {
                     lease.request = request
                     lease.touched = now
                     try write(lease, file(key, "lease"))
@@ -543,7 +545,7 @@ enum PreviewContinueSocket {
             }
             let id = UUID().uuidString
             try write(Lease(id: id, generation: try PreviewContinueWorker.generation(),
-                            request: request, touched: now), file(key, "lease"))
+                            request: request, touched: now, workerTick: now), file(key, "lease"))
             return id
         }
         guard let id = spawn else { return }
@@ -559,11 +561,20 @@ enum PreviewContinueSocket {
     static func liveLocked(_ key: String) -> Bool {
         guard let lease = leaseLocked(key), alive(lease), let heartbeat = lease.heartbeat else { return false }
         return (0...75).contains(Date().timeIntervalSince(heartbeat))
+            && (lease.workerTick.map { (0...5).contains(Date().timeIntervalSince($0)) } ?? false)
     }
     static func current(_ key: String, _ id: String) -> Bool {
         (try? PreviewContinueWorker.locked {
             guard let lease = leaseLocked(key), lease.id == id, alive(lease) else { return false }
             if let heartbeat = lease.heartbeat, Date().timeIntervalSince(heartbeat) > 75 { return false }
+            return true
+        }) ?? false
+    }
+    static func tick(_ key: String, _ id: String) -> Bool {
+        (try? PreviewContinueWorker.locked {
+            guard var lease = leaseLocked(key), lease.id == id, alive(lease) else { return false }
+            lease.workerTick = Date()
+            try write(lease, file(key, "lease"))
             return true
         }) ?? false
     }
@@ -691,12 +702,17 @@ enum PreviewContinueSocket {
                             beat(key, id)
                             ingest(account, key, id, events: payload.UserDataList)
                         }
-                    } catch { break }
+                    } catch {
+                        let code = (error as NSError).code
+                        PreviewRequest.launchTrace("cw socket receive failed code=" + String(code))
+                        break
+                    }
                 }
             }
             group.addTask {
                 let started = Date()
                 while !Task.isCancelled && current(key, id) {
+                    guard tick(key, id) else { break }
                     let connected = (try? PreviewContinueWorker.locked { liveLocked(key) }) ?? false
                     if !connected && Date().timeIntervalSince(started) > 15 { break }
                     try? await Task.sleep(nanoseconds: 1_000_000_000)
