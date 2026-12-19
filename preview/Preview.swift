@@ -269,6 +269,7 @@ enum PreviewContinueWorker {
         let active: Bool
         let verified: Bool
         let revision: String
+        var live: Bool = false
     }
     enum Failure: Error { case lock, invalid }
     // POSIX record locks are process-scoped, so serialize sibling Swift tasks
@@ -369,7 +370,9 @@ enum PreviewContinueWorker {
             let pending = r?.pending ?? [:]
             let visibleNext = PreviewPresentation.continueVisibleNext(next, pending: pending, nextStarted: n?.started)
             let cap = PreviewPreferences.load().resolvedContinueLimit
-            let merged = PreviewPresentation.boundedContinue(resume: resume, next: visibleNext, limit: cap)
+            let live = PreviewContinueSocket.liveLocked(key(account))
+            let projection = PreviewContinueSocket.projectLocked(account, resume: resume, next: visibleNext, nextStarted: n?.started)
+            let merged = PreviewPresentation.boundedContinue(resume: projection.resume, next: projection.next, limit: cap)
             let active = [rj, nj].contains { job in job.map { $0.completed == nil } ?? false }
             let now = Date()
             let resumeFresh = r.map { now.timeIntervalSince($0.fetched) <= 15 } ?? false
@@ -378,7 +381,7 @@ enum PreviewContinueWorker {
                 && (nj.map { $0.completed == nil || $0.success } ?? false)
                 && !pending.values.contains { date in n.map { $0.started < date } ?? true }
             let dates = [r?.fetched, n?.fetched].compactMap { $0 }
-            let snapshot: PreviewContinueSnapshot.Value? = r == nil && n == nil && old == nil ? nil :
+            let snapshot: PreviewContinueSnapshot.Value? = r == nil && n == nil && old == nil && merged.items.isEmpty ? nil :
                 .init(items: merged.items, nextIDs: merged.nextIDs,
                       resumeUnavailable: r == nil, nextUnavailable: n == nil,
                       expanded: r != nil && n != nil, fetchedAt: dates.min() ?? old?.fetchedAt,
@@ -389,8 +392,8 @@ enum PreviewContinueWorker {
             let data = (try? encoder.encode(merged.items)) ?? Data()
             let signature = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
             let revision = PreviewArtwork.digest(signature + "|" + merged.nextIDs.sorted().joined(separator: ",")
-                + "|" + String(verified) + "|" + String(snapshot == nil) + "|" + String(snapshot == nil && active))
-            return Shelf(snapshot: snapshot, active: active, verified: verified, revision: revision)
+                + "|" + String(verified) + "|" + String(snapshot == nil) + "|" + String(snapshot == nil && active) + "|" + String(live))
+            return Shelf(snapshot: snapshot, active: active, verified: verified, revision: revision, live: live)
         }) ?? Shelf(snapshot: nil, active: false, verified: false, revision: "")
     }
     static func ensure(_ account: PreviewAccount, resume: Bool, force: Bool = false) {
@@ -403,8 +406,13 @@ enum PreviewContinueWorker {
                 let existing = lane(key)
                 let previousJob = read(key)
                 let pending = lane(laneKey(account, resume: true))?.pending ?? [:]
-                let transition = !resume && pending.values.contains { date in existing.map { $0.started < date } ?? true }
-                let interval: TimeInterval = resume ? 4 : 60
+                let live = PreviewContinueSocket.liveLocked(Self.key(account))
+                let currentResume = lane(laneKey(account, resume: true))?.items ?? []
+                let projection = !resume ? PreviewContinueSocket.projectLocked(account, resume: currentResume,
+                    next: existing?.items ?? [], nextStarted: existing?.started) : nil
+                let transition = !resume && (pending.values.contains { date in existing.map { $0.started < date } ?? true }
+                    || projection?.transition == true)
+                let interval: TimeInterval = resume ? (live ? 60 : 4) : (live ? 120 : 60)
                 // Back off failures, including pending transitions; manual refresh bypasses only completed jobs.
                 if !force, let job = previousJob, let completed = job.completed,
                    !job.success, now.timeIntervalSince(completed) < 15 { return nil }
@@ -462,6 +470,289 @@ enum PreviewContinueWorker {
                 PreviewRequest.launchTrace("cw lane " + (key.hasSuffix("r") ? "resume" : "next") + (job.success ? " committed" : " failed"))
             }
         } catch { PreviewRequest.launchTrace("cw lane commit failed") }
+    }
+}
+
+// A leased, read-only socket worker. The visible CW pulse renews its lease.
+final class PreviewSocketRedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
+}
+enum PreviewContinueSocket {
+    typealias Event = PreviewPresentation.ContinueEvent
+    struct Lease: Codable {
+        let id: String
+        let generation: String
+        var request: String
+        var touched: Date
+        var heartbeat: Date?
+        var retryAfter: Date?
+    }
+    struct Delta: Codable {
+        let event: Event
+        let received: Date
+        var item: JellyfinItem?
+        var attempted: Date?
+    }
+    struct Journal: Codable {
+        let generation: String
+        var entries: [String: Delta]
+    }
+    static func file(_ key: String, _ kind: String) -> URL {
+        PreviewContinueWorker.directory().appendingPathComponent(key + "-socket-" + kind + ".json")
+    }
+    static func read<T: Decodable>(_ type: T.Type, _ url: URL) -> T? {
+        guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 2_000_000,
+              let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+    static func write<T: Encodable>(_ value: T, _ url: URL) throws {
+        let data = try JSONEncoder().encode(value)
+        guard data.count <= 2_000_000 else { throw PreviewContinueWorker.Failure.invalid }
+        try PreviewContinueWorker.write(data, to: url)
+    }
+    // All *Locked helpers require the existing cross-process CW lock.
+    static func leaseLocked(_ key: String) -> Lease? {
+        guard let lease = read(Lease.self, file(key, "lease")),
+              lease.generation == (try? PreviewContinueWorker.generation()) else { return nil }
+        return lease
+    }
+    static func alive(_ lease: Lease) -> Bool {
+        (0...20).contains(Date().timeIntervalSince(lease.touched)) && PreviewRequest.current(lease.request)
+    }
+    static func journalLocked(_ key: String) throws -> Journal {
+        let gen = try PreviewContinueWorker.generation()
+        var journal = read(Journal.self, file(key, "events")) ?? Journal(generation: gen, entries: [:])
+        if journal.generation != gen { journal = Journal(generation: gen, entries: [:]) }
+        journal.entries = journal.entries.filter { (0...300).contains(Date().timeIntervalSince($0.value.received)) }
+        return journal
+    }
+    static func touch(_ account: PreviewAccount, request: String?) {
+        guard let request, PreviewRequest.current(request) else { return }
+        let key = PreviewContinueWorker.key(account)
+        let spawn = try? PreviewContinueWorker.locked { () -> String? in
+            let now = Date()
+            if var lease = leaseLocked(key) {
+                if let retry = lease.retryAfter, retry > now { return nil }
+                if lease.retryAfter == nil, now.timeIntervalSince(lease.touched) <= 20 {
+                    lease.request = request
+                    lease.touched = now
+                    try write(lease, file(key, "lease"))
+                    return nil
+                }
+            }
+            let id = UUID().uuidString
+            try write(Lease(id: id, generation: try PreviewContinueWorker.generation(),
+                            request: request, touched: now), file(key, "lease"))
+            return id
+        }
+        guard let id = spawn else { return }
+        let worker = Process()
+        worker.executableURL = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL
+        worker.arguments = ["cw-socket", key, id]
+        worker.standardInput = FileHandle.nullDevice
+        worker.standardOutput = FileHandle.nullDevice
+        worker.standardError = FileHandle.nullDevice
+        do { try worker.run(); PreviewRequest.launchTrace("cw socket dispatched") }
+        catch { ended(key, id) }
+    }
+    static func liveLocked(_ key: String) -> Bool {
+        guard let lease = leaseLocked(key), alive(lease), let heartbeat = lease.heartbeat else { return false }
+        return (0...75).contains(Date().timeIntervalSince(heartbeat))
+    }
+    static func current(_ key: String, _ id: String) -> Bool {
+        (try? PreviewContinueWorker.locked {
+            guard let lease = leaseLocked(key), lease.id == id, alive(lease) else { return false }
+            if let heartbeat = lease.heartbeat, Date().timeIntervalSince(heartbeat) > 75 { return false }
+            return true
+        }) ?? false
+    }
+    static func beat(_ key: String, _ id: String) {
+        try? PreviewContinueWorker.locked {
+            guard var lease = leaseLocked(key), lease.id == id, alive(lease) else { return }
+            if lease.heartbeat == nil { PreviewRequest.launchTrace("cw socket connected") }
+            lease.heartbeat = Date()
+            try write(lease, file(key, "lease"))
+        }
+    }
+    static func ended(_ key: String, _ id: String) {
+        try? PreviewContinueWorker.locked {
+            guard var lease = leaseLocked(key), lease.id == id else { return }
+            lease.heartbeat = nil
+            lease.retryAfter = Date().addingTimeInterval(10)
+            try write(lease, file(key, "lease"))
+        }
+        PreviewRequest.launchTrace("cw socket closed")
+    }
+    static func knownLocked(_ account: PreviewAccount) -> [JellyfinItem] {
+        let r = PreviewContinueWorker.lane(PreviewContinueWorker.laneKey(account, resume: true))?.items ?? []
+        let n = PreviewContinueWorker.lane(PreviewContinueWorker.laneKey(account, resume: false))?.items ?? []
+        return r + n + (PreviewContinueSnapshot.load(account)?.items ?? [])
+    }
+    static func ingest(_ account: PreviewAccount, _ key: String, _ id: String, events: [Event]) {
+        try? PreviewContinueWorker.locked {
+            guard let lease = leaseLocked(key), lease.id == id, alive(lease) else { return }
+            var journal = try journalLocked(key)
+            let known = knownLocked(account)
+            for event in events.prefix(256) {
+                guard let itemID = try? AIOStreamsLink.normalizedID(event.ItemId),
+                      let ticks = event.PlaybackPositionTicks, ticks >= 0, event.Played != nil,
+                      PreviewPresentation.continueEventDate(event.LastPlayedDate) != nil else { continue }
+                let old = journal.entries[itemID]
+                let item = known.first { (try? AIOStreamsLink.normalizedID($0.Id)) == itemID } ?? old?.item
+                if let item, PreviewPresentation.continueEventIsOlder(event, than: item) { continue }
+                if let oldDate = PreviewPresentation.continueEventDate(old?.event.LastPlayedDate),
+                   let newDate = PreviewPresentation.continueEventDate(event.LastPlayedDate), newDate < oldDate { continue }
+                if ticks == 0 && item == nil && old == nil { continue }
+                journal.entries[itemID] = Delta(event: event, received: Date(), item: item, attempted: old?.attempted)
+            }
+            let ordered = journal.entries.sorted { $0.value.received > $1.value.received }
+            journal.entries = Dictionary(uniqueKeysWithValues: ordered.prefix(96).map { ($0.key, $0.value) })
+            try write(journal, file(key, "events"))
+            PreviewRequest.launchTrace("cw socket delta count=\(min(events.count, 256))")
+        }
+    }
+    static func reserveUnknown(_ account: PreviewAccount, _ key: String, _ id: String) -> String? {
+        try? PreviewContinueWorker.locked {
+            guard let lease = leaseLocked(key), lease.id == id, alive(lease) else { return nil }
+            var journal = try journalLocked(key)
+            let known = knownLocked(account)
+            guard let candidate = journal.entries.filter({ entry in
+                entry.value.item == nil && (entry.value.event.PlaybackPositionTicks ?? 0) > 0
+                    && !known.contains { (try? AIOStreamsLink.normalizedID($0.Id)) == entry.key }
+                    && (entry.value.attempted.map { Date().timeIntervalSince($0) >= 15 } ?? true)
+            }).max(by: { $0.value.received < $1.value.received }) else { return nil }
+            journal.entries[candidate.key]?.attempted = Date()
+            try write(journal, file(key, "events"))
+            return candidate.key
+        }
+    }
+    static func hydrated(_ account: PreviewAccount, _ key: String, _ id: String, item: JellyfinItem) {
+        try? PreviewContinueWorker.locked {
+            guard let lease = leaseLocked(key), lease.id == id, alive(lease),
+                  let itemID = try? AIOStreamsLink.normalizedID(item.Id) else { return }
+            var journal = try journalLocked(key)
+            guard journal.entries[itemID] != nil, ["Movie", "Episode"].contains(item.Type ?? "") else { return }
+            let raw = PreviewContinueSnapshot.Value(items: [item], nextIDs: [], resumeUnavailable: false, nextUnavailable: false)
+            journal.entries[itemID]?.item = try PreviewContinueSnapshot.sanitized(raw).items.first
+            try write(journal, file(key, "events"))
+            PreviewRequest.launchTrace("cw socket item hydrated")
+        }
+    }
+    // Separate overlay protects a newer event from a slow REST response.
+    static func projectLocked(_ account: PreviewAccount, resume: [JellyfinItem], next: [JellyfinItem],
+                              nextStarted: Date?) -> (resume: [JellyfinItem], next: [JellyfinItem], transition: Bool) {
+        let key = PreviewContinueWorker.key(account)
+        guard let journal = try? journalLocked(key) else { return (resume, next, false) }
+        var r = resume, n = next
+        var transition = false
+        for (id, delta) in journal.entries.sorted(by: { $0.value.received < $1.value.received }) {
+            let match: (JellyfinItem) -> Bool = { (try? AIOStreamsLink.normalizedID($0.Id)) == id }
+            guard let item = r.first(where: match) ?? n.first(where: match) ?? delta.item,
+                  let updated = PreviewPresentation.continueEventItem(item, event: delta.event) else { continue }
+            let series = PreviewPresentation.continueSeriesKey(item)
+            let sameSeries: (JellyfinItem) -> Bool = { other in
+                if match(other) { return true }
+                guard let series else { return false }
+                return PreviewPresentation.continueSeriesKey(other) == series
+            }
+            if (delta.event.PlaybackPositionTicks ?? 0) > 0 {
+                let newer = r.contains { other in sameSeries(other) && !match(other)
+                    && PreviewPresentation.continueEventIsOlder(delta.event, than: other) }
+                if newer { continue }
+                r.removeAll(where: sameSeries)
+                r.insert(updated, at: 0)
+                n.removeAll { other in
+                    guard sameSeries(other) else { return false }
+                    let oldQuery = nextStarted.map { $0 < delta.received } ?? true
+                    let nextDate = PreviewPresentation.continueEventDate(other.aiostreams?.showWatchedAt ?? other.UserData?.LastPlayedDate)
+                    let eventDate = PreviewPresentation.continueEventDate(delta.event.LastPlayedDate)
+                    return oldQuery || match(other) || (nextDate.map { date in eventDate.map { $0 >= date } ?? true } ?? true)
+                }
+            } else {
+                r.removeAll(where: match)
+                if delta.event.Played == true { n.removeAll(where: match) }
+                if series != nil, nextStarted.map({ $0 < delta.received }) ?? true {
+                    n.removeAll(where: sameSeries)
+                    transition = true
+                }
+            }
+        }
+        r.sort {
+            (PreviewPresentation.continueEventDate($0.UserData?.LastPlayedDate) ?? .distantPast) >
+            (PreviewPresentation.continueEventDate($1.UserData?.LastPlayedDate) ?? .distantPast)
+        }
+        return (r, n, transition)
+    }
+    static func run(account: PreviewAccount, key: String, id: String) async {
+        guard current(key, id), let client = try? account.client(),
+              let endpoint = try? client.endpoint("socket", query: [.init(name: "deviceId", value: account.deviceID)]),
+              var components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false),
+              components.scheme?.lowercased() == "https" else { ended(key, id); return }
+        components.scheme = "wss"
+        guard let url = components.url else { ended(key, id); return }
+        var request = URLRequest(url: url)
+        request.setValue(account.login.AccessToken, forHTTPHeaderField: "X-Emby-Token")
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 15
+        config.timeoutIntervalForResource = 86400
+        let session = URLSession(configuration: config, delegate: PreviewSocketRedirectGuard(), delegateQueue: nil)
+        let socket = session.webSocketTask(with: request)
+        socket.maximumMessageSize = 512_000
+        socket.resume()
+        defer { socket.cancel(with: .normalClosure, reason: nil); session.invalidateAndCancel(); ended(key, id) }
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                while !Task.isCancelled && current(key, id) {
+                    do {
+                        let frame = try await socket.receive()
+                        let bytes: Data
+                        switch frame {
+                        case .string(let text): bytes = Data(text.utf8)
+                        case .data(let data): bytes = data
+                        @unknown default: continue
+                        }
+                        guard bytes.count <= 512_000,
+                              let object = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any],
+                              let type = object["MessageType"] as? String else { continue }
+                        if type == "ForceKeepAlive" {
+                            beat(key, id)
+                            try await socket.send(.string("{\"MessageType\":\"KeepAlive\"}"))
+                        } else if type == "KeepAlive" {
+                            beat(key, id)
+                        } else if type == "UserDataChanged",
+                                  let frame = try? JSONDecoder().decode(PreviewPresentation.ContinueEventFrame.self, from: bytes),
+                                  let payload = frame.Data, payload.UserId == account.login.User.Id {
+                            beat(key, id)
+                            ingest(account, key, id, events: payload.UserDataList)
+                        }
+                    } catch { break }
+                }
+            }
+            group.addTask {
+                let started = Date()
+                while !Task.isCancelled && current(key, id) {
+                    let connected = (try? PreviewContinueWorker.locked { liveLocked(key) }) ?? false
+                    if !connected && Date().timeIntervalSince(started) > 15 { break }
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                }
+            }
+            group.addTask {
+                while !Task.isCancelled && current(key, id) {
+                    if let target = reserveUnknown(account, key, id),
+                       let item = try? await client.item(itemID: target, timeout: 8),
+                       (try? AIOStreamsLink.normalizedID(item.Id)) == target {
+                        hydrated(account, key, id, item: item)
+                    }
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                }
+            }
+            _ = await group.next()
+            socket.cancel(with: .normalClosure, reason: nil)
+            group.cancelAll()
+        }
     }
 }
 
@@ -980,6 +1271,12 @@ enum PreviewPrefetch {
         }
         do {
             switch args.first {
+            case "cw-socket":
+                guard args.count == 3, args[1].count == 64, args[1].allSatisfy({ "0123456789abcdef".contains($0) }),
+                      UUID(uuidString: args[2]) != nil, let account = try? PreviewKeychain.active(),
+                      PreviewContinueWorker.key(account) == args[1] else { return }
+                _ = Darwin.setsid()
+                await PreviewContinueSocket.run(account: account, key: args[1], id: args[2])
             case "cw-worker":
                 guard args.count == 3, PreviewContinueWorker.validKey(args[1]),
                       UUID(uuidString: args[2]) != nil else { return }
@@ -2006,6 +2303,7 @@ enum PreviewPrefetch {
     }
 
     static func completePosterArtwork(requestID: String, prefetch: Bool = false, expandContinue: Bool = false, revision: String = "") async -> UI {
+        if expandContinue, let account = try? PreviewKeychain.active() { PreviewContinueSocket.touch(account, request: requestID) }
         let stop: UI = expandContinue ? ["pulse": continueExpansionPulse(revision: revision)] : ["pulse": ["interval": 0]]
         guard PreviewRequest.current(requestID), let file = PreviewRequest.artworkJob(requestID),
               let bytes = try? Data(contentsOf: file),
@@ -2810,7 +3108,7 @@ enum PreviewPrefetch {
 
     static func continueExpansionPulse(revision: String = "", active: Bool = true) -> UI {
         ["src": "run", "args": ["continue-expand", "{var:requestID}", "{var:browseOffset}", "{value:posters.selected.uid}", revision],
-         "interval": active ? 0.6 : 4.0, "intervalmode": "delay"]
+         "interval": active ? 0.6 : 1.0, "intervalmode": "delay"]
     }
 
     static func renderContinue(_ snapshot: PreviewContinueSnapshot.Value, offset: Int, account: PreviewAccount,
@@ -2859,6 +3157,7 @@ enum PreviewPrefetch {
 
     static func continuePage(offset: Int, account: PreviewAccount, client: JellyfinClient, requestID: String? = nil,
                              reuseSnapshot: Bool = false, opening: Bool = false, forceNext: Bool = false) async throws -> UI {
+        PreviewContinueSocket.touch(account, request: requestID)
         PreviewContinueWorker.ensure(account, resume: true, force: opening || !reuseSnapshot)
         PreviewContinueWorker.ensure(account, resume: false, force: forceNext)
         return await renderContinueJob(PreviewContinueWorker.view(account), offset: offset, account: account,
@@ -2870,7 +3169,7 @@ enum PreviewPrefetch {
         let cap = PreviewPreferences.load().resolvedContinueLimit
         let snapshot = shelf.snapshot ?? continueSnapshot(resume: nil, next: nil, limit: cap)
         let loading = shelf.active && shelf.snapshot == nil
-        let notice = shelf.verified ? "Limit \(cap)" : (shelf.active ? "Updating watch state · Limit \(cap)" : "Watch state revalidation pending · Limit \(cap)")
+        let notice = shelf.live ? "Live events" + " · Limit " + String(cap) : shelf.verified ? "Limit \(cap)" : (shelf.active ? "Updating watch state · Limit \(cap)" : "Watch state revalidation pending · Limit \(cap)")
         var result = await renderContinue(snapshot, offset: offset, account: account, client: client,
             requestID: requestID, expand: loading, notice: notice, provisional: !shelf.verified)
         if loading, var changes = result["update"] as? UI, var ids = changes["ids"] as? UI {
@@ -2954,6 +3253,7 @@ enum PreviewPrefetch {
         let stop: UI = ["pulse": ["interval": 0]]
         guard PreviewRequest.current(requestID), let account = try? PreviewKeychain.active(),
               let client = try? account.client() else { return stop }
+        PreviewContinueSocket.touch(account, request: requestID)
         PreviewContinueWorker.ensure(account, resume: true)
         PreviewContinueWorker.ensure(account, resume: false)
         let shelf = PreviewContinueWorker.view(account)
