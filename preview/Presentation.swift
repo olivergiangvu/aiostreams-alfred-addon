@@ -605,6 +605,59 @@ enum PreviewPresentation {
         return try? JSONDecoder().decode(JellyfinItem.self, from: data)
     }
 
+    struct ContinueDelta: Codable {
+        let event: ContinueEvent
+        let received: Date
+        var item: JellyfinItem?
+        var attempted: Date?
+        var wasResume: Bool = false
+    }
+    static func continueEventProjection(resume: [JellyfinItem], next: [JellyfinItem],
+                                        events: [String: ContinueDelta], nextStarted: Date?)
+        -> (resume: [JellyfinItem], next: [JellyfinItem], transition: Bool) {
+        var r = resume, n = next
+        var transition = false
+        for (id, delta) in events.sorted(by: { $0.value.received < $1.value.received }) {
+            let match: (JellyfinItem) -> Bool = { (try? AIOStreamsLink.normalizedID($0.Id)) == id }
+            guard let item = r.first(where: match) ?? n.first(where: match) ?? delta.item,
+                  let updated = continueEventItem(item, event: delta.event) else { continue }
+            let series = continueSeriesKey(item)
+            let sameSeries: (JellyfinItem) -> Bool = { other in
+                if match(other) { return true }
+                guard let series else { return false }
+                return continueSeriesKey(other) == series
+            }
+            if (delta.event.PlaybackPositionTicks ?? 0) > 0 {
+                let newer = r.contains { other in sameSeries(other) && !match(other)
+                    && continueEventIsOlder(delta.event, than: other) }
+                if newer { continue }
+                r.removeAll(where: sameSeries)
+                r.insert(updated, at: 0)
+                n.removeAll { other in
+                    guard sameSeries(other) else { return false }
+                    let oldQuery = nextStarted.map { $0 < delta.received } ?? true
+                    let nextDate = continueEventDate(other.aiostreams?.showWatchedAt ?? other.UserData?.LastPlayedDate)
+                    let eventDate = continueEventDate(delta.event.LastPlayedDate)
+                    return oldQuery || match(other) || (nextDate.map { date in eventDate.map { $0 >= date } ?? true } ?? true)
+                }
+            } else {
+                let wasResume = r.contains(where: match) || delta.wasResume
+                r.removeAll(where: match)
+                if delta.event.Played == true { n.removeAll(where: match) }
+                if series != nil, wasResume || delta.event.Played == true,
+                   nextStarted.map({ $0 < delta.received }) ?? true {
+                    n.removeAll(where: sameSeries)
+                    transition = true
+                }
+            }
+        }
+        r.sort {
+            (continueEventDate($0.UserData?.LastPlayedDate) ?? .distantPast) >
+            (continueEventDate($1.UserData?.LastPlayedDate) ?? .distantPast)
+        }
+        return (r, n, transition)
+    }
+
     static func mergedContinue(resume: [JellyfinItem], next: [JellyfinItem]) -> [JellyfinItem] {
         boundedContinue(resume: resume, next: next).items
     }
