@@ -240,7 +240,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.2.0-beta.12"
+    static let version = "2.2.0-beta.13"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -548,6 +548,61 @@ enum PreviewPresentation {
             guard let key = continueSeriesKey(item), let changed = pending[key] else { return true }
             return nextStarted.map { $0 >= changed } ?? false
         }
+    }
+
+    // Server-committed watch state, without a full metadata lookup.
+    struct ContinueEvent: Codable, Sendable {
+        let ItemId: String
+        let Played: Bool?
+        let PlaybackPositionTicks: Int64?
+        let PlayedPercentage: Double?
+        let LastPlayedDate: String?
+        let IsFavorite: Bool?
+    }
+    struct ContinueEventFrame: Decodable {
+        struct Payload: Decodable {
+            let UserId: String
+            let UserDataList: [ContinueEvent]
+        }
+        let MessageType: String
+        let Data: Payload?
+    }
+    static func continueEventDate(_ value: String?) -> Date? {
+        guard let value else { return nil }
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = f.date(from: value) { return date }
+        f.formatOptions = [.withInternetDateTime]
+        return f.date(from: value)
+    }
+    static func continueEventIsOlder(_ event: ContinueEvent, than item: JellyfinItem) -> Bool {
+        guard let incoming = continueEventDate(event.LastPlayedDate),
+              let old = continueEventDate(item.UserData?.LastPlayedDate) else { return false }
+        return incoming < old
+    }
+    static func continueEventItem(_ item: JellyfinItem, event: ContinueEvent) -> JellyfinItem? {
+        guard !continueEventIsOlder(event, than: item),
+              let ticks = event.PlaybackPositionTicks, ticks >= 0,
+              let played = event.Played,
+              ["Movie", "Episode"].contains(item.Type ?? ""),
+              let id = try? AIOStreamsLink.normalizedID(item.Id),
+              id == (try? AIOStreamsLink.normalizedID(event.ItemId)),
+              let encoded = try? JSONEncoder().encode(item),
+              var object = (try? JSONSerialization.jsonObject(with: encoded)) as? [String: Any] else { return nil }
+        var user = object["UserData"] as? [String: Any] ?? [:]
+        user["PlaybackPositionTicks"] = ticks
+        user["Played"] = played
+        if let date = event.LastPlayedDate { user["LastPlayedDate"] = date }
+        if let favorite = event.IsFavorite { user["IsFavorite"] = favorite }
+        user.removeValue(forKey: "PlayedPercentage")
+        if let percentage = event.PlayedPercentage, percentage.isFinite, (0...100).contains(percentage) {
+            user["PlayedPercentage"] = percentage
+        } else if ticks > 0, let runtime = item.RunTimeTicks, runtime > 0 {
+            user["PlayedPercentage"] = min(100, Double(ticks) / Double(runtime) * 100)
+        }
+        object["UserData"] = user
+        guard let data = try? JSONSerialization.data(withJSONObject: object) else { return nil }
+        return try? JSONDecoder().decode(JellyfinItem.self, from: data)
     }
 
     static func mergedContinue(resume: [JellyfinItem], next: [JellyfinItem]) -> [JellyfinItem] {
