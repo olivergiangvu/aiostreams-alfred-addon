@@ -257,6 +257,19 @@ enum PreviewContinueWorker {
         var success = false
         var limit: Int? = nil
     }
+    struct LaneValue: Codable {
+        let items: [JellyfinItem]
+        let started: Date
+        let fetched: Date
+        let limit: Int
+        let pending: [String: Date]
+    }
+    struct Shelf {
+        let snapshot: PreviewContinueSnapshot.Value?
+        let active: Bool
+        let verified: Bool
+        let revision: String
+    }
     enum Failure: Error { case lock, invalid }
     // POSIX record locks are process-scoped, so serialize sibling Swift tasks
     // as well as other native processes.
@@ -268,7 +281,19 @@ enum PreviewContinueWorker {
         PreviewContinueSnapshot.file(account).deletingPathExtension().lastPathComponent
     }
     static func validKey(_ key: String) -> Bool {
-        key.count == 64 && key.allSatisfy { "0123456789abcdef".contains($0) }
+        key.count == 65 && ["r", "n"].contains(String(key.suffix(1)))
+            && key.dropLast().allSatisfy { "0123456789abcdef".contains($0) }
+    }
+    static func laneKey(_ account: PreviewAccount, resume: Bool) -> String {
+        key(account) + (resume ? "r" : "n")
+    }
+    static func laneFile(_ key: String) -> URL { directory().appendingPathComponent(key + "-state.json") }
+    static func lane(_ key: String) -> LaneValue? {
+        guard validKey(key), let data = try? Data(contentsOf: laneFile(key)), data.count <= 2_000_000,
+              let value = try? JSONDecoder().decode(LaneValue.self, from: data),
+              value.limit == PreviewPreferences.load().resolvedContinueLimit,
+              value.items.count <= value.limit, (0...86400).contains(Date().timeIntervalSince(value.fetched)) else { return nil }
+        return value
     }
     static func jobFile(_ key: String) -> URL { directory().appendingPathComponent(key + ".json") }
     static func generationFile() -> URL { directory().appendingPathComponent("generation") }
@@ -329,62 +354,110 @@ enum PreviewContinueWorker {
             return job.id == id && job.completed == nil
         }) ?? false
     }
-    static func state(_ account: PreviewAccount) -> Job? {
-        (try? locked { read(key(account)) }) ?? nil
+    static func state(_ key: String) -> Job? {
+        (try? locked { read(key) }) ?? nil
     }
-    // Read a consistent pair: a completed job may never certify an older
-    // snapshot read just before the worker committed the new one.
-    static func view(_ account: PreviewAccount) -> (Job?, PreviewContinueSnapshot.Value?) {
-        (try? locked { (read(key(account)), PreviewContinueSnapshot.load(account)) }) ?? (nil, nil)
+    static func view(_ account: PreviewAccount) -> Shelf {
+        (try? locked {
+            let rk = laneKey(account, resume: true), nk = laneKey(account, resume: false)
+            let r = lane(rk), n = lane(nk), rj = read(rk), nj = read(nk)
+            let old = PreviewContinueSnapshot.load(account)
+            let resume = r?.items ?? old?.items.filter { !(old?.nextIDs.contains($0.Id) ?? false) } ?? []
+            let next = n?.items ?? old?.items.filter { old?.nextIDs.contains($0.Id) ?? false } ?? []
+            let pending = r?.pending ?? [:]
+            let visibleNext = PreviewPresentation.continueVisibleNext(next, pending: pending, nextStarted: n?.started)
+            let cap = PreviewPreferences.load().resolvedContinueLimit
+            let merged = PreviewPresentation.boundedContinue(resume: resume, next: visibleNext, limit: cap)
+            let active = [rj, nj].contains { job in job.map { $0.completed == nil } ?? false }
+            let verified = r != nil && n != nil && (rj.map { $0.completed == nil || $0.success } ?? false)
+                && (nj.map { $0.completed == nil || $0.success } ?? false)
+                && Date().timeIntervalSince(r!.fetched) <= 15
+                && Date().timeIntervalSince(n!.fetched) <= 90
+                && !pending.values.contains { date in n.map { $0.started < date } ?? true }
+            let dates = [r?.fetched, n?.fetched].compactMap { $0 }
+            let snapshot: PreviewContinueSnapshot.Value? = r == nil && n == nil && old == nil ? nil :
+                .init(items: merged.items, nextIDs: merged.nextIDs,
+                      resumeUnavailable: r == nil, nextUnavailable: n == nil,
+                      expanded: r != nil && n != nil, fetchedAt: dates.min() ?? old?.fetchedAt,
+                      requestedLimit: cap)
+            // Compare content, not polling timestamps: unchanged scrobbles never redraw the grid.
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .sortedKeys
+            let data = (try? encoder.encode(merged.items)) ?? Data()
+            let signature = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            let revision = PreviewArtwork.digest(signature + "|" + merged.nextIDs.sorted().joined(separator: ",")
+                + "|" + String(verified) + "|" + String(snapshot == nil))
+            return Shelf(snapshot: snapshot, active: active, verified: verified, revision: revision)
+        }) ?? Shelf(snapshot: nil, active: false, verified: false, revision: "")
     }
-    static func ensure(_ account: PreviewAccount, refresh: Bool, force: Bool = false) -> Job? {
-        let key = key(account)
-        let reservation: (Job, Bool)
+    static func ensure(_ account: PreviewAccount, resume: Bool, force: Bool = false) {
+        let key = laneKey(account, resume: resume)
+        let reservation: Job?
         do {
             reservation = try locked {
                 let now = Date()
-                if let old = read(key), !(force && old.completed != nil), PreviewPresentation.continueJobReusable(
-                    age: now.timeIntervalSince(old.started),
-                    completedAge: old.completed.map { now.timeIntervalSince($0) },
-                    successful: old.success, refresh: refresh),
-                   !old.success || PreviewContinueSnapshot.load(account)?.requestedLimit == old.limit { return (old, false) }
+                if let old = read(key), old.completed == nil, now.timeIntervalSince(old.started) <= 120 { return nil }
+                let existing = lane(key)
+                let previousJob = read(key)
+                let pending = lane(laneKey(account, resume: true))?.pending ?? [:]
+                let transition = !resume && pending.values.contains { date in existing.map { $0.started < date } ?? true }
+                let interval: TimeInterval = resume ? 4 : 60
+                // Back off failures, including pending transitions; manual refresh bypasses only completed jobs.
+                if !force, let job = previousJob, let completed = job.completed,
+                   !job.success, now.timeIntervalSince(completed) < 15 { return nil }
+                if !force, !transition, let existing, let job = previousJob, job.success,
+                   now.timeIntervalSince(existing.fetched) < interval { return nil }
                 let job = Job(id: UUID().uuidString, generation: try generation(), started: now,
                               limit: PreviewPreferences.load().resolvedContinueLimit)
                 try store(job, key: key)
-                return (job, true)
+                return job
             }
-        } catch { return nil }
-        if reservation.1 {
-            let worker = Process()
-            worker.executableURL = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL
-            worker.arguments = ["cw-worker", key, reservation.0.id]
-            worker.standardInput = FileHandle.nullDevice
-            worker.standardOutput = FileHandle.nullDevice
-            worker.standardError = FileHandle.nullDevice
-            do {
-                try worker.run()
-                PreviewRequest.launchTrace("cw worker dispatched")
-            } catch {
-                finish(key, reservation.0.id, account: account, full: nil)
-            }
+        } catch { return }
+        guard let reservation else { return }
+        let worker = Process()
+        worker.executableURL = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL
+        worker.arguments = ["cw-worker", key, reservation.id]
+        worker.standardInput = FileHandle.nullDevice
+        worker.standardOutput = FileHandle.nullDevice
+        worker.standardError = FileHandle.nullDevice
+        do {
+            try worker.run()
+            PreviewRequest.launchTrace(resume ? "cw resume dispatched" : "cw next dispatched")
+        } catch {
+            finish(key, reservation.id, account: account, page: nil)
         }
-        return state(account)
     }
-    static func finish(_ key: String, _ id: String, account: PreviewAccount, full: PreviewContinueSnapshot.Value?) {
+    static func finish(_ key: String, _ id: String, account: PreviewAccount, page: JellyfinPage?) {
         do {
             try locked {
-                guard var job = read(key), job.id == id, job.completed == nil else { return }
-                if let full, full.isComplete, full.requestedLimit == job.limit {
+                guard var job = read(key), job.id == id, job.completed == nil, let cap = job.limit else { return }
+                if let page {
                     do {
-                        try PreviewContinueSnapshot.saveVerified(full, account: account)
+                        let resume = key.hasSuffix("r")
+                        let old = lane(key)
+                        let fallback = PreviewContinueSnapshot.load(account)
+                        let previous = old?.items ?? fallback?.items.filter { !(fallback?.nextIDs.contains($0.Id) ?? false) } ?? []
+                        let items = Array(page.Items.prefix(cap)).filter {
+                            (try? AIOStreamsLink.normalizedID($0.Id)) != nil && ["Movie", "Episode"].contains($0.Type ?? "")
+                        }
+                        let raw = PreviewContinueSnapshot.Value(items: items, nextIDs: [], resumeUnavailable: false, nextUnavailable: false)
+                        let safe = try PreviewContinueSnapshot.sanitized(raw).items
+                        let observed = Date()
+                        let pending = resume ? PreviewPresentation.continuePendingTransitions(
+                            previous: previous, current: safe, pending: old?.pending ?? [:],
+                            observed: observed, nextStarted: lane(laneKey(account, resume: false))?.started) : [:]
+                        let value = LaneValue(items: safe, started: job.started, fetched: observed, limit: cap, pending: pending)
+                        let bytes = try JSONEncoder().encode(value)
+                        guard bytes.count <= 2_000_000 else { throw Failure.invalid }
+                        try write(bytes, to: laneFile(key))
                         job.success = true
                     } catch { job.success = false }
                 }
                 job.completed = Date()
                 try store(job, key: key)
-                PreviewRequest.launchTrace(job.success ? "cw worker full committed" : "cw worker full failed")
+                PreviewRequest.launchTrace("cw lane " + (key.hasSuffix("r") ? "resume" : "next") + (job.success ? " committed" : " failed"))
             }
-        } catch { PreviewRequest.launchTrace("cw worker commit failed") }
+        } catch { PreviewRequest.launchTrace("cw lane commit failed") }
     }
 }
 
@@ -1157,9 +1230,9 @@ enum PreviewPrefetch {
                                                   revision: args.count == 5 ? args[4] : "")
                 emit(PreviewRequest.current(args[1]) ? result : [:])
             case "poster-artwork":
-                guard (2...3).contains(args.count), PreviewRequest.current(args[1]) else { emit([:]); return }
-                let result = await completePosterArtwork(requestID: args[1], prefetch: args.count == 3 && args[2] == "1",
-                                                         expandContinue: args.count == 3 && args[2] == "continue-expand")
+                guard (2...4).contains(args.count), PreviewRequest.current(args[1]), args.count < 4 || args[3].count <= 64 else { emit([:]); return }
+                let result = await completePosterArtwork(requestID: args[1], prefetch: args.count >= 3 && args[2] == "1",
+                                                         expandContinue: args.count >= 3 && args[2] == "continue-expand", revision: args.count == 4 ? args[3] : "")
                 emit(PreviewRequest.current(args[1]) ? result : [:])
             case "launch-load":
                 // One async UI action owns startup from request creation to
@@ -1928,8 +2001,8 @@ enum PreviewPrefetch {
                 prefix + "Clock.hidden": !badge.clock]
     }
 
-    static func completePosterArtwork(requestID: String, prefetch: Bool = false, expandContinue: Bool = false) async -> UI {
-        let stop: UI = expandContinue ? ["pulse": continueExpansionPulse()] : ["pulse": ["interval": 0]]
+    static func completePosterArtwork(requestID: String, prefetch: Bool = false, expandContinue: Bool = false, revision: String = "") async -> UI {
+        let stop: UI = expandContinue ? ["pulse": continueExpansionPulse(revision: revision)] : ["pulse": ["interval": 0]]
         guard PreviewRequest.current(requestID), let file = PreviewRequest.artworkJob(requestID),
               let bytes = try? Data(contentsOf: file),
               let jobs = (try? JSONSerialization.jsonObject(with: bytes)) as? [UI], !jobs.isEmpty else { return stop }
@@ -2731,9 +2804,9 @@ enum PreviewPrefetch {
                      expanded: resume != nil && next != nil, lastAttempt: attempted, fetchedAt: Date(), requestedLimit: cap)
     }
 
-    static func continueExpansionPulse(revision: String = "") -> UI {
+    static func continueExpansionPulse(revision: String = "", active: Bool = true) -> UI {
         ["src": "run", "args": ["continue-expand", "{var:requestID}", "{var:browseOffset}", "{value:posters.selected.uid}", revision],
-         "interval": 0.6, "intervalmode": "delay"]
+         "interval": active ? 0.6 : 4.0, "intervalmode": "delay"]
     }
 
     static func renderContinue(_ snapshot: PreviewContinueSnapshot.Value, offset: Int, account: PreviewAccount,
@@ -2782,36 +2855,36 @@ enum PreviewPrefetch {
 
     static func continuePage(offset: Int, account: PreviewAccount, client: JellyfinClient, requestID: String? = nil,
                              reuseSnapshot: Bool = false, opening: Bool = false) async throws -> UI {
-        let initial = PreviewContinueWorker.view(account)
-        let refresh = PreviewPresentation.continueNeedsLiveJob(opening: opening, explicit: !reuseSnapshot,
-            hasCache: initial.1 != nil, stale: initial.1?.isStale == true)
-        _ = PreviewContinueWorker.ensure(account, refresh: refresh, force: !reuseSnapshot && !opening)
-        let (job, cached) = PreviewContinueWorker.view(account)
-        PreviewRequest.launchTrace("cw cache " + (cached.map { $0.isStale ? "stale" : "fresh" } ?? "miss")
-            + " items=\(cached?.items.count ?? 0) refresh=\(job.map { $0.completed == nil } ?? false)")
-        return await renderContinueJob(job, cached: cached, offset: offset, account: account, client: client,
-                                       requestID: requestID)
+        let explicit = !reuseSnapshot && !opening
+        PreviewContinueWorker.ensure(account, resume: true, force: opening || explicit)
+        PreviewContinueWorker.ensure(account, resume: false, force: explicit)
+        return await renderContinueJob(PreviewContinueWorker.view(account), offset: offset, account: account,
+                                       client: client, requestID: requestID)
     }
 
-    static func renderContinueJob(_ job: PreviewContinueWorker.Job?, cached: PreviewContinueSnapshot.Value?,
-                                  offset: Int, account: PreviewAccount, client: JellyfinClient,
-                                  requestID: String?, freshFavorites: Bool = false) async -> UI {
-        let active = job.map { $0.completed == nil } ?? false
+    static func renderContinueJob(_ shelf: PreviewContinueWorker.Shelf, offset: Int, account: PreviewAccount,
+                                  client: JellyfinClient, requestID: String?) async -> UI {
         let cap = PreviewPreferences.load().resolvedContinueLimit
-        let verified = job?.success == true && cached?.isComplete == true && cached?.requestedLimit == cap
-        let snapshot = cached ?? continueSnapshot(resume: nil, next: nil, limit: cap)
-        let notice = verified ? "Limit \(cap)" : (active ? "Verifying watch state · Limit \(cap)" : "Watch state not verified · ⌘R retry")
+        let snapshot = shelf.snapshot ?? continueSnapshot(resume: nil, next: nil, limit: cap)
+        let loading = shelf.active && shelf.snapshot == nil
+        let notice = shelf.verified ? "Limit \(cap)" : (shelf.active ? "Updating watch state · Limit \(cap)" : "Watch state revalidation pending · Limit \(cap)")
         var result = await renderContinue(snapshot, offset: offset, account: account, client: client,
-            requestID: requestID, expand: active, notice: notice, freshFavorites: freshFavorites && verified,
-            provisional: !verified && cached != nil)
-        if active, cached == nil, var changes = result["update"] as? UI, var ids = changes["ids"] as? UI {
+            requestID: requestID, expand: loading, notice: notice, provisional: !shelf.verified)
+        if loading, var changes = result["update"] as? UI, var ids = changes["ids"] as? UI {
             var posters = ids["posters"] as? UI ?? [:]
             posters["placeholder"] = "Loading Continue Watching…"
             ids["posters"] = posters
             changes["ids"] = ids
             result["update"] = changes
         }
-        if active, let job { result["pulse"] = continueExpansionPulse(revision: job.id) }
+        // Preserve artwork processing; its final pulse returns to the live shelf.
+        if let pulse = result["pulse"] as? UI, let args = pulse["args"] as? [String], args.first == "poster-artwork" {
+            var chained = pulse
+            chained["args"] = ["poster-artwork", "{var:requestID}", "continue-expand", shelf.revision]
+            result["pulse"] = chained
+        } else {
+            result["pulse"] = continueExpansionPulse(revision: shelf.revision, active: shelf.active)
+        }
         return result
     }
 
@@ -2855,44 +2928,37 @@ enum PreviewPrefetch {
     }
 
     static func runContinueWorker(key: String, id: String) async {
+        let resume = key.hasSuffix("r")
         guard PreviewContinueWorker.current(key, id),
-              let account = try? PreviewKeychain.active(), PreviewContinueWorker.key(account) == key else { return }
+              let account = try? PreviewKeychain.active(), PreviewContinueWorker.laneKey(account, resume: resume) == key else { return }
         guard let client = try? account.client() else {
-            PreviewContinueWorker.finish(key, id, account: account, full: nil); return
+            PreviewContinueWorker.finish(key, id, account: account, page: nil); return
         }
-        guard let job = PreviewContinueWorker.state(account), job.id == id, let cap = job.limit else { return }
-        PreviewRequest.launchTrace("cw refresh start limit=\(cap)")
-        let full = await PreviewPresentation.continueFullFetch(
-            fetchResume: { limit, timeout in await continueFetch { try await client.resume(limit: limit, timeout: timeout) } },
-            fetchNext: { limit, timeout in await continueFetch { try await client.nextUp(limit: limit, timeout: timeout) } },
-            current: { PreviewContinueWorker.current(key, id) }, limit: cap)
-        for (side, attempts) in [("R", full.resumeResult.attempts), ("N", full.nextResult.attempts)] {
-            for (index, attempt) in attempts.enumerated() {
-                PreviewRequest.launchTrace("cw \(side)\(index + 1) timeout=\(Int(attempt.timeout))s ms=\(Int(attempt.elapsed * 1000)) result=\(attempt.outcome) items=\(attempt.items)")
-            }
+        guard let job = PreviewContinueWorker.state(key), job.id == id, let cap = job.limit else { return }
+        let fetched = await PreviewPresentation.continueEndpoint(limit: cap, initialTimeout: resume ? 8 : 30,
+            retryTimeout: 15, fetch: { limit, timeout in
+                if resume { return await continueFetch { try await client.resume(limit: limit, timeout: timeout) } }
+                return await continueFetch { try await client.nextUp(limit: limit, timeout: timeout) }
+            }, current: { PreviewContinueWorker.current(key, id) })
+        for attempt in fetched.attempts {
+            PreviewRequest.launchTrace("cw lane \(resume ? "R" : "N") ms=\(Int(attempt.elapsed * 1000)) result=\(attempt.outcome) items=\(attempt.items)")
         }
         guard PreviewContinueWorker.current(key, id) else { return }
-        let value = continueSnapshot(resume: full.resume.0, next: full.next.0, limit: cap, attempted: Date())
-        PreviewRequest.launchTrace("cw bounded items=\(value.items.count) limit=\(cap)")
-        PreviewContinueWorker.finish(key, id, account: account, full: value.isComplete ? value : nil)
+        PreviewContinueWorker.finish(key, id, account: account, page: fetched.response.0)
     }
 
     static func expandContinue(requestID: String, offset: Int, selected: String, revision: String = "") async -> UI {
         let stop: UI = ["pulse": ["interval": 0]]
         guard PreviewRequest.current(requestID), let account = try? PreviewKeychain.active(),
               let client = try? account.client() else { return stop }
-        var (job, cached) = PreviewContinueWorker.view(account)
-        if let old = job, old.completed == nil, !PreviewPresentation.continueJobReusable(
-            age: Date().timeIntervalSince(old.started), completedAge: nil, successful: false, refresh: false) {
-            // Expired/crashed job: do not leave the UI polling forever.
-            PreviewContinueWorker.finish(PreviewContinueWorker.key(account), old.id, account: account, full: nil)
-            (job, cached) = PreviewContinueWorker.view(account)
+        PreviewContinueWorker.ensure(account, resume: true)
+        PreviewContinueWorker.ensure(account, resume: false)
+        let shelf = PreviewContinueWorker.view(account)
+        // Unchanged data needs no grid render, including after poster artwork.
+        if revision == shelf.revision {
+            return ["pulse": continueExpansionPulse(revision: shelf.revision, active: shelf.active)]
         }
-        if let job, job.completed == nil {
-            if job.id == revision { return ["pulse": continueExpansionPulse(revision: revision)] }
-        }
-        var result = await renderContinueJob(job, cached: cached, offset: offset, account: account, client: client,
-            requestID: requestID, freshFavorites: true)
+        var result = await renderContinueJob(shelf, offset: offset, account: account, client: client, requestID: requestID)
         guard PreviewRequest.current(requestID) else { return [:] }
         if var changes = result["update"] as? UI, var ids = changes["ids"] as? UI, var posters = ids["posters"] as? UI {
             posters.removeValue(forKey: "focus")
@@ -2900,8 +2966,6 @@ enum PreviewPrefetch {
             changes["ids"] = ids
             result["update"] = changes
         }
-        if result["pulse"] == nil { result["pulse"] = ["interval": 0] }
-        if job?.completed != nil { PreviewRequest.launchTrace(job?.success == true ? "cw refresh emit" : "cw refresh incomplete") }
         return restoreBrowseSelection(result, preferred: selected)
     }
 
