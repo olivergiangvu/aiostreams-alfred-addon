@@ -73,6 +73,11 @@ private actor CWRetryProbe {
         // Episode row, mouse-confirmed activation, Play button and Cmd+P must
         // identify exactly the same episode and share the smart-resume policy.
         let episodeContext = "A · S01E02 · Episode 2"
+        assert(PreviewPresentation.explicitPlaybackRoute(itemID: rememberedItem, kind: "Series", resume: "0", view: "grid", context: "Favorite") == ["smart-resume", rememberedItem, "Series", "0", "", "grid", "Favorite"])
+        assert(PreviewPresentation.explicitPlaybackRoute(itemID: rememberedItem, kind: "Series", resume: "0", view: "grid", context: "Favorite", selectSource: true)?.first == "sources")
+        assert(PreviewPresentation.explicitPlaybackRoute(itemID: rememberedItem, kind: "Unaired", resume: "0", view: "grid", context: "") == nil)
+        assert(PreviewPresentation.sourceLoadingTitle(["smart-resume", rememberedItem, "Episode", "0", "", "season", episodeContext]) == episodeContext)
+        assert(PreviewPresentation.browseActivation(kind: "Episode", mode: "watchlist") == "smart-resume")
         let episodeRoute = PreviewPresentation.episodePlaybackRoute(itemID: rememberedItem, kind: "Episode", resume: "12345", context: episodeContext)
         assert(episodeRoute == ["smart-resume", rememberedItem, "Episode", "12345", "", "episode", episodeContext])
         assert(PreviewPresentation.episodePlaybackRoute(itemID: rememberedItem, kind: "Episode", resume: "0", context: "")?.last == "")
@@ -621,7 +626,7 @@ private actor CWRetryProbe {
         assert(PreviewPresentation.sourceLoadingItemID(["sources", artID, "Episode", "0", "", "grid", "Title"]) == artID)
         assert(PreviewPresentation.sourceLoadingItemID(["source-refresh", "source", artID, "Movie", "0", "grid", "Title"]) == artID)
         assert(PreviewPresentation.sourceLoadingItemID(["sources", "bad", "Episode", "0", "", "grid", "Title"]) == nil)
-        assert(PreviewPresentation.sourceLoadingItemID(["sources", artID, "Series", "0", "", "grid", "Title"]) == nil)
+        assert(PreviewPresentation.sourceLoadingItemID(["sources", artID, "Series", "0", "", "grid", "Title"]) == artID)
         assert(PreviewPresentation.sourceLoadingItemID(["context-key", "sources"]) == nil)
 
         // Logo-first source flow must keep episode/year context while hiding
@@ -1409,7 +1414,7 @@ private actor CWRetryProbe {
         assert(replayCell.last?.route[3] == bID && replayCell.last?.route.last == aID)
         cellContext[10] = "12000"; cellContext[35] = "0"
         cellContext[9] = "Series"
-        assert(PreviewPresentation.cellMenuEntries(cellContext, target: "posters", uid: bID, selection: aID).map(\.title) == ["Open Series", "Open in Desktop", "Add to Favorites", "Mark Series Watched…", "Remove from Continue Watching"])
+        assert(PreviewPresentation.cellMenuEntries(cellContext, target: "posters", uid: bID, selection: aID).map(\.title) == ["Play Next Episode", "Select Source…", "Open Series", "Open in Desktop", "Add to Favorites", "Mark Series Watched…", "Remove from Continue Watching"])
         cellContext[9] = "Episode"; cellContext[35] = "1"; cellContext[36] = "1"
         let reverseMenu = PreviewPresentation.cellMenuEntries(cellContext, target: "posters", uid: bID, selection: aID)
         assert(reverseMenu.contains { $0.title == "Mark Unwatched" } && !reverseMenu.contains { $0.title == "Mark Watched" })
