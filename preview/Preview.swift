@@ -2592,13 +2592,13 @@ enum PreviewPrefetch {
         async let seasonLookup: JellyfinPage? = series ? (try? await client.seasons(seriesID: id)) : nil
         async let nextLookup: JellyfinPage? = series && episode == nil
             ? (try? await client.nextUp(limit: 1, seriesID: id, includeResumable: true)) : nil
-        // Continue Watching already has its exact episode; run the independent count
-        // lookup beside seasons instead of adding another serial network wait.
-        // Ordinary series navigation keeps its existing Next Up concurrency.
-        async let earlyCounts: JellyfinPage? = series && episode != nil
+        // Reuse the complete count batch as a bounded fallback for a fresh
+        // series not present in Next Up, without a second metadata request.
+        async let earlyCounts: JellyfinPage? = series
             ? (try? await client.seasonProgressEpisodes(seriesID: id)) : nil
         let (seasonPage, nextPage, earlyCountPage) = await (seasonLookup, nextLookup, earlyCounts)
         let resolvedEpisode = episode ?? PreviewPresentation.seriesPlaybackTarget(seriesID: id, candidates: nextPage?.Items ?? [])
+            ?? (nextPage != nil ? PreviewPresentation.seriesFallbackTarget(seriesID: id, page: earlyCountPage) : nil)
         let target = resolvedEpisode ?? item
         let targetID = try AIOStreamsLink.normalizedID(target.Id)
         if requestID.map(PreviewRequest.current) == true {
@@ -2624,10 +2624,7 @@ enum PreviewPrefetch {
         // No request per season.
         let watchDirectory = PreviewArtwork.cacheDirectory(account: account)
         let cachedHeaderSummary = series ? PreviewArtwork.cachedWatchSummary(item, directory: watchDirectory) : nil
-        let countPage: JellyfinPage?
-        if series && episode != nil { countPage = earlyCountPage }
-        else if series { countPage = try? await client.seasonProgressEpisodes(seriesID: id) }
-        else { countPage = nil }
+        let countPage = earlyCountPage
         let metadataFinished = ProcessInfo.processInfo.systemUptime
         let countEpisodes: [JellyfinItem]? = countPage.flatMap { page in
             guard let total = page.TotalRecordCount, total == page.Items.count else { return nil }
@@ -3588,13 +3585,11 @@ enum PreviewPrefetch {
                 else if view == "hero" { route = ["sources"] + episode + ["", "episode", a[16]] }
                 else if ["season", "movie"].contains(view) { route = ["sources"] + target + ["", view, a[20]] }
             case "play":
-                if browse, ["Movie", "Episode"].contains(selected[1]) {
-                    let mode = a.count == 29 ? a[28] : ""
-                    route = ["resume", "next"].contains(mode)
-                        ? ["smart-resume"] + selected + [view, selectedTitle] : ["open"] + selected
+                if browse {
+                    route = PreviewPresentation.explicitPlaybackRoute(itemID: selected[0], kind: selected[1], resume: selected[2], view: view, context: selectedTitle)
                 }
                 else if view == "hero" { route = ["hero-row", a[21]] + episode + [a[16]] }
-                else if ["season", "movie"].contains(view), ["Movie", "Episode"].contains(target[1]) { route = ["open"] + target + [""] }
+                else if ["season", "movie"].contains(view), ["Movie", "Episode"].contains(target[1]) { route = ["smart-resume"] + target + ["", view, a[20]] }
                 else if view == "source" { route = ["open"] + Array(a[23...25]) + [a[15]] }
             case "seasons":
                 if view == "hero", !a[21].isEmpty { route = ["hero-seasons", a[26].isEmpty ? a[21] : a[26], a[27]] }
@@ -3612,11 +3607,12 @@ enum PreviewPrefetch {
             if command == "sources" { a += [view, title] }
         }
         if command == "browse-open" {
-            guard [5, 6].contains(a.count) else { return [:] }
+            guard [5, 6, 7].contains(a.count) else { return [:] }
             command = PreviewPresentation.browseActivation(kind: a[1], mode: a[4])
-            let title = a.count == 6 ? a[5] : ""
+            let title = a.count >= 6 ? a[5] : ""
+            let view = a.count == 7 && a[6] == "list" ? "list" : "grid"
             a = Array(a.prefix(4))
-            if command == "smart-resume" { a += ["grid", title] }
+            if command == "smart-resume" { a += [view, title] }
         }
         var offset = 0
         if command == "back" {
@@ -4576,7 +4572,9 @@ enum PreviewPrefetch {
                 let result = try await handle(["back", a[2], a[3], a[4]], requestID: requestID)
                 // Restore only if the exact original UID remains on the page.
                 // A series playback target is not the browse item's identity.
-                let origin = a[0] == "source" && a.count >= 12 ? a[11]
+                let sourceSeries = a.count >= 12 ? a[10].components(separatedBy: "|series:") : []
+                let origin = a[0] == "source" && a.count >= 12
+                    ? (sourceSeries.count == 2 ? sourceSeries[1] : a[11])
                     : (["hero", "season", "movie", "info"].contains(a[0]) && a.count >= 6 ? a[5] : "")
                 return restoreBrowseSelection(result, preferred: origin)
             }
@@ -4672,6 +4670,24 @@ enum PreviewPrefetch {
             }
             if command == "open" && kind == "Series" {
                 return try await detail(id, account: account, client: client, requestID: requestID)
+            }
+            if kind == "Series", ["sources", "smart-resume"].contains(command) {
+                // Scoped next-up first, complete metadata fallback only on a
+                // successful response. Resolve before any playbackInfo call.
+                let page = try await client.nextUp(limit: 1, seriesID: id, includeResumable: true)
+                var episode = PreviewPresentation.seriesPlaybackTarget(seriesID: id, candidates: page.Items)
+                if episode == nil {
+                    let full = try? await client.seasonProgressEpisodes(seriesID: id)
+                    episode = PreviewPresentation.seriesFallbackTarget(seriesID: id, page: full)
+                }
+                if let requestID, !PreviewRequest.current(requestID) { return [:] }
+                guard let episode else {
+                    return update(["status": ["text": "No verified next episode. Open the series and choose an aired episode."]])
+                }
+                let view = a.count > 4 ? a[4] : ""
+                let origin = ["grid", "list"].contains(view) ? view + "|series:" + id : view
+                return try await handle([command, episode.Id, "Episode", String(PreviewPresentation.resumeMS(episode)), "", origin,
+                                         PreviewPresentation.sourceContext(episode)], requestID: requestID)
             }
             let resumeArgument = a.count > 2 ? a[2] : ""
             let verifyCW = PreviewPresentation.continueRequiresLiveResume(resumeArgument)
