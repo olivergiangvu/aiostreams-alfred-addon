@@ -45,9 +45,10 @@ struct PreviewPreferences: Codable, Equatable {
     var combineSearch: Bool? = nil
     var homeView: String? = nil
     var continueWatchingLimit: Int? = nil
-    static let continueLimits = [12, 24, 36, 50]
+    static let continueLimits = [12, 24, 36, 48]
+    static let defaultContinueLimit = 48
     static func validContinueLimit(_ value: Int?) -> Int {
-        guard let value, continueLimits.contains(value) else { return 50 }
+        guard let value, continueLimits.contains(value) else { return defaultContinueLimit }
         return value
     }
     var resolvedContinueLimit: Int { Self.validContinueLimit(continueWatchingLimit) }
@@ -403,7 +404,7 @@ enum PreviewPresentation {
         fetchResume: (Int, TimeInterval) async -> ContinueResponse,
         fetchNext: (Int, TimeInterval) async -> ContinueResponse,
         current: () -> Bool,
-        limit: Int = 50,
+        limit: Int = PreviewPreferences.defaultContinueLimit,
         initialTimeout: TimeInterval = 30,
         retryTimeout: TimeInterval = 15
     ) async -> ContinueFullResult {
@@ -484,7 +485,7 @@ enum PreviewPresentation {
     // the series anchor; Resume uses the playable item's own activity.
     // Rank before series dedupe: newer episode identity wins; Resume wins ties.
     static func boundedContinue(resume: [JellyfinItem], next: [JellyfinItem],
-                                limit: Int = 50) -> (items: [JellyfinItem], nextIDs: Set<String>) {
+                                limit: Int = PreviewPreferences.defaultContinueLimit) -> (items: [JellyfinItem], nextIDs: Set<String>) {
         func date(_ value: String?) -> TimeInterval {
             guard let value else { return 0 }
             let f = ISO8601DateFormatter()
