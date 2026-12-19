@@ -499,13 +499,22 @@ private actor CWRetryProbe {
         }
         let failCW = { (_: Int, _: TimeInterval) async -> PreviewPresentation.ContinueResponse in (nil, "timeout") }
         let healthy = await PreviewPresentation.continueFullFetch(fetchResume: goodCW, fetchNext: goodCW, current: { true })
-        assert(healthy.resume.0?.TotalRecordCount == 100 && healthy.next.0?.TotalRecordCount == 50 && healthy.resumeAttempts == 1 && healthy.nextAttempts == 1)
+        assert(healthy.resume.0?.TotalRecordCount == 50 && healthy.next.0?.TotalRecordCount == 50 && healthy.resumeAttempts == 1 && healthy.nextAttempts == 1)
+        let limitedCW = await PreviewPresentation.continueFullFetch(fetchResume: goodCW, fetchNext: goodCW, current: { true }, limit: 24)
+        assert(limitedCW.resume.0?.TotalRecordCount == 24 && limitedCW.next.0?.TotalRecordCount == 24)
+        var limitPrefs = PreviewPreferences()
+        assert(limitPrefs.resolvedContinueLimit == 50)
+        assert(limitPrefs.toggle("cw-limit") && limitPrefs.resolvedContinueLimit == 12)
+        assert(limitPrefs.toggle("cw-limit") && limitPrefs.resolvedContinueLimit == 24)
+        assert(limitPrefs.toggle("cw-limit") && limitPrefs.resolvedContinueLimit == 36)
+        assert(limitPrefs.toggle("cw-limit") && limitPrefs.resolvedContinueLimit == 50)
+        assert(PreviewPreferences.validContinueLimit(150) == 50)
         let resumeRetry = await PreviewPresentation.continueFullFetch(fetchResume: recoverCW, fetchNext: goodCW, current: { true })
-        assert(resumeRetry.resume.0?.TotalRecordCount == 100 && resumeRetry.next.0?.TotalRecordCount == 50 && resumeRetry.resumeAttempts == 2 && resumeRetry.nextAttempts == 1)
+        assert(resumeRetry.resume.0?.TotalRecordCount == 50 && resumeRetry.next.0?.TotalRecordCount == 50 && resumeRetry.resumeAttempts == 2 && resumeRetry.nextAttempts == 1)
         let nextRetry = await PreviewPresentation.continueFullFetch(fetchResume: goodCW, fetchNext: recoverCW, current: { true })
-        assert(nextRetry.resume.0?.TotalRecordCount == 100 && nextRetry.next.0?.TotalRecordCount == 50 && nextRetry.resumeAttempts == 1 && nextRetry.nextAttempts == 2)
+        assert(nextRetry.resume.0?.TotalRecordCount == 50 && nextRetry.next.0?.TotalRecordCount == 50 && nextRetry.resumeAttempts == 1 && nextRetry.nextAttempts == 2)
         let bothRetry = await PreviewPresentation.continueFullFetch(fetchResume: recoverCW, fetchNext: recoverCW, current: { true })
-        assert(bothRetry.resume.0?.TotalRecordCount == 100 && bothRetry.next.0?.TotalRecordCount == 50 && bothRetry.resumeAttempts == 2 && bothRetry.nextAttempts == 2)
+        assert(bothRetry.resume.0?.TotalRecordCount == 50 && bothRetry.next.0?.TotalRecordCount == 50 && bothRetry.resumeAttempts == 2 && bothRetry.nextAttempts == 2)
         let partial = await PreviewPresentation.continueFullFetch(fetchResume: failCW, fetchNext: goodCW, current: { true })
         assert(partial.resume.0 == nil && partial.next.0?.TotalRecordCount == 50 && partial.resumeAttempts == 2 && partial.nextAttempts == 1)
         let failed = await PreviewPresentation.continueFullFetch(fetchResume: failCW, fetchNext: failCW, current: { true })
@@ -783,7 +792,19 @@ private actor CWRetryProbe {
         let other = try item("""
         {"Id":"e3","Name":"Other","Type":"Episode","SeriesId":"s2","aiostreams":{"showWatchedAt":"2026-12-11T00:00:00Z"}}
         """)
-        assert(PreviewPresentation.mergedContinue(resume: [resumeEpisode], next: [nextEpisode, other]).map(\.Id) == ["e3", "e1"])
+        assert(PreviewPresentation.mergedContinue(resume: [resumeEpisode], next: [nextEpisode, other]).map(\.Id) == ["e2", "e3"])
+        let recent = PreviewPresentation.boundedContinue(resume: [resumeEpisode], next: [nextEpisode, other])
+        assert(recent.nextIDs == Set(["e2", "e3"]))
+        let releaseOnly = try item("""
+        {"Id":"e4","Name":"New release","Type":"Episode","SeriesId":"s3","PremiereDate":"2026-12-31T00:00:00Z","aiostreams":{"showWatchedAt":"2026-11-01T00:00:00Z"}}
+        """)
+        assert(PreviewPresentation.mergedContinue(resume: [resumeEpisode], next: [releaseOnly]).map(\.Id) == ["e1", "e4"])
+        let capped = PreviewPresentation.boundedContinue(resume: try (0..<24).map { i in
+            try item("{\"Id\":\"movie-\(i)\",\"Name\":\"Movie\",\"Type\":\"Movie\"}")
+        }, next: [], limit: 12)
+        assert(capped.items.count == 12)
+        let lastBounded = PreviewPresentation.continueWindow(total: 50, offset: 48)
+        assert(lastBounded.start == 48 && lastBounded.end == 50)
         assert(PreviewPresentation.cast(rich).count == 1)
         assert(!PreviewPresentation.extraInfo(rich).contains { $0.0 == "Ratings" || $0.0 == "Genres" || $0.0 == "Actor" })
         let many = try item("""
@@ -1161,7 +1182,8 @@ private actor CWRetryProbe {
         assert(secondary("grid", "resume", "back", "right") == "shortcutHelp")
         assert(secondary("grid", "resume", "shortcutHelp", "up") == "posters")
         assert(secondary("settings", "", "settingDetail", "right", "settingBrowse") == "settingSearch")
-        assert(secondary("settings", "", "settingPinOrder", "down", "settingBrowse") == "clearMetadata")
+        assert(secondary("settings", "", "settingPinOrder", "down", "settingBrowse") == "settingCWLimit")
+        assert(secondary("settings", "", "settingCWLimit", "down", "settingBrowse") == "clearMetadata")
         assert(secondary("settings", "", "diagnosticRun", "right", "settingBrowse", blocked: ["diagnosticCopy"]) == "settingsDone")
         assert(secondary("settings", "", "diagnosticRun", "right", "settingBrowse") == "diagnosticCopy")
         assert(secondary("hero", "", "heroSeasonBack", "right", "heroRows", next: true) == "heroNext")
