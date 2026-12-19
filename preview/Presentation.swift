@@ -240,7 +240,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.2.0-beta.13"
+    static let version = "2.2.0-beta.14"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -665,9 +665,35 @@ enum PreviewPresentation {
     // A browse activation is not the same as an explicit Play action.
     // Movies outside Continue Watching must open the native add-on detail.
     static func browseActivation(kind: String, mode: String) -> String {
-        if ["Movie", "Episode"].contains(kind), ["resume", "next"].contains(mode) { return "smart-resume" }
+        if kind == "Episode" || (kind == "Movie" && ["resume", "next"].contains(mode)) { return "smart-resume" }
         if kind == "Movie" { return "hero" }
         return "open"
+    }
+
+    // All explicit Play and Sources actions share the same policy. Series
+    // identity is resolved to a concrete episode in the request handler.
+    static func explicitPlaybackRoute(itemID: String, kind: String, resume: String,
+                                      view: String, context: String, selectSource: Bool = false) -> [String]? {
+        guard ["Movie", "Episode", "Series"].contains(kind),
+              (try? AIOStreamsLink.normalizedID(itemID)) != nil else { return nil }
+        return [selectSource ? "sources" : "smart-resume", itemID, kind, resume, "", view, context]
+    }
+
+    // Fall back only to a complete series response, with verified membership
+    // and actual user data. Never pick an unaired special or another series.
+    static func seriesFallbackTarget(seriesID: String, page: JellyfinPage?) -> JellyfinItem? {
+        guard let page, page.TotalRecordCount == page.Items.count else { return nil }
+        let eligible = page.Items.filter { $0.UserData?.Played == false || resumeMS($0) > 0 }
+        let ordered = eligible.sorted {
+            let left = ($0.ParentIndexNumber ?? Int.max, $0.IndexNumber ?? Int.max)
+            let right = ($1.ParentIndexNumber ?? Int.max, $1.IndexNumber ?? Int.max)
+            return left < right
+        }
+        let resumable = ordered.filter { resumeMS($0) > 0 }.sorted {
+            (continueEventDate($0.UserData?.LastPlayedDate) ?? .distantPast) >
+            (continueEventDate($1.UserData?.LastPlayedDate) ?? .distantPast)
+        }
+        return seriesPlaybackTarget(seriesID: seriesID, candidates: resumable + ordered)
     }
 
     // Episode browser playback follows the same explicit-version policy as Continue Watching.
@@ -1235,10 +1261,11 @@ enum PreviewPresentation {
         switch view {
         case "grid", "list":
             guard valid(selected[0]), ["Movie", "Episode", "Series"].contains(selected[1]) else { return [] }
-            if ["Movie", "Episode"].contains(selected[1]) {
-                let label = moviePlaybackLabel(resume: Int64(selected[2]) ?? 0, watched: watched == "1")
-                add(label, ["resume", "next"].contains(mode) ? ["smart-resume"] + selected + [view, title] : ["open"] + selected)
-                add("Select Source…", ["sources"] + selected + [view, title])
+            if let play = explicitPlaybackRoute(itemID: selected[0], kind: selected[1], resume: selected[2], view: view, context: title),
+               let sources = explicitPlaybackRoute(itemID: selected[0], kind: selected[1], resume: selected[2], view: view, context: title, selectSource: true) {
+                let label = selected[1] == "Series" ? "Play Next Episode" : moviePlaybackLabel(resume: Int64(selected[2]) ?? 0, watched: watched == "1")
+                add(label, play)
+                add("Select Source…", sources)
             }
             add(selected[1] == "Movie" ? "View Details" : "Open Series", ["hero"] + selected)
             add("Open in Desktop", ["details"] + selected)
@@ -1253,7 +1280,7 @@ enum PreviewPresentation {
             if valid(target[0]), ["Movie", "Episode"].contains(target[1]) {
                 let targetWatched = target[1] == "Movie" ? watched == "1" : (a.count == 44 && a[43] == "1")
                 let label = moviePlaybackLabel(resume: Int64(target[2]) ?? 0, watched: targetWatched)
-                add(label, ["open"] + target + [""])
+                add(label, ["smart-resume"] + target + ["", view, a[28]])
                 add("Select Source…", ["sources"] + target + ["", view, a[28]])
             }
             if view == "season", valid(a[33]) {
@@ -2054,18 +2081,19 @@ enum PreviewPresentation {
     // Indexes match build.py's direct, dispatch and context-key action payloads.
     static func sourceLoadingTitle(_ command: [String]) -> String? {
         func title(_ id: String, _ kind: String, _ value: String) -> String? {
-            guard !id.isEmpty, ["Movie", "Episode"].contains(kind) else { return nil }
+            guard !id.isEmpty, ["Movie", "Episode", "Series"].contains(kind) else { return nil }
+            if kind == "Series", (try? AIOStreamsLink.normalizedID(id)) == nil { return nil }
             let clean = value.trimmingCharacters(in: .whitespacesAndNewlines)
-            return clean.isEmpty ? (kind == "Episode" ? "Selected episode" : "Selected movie") : clean
+            return clean.isEmpty ? (kind == "Episode" ? "Selected episode" : (kind == "Series" ? "Selected series" : "Selected movie")) : clean
         }
         switch command.first {
         case "browse-open":
-            guard command.count == 7, browseActivation(kind: command[2], mode: command[5]) == "smart-resume" else { return nil }
+            guard [7, 8].contains(command.count), browseActivation(kind: command[2], mode: command[5]) == "smart-resume" else { return nil }
             return title(command[1], command[2], command[6])
         case "hero-row":
             guard command.count == 6, episodePlaybackRoute(itemID: command[2], kind: command[3], resume: command[4], context: command[5]) != nil else { return nil }
             return title(command[2], command[3], command[5])
-        case "sources":
+        case "sources", "smart-resume":
             guard command.count == 7 else { return nil }
             return title(command[1], command[2], command[6])
         case "source-refresh":
@@ -2082,12 +2110,7 @@ enum PreviewPresentation {
                 guard episodePlaybackRoute(itemID: command[13], kind: command[14], resume: command[15], context: command[17]) != nil else { return nil }
                 return title(command[13], command[14], command[17])
             }
-            if command[1] == "play", command.count == 30, ["resume", "next"].contains(command[29]) {
-                if command[2] == "grid" { return title(command[8], command[9], command[12]) }
-                if command[2] == "list" { return title(command[3], command[4], command[7]) }
-                return nil
-            }
-            guard command[1] == "sources" else { return nil }
+            guard ["play", "sources"].contains(command[1]) else { return nil }
             switch command[2] {
             case "grid": return title(command[8], command[9], command[12])
             case "list": return title(command[3], command[4], command[7])
@@ -2104,7 +2127,7 @@ enum PreviewPresentation {
         guard sourceLoadingTitle(command) != nil else { return nil }
         let raw: String
         switch command.first {
-        case "sources", "browse-open": raw = command[1]
+        case "sources", "smart-resume", "browse-open": raw = command[1]
         case "hero-row": raw = command[2]
         case "source-refresh": raw = command[2]
         case "dispatch": raw = command[2] == "grid" ? command[7] : command[3]
