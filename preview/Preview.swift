@@ -375,8 +375,8 @@ enum PreviewContinueWorker {
             let merged = PreviewPresentation.boundedContinue(resume: projection.resume, next: projection.next, limit: cap)
             let active = [rj, nj].contains { job in job.map { $0.completed == nil } ?? false }
             let now = Date()
-            let resumeFresh = r.map { now.timeIntervalSince($0.fetched) <= 15 } ?? false
-            let nextFresh = n.map { now.timeIntervalSince($0.fetched) <= 90 } ?? false
+            let resumeFresh = r.map { now.timeIntervalSince($0.fetched) <= (live ? 90 : 15) } ?? false
+            let nextFresh = n.map { now.timeIntervalSince($0.fetched) <= (live ? 150 : 90) } ?? false
             let verified = resumeFresh && nextFresh && (rj.map { $0.completed == nil || $0.success } ?? false)
                 && (nj.map { $0.completed == nil || $0.success } ?? false)
                 && !pending.values.contains { date in n.map { $0.started < date } ?? true }
@@ -413,10 +413,12 @@ enum PreviewContinueWorker {
                 let transition = !resume && (pending.values.contains { date in existing.map { $0.started < date } ?? true }
                     || projection?.transition == true)
                 let interval: TimeInterval = resume ? (live ? 60 : 4) : (live ? 120 : 60)
+                let connectedAt = live ? PreviewContinueSocket.leaseLocked(Self.key(account))?.connectedAt : nil
+                let reconnectDue = connectedAt.map { date in existing.map { $0.fetched < date } ?? true } ?? false
                 // Back off failures, including pending transitions; manual refresh bypasses only completed jobs.
                 if !force, let job = previousJob, let completed = job.completed,
                    !job.success, now.timeIntervalSince(completed) < 15 { return nil }
-                if !force, !transition, let existing, let job = previousJob, job.success,
+                if !force, !transition, !reconnectDue, let existing, let job = previousJob, job.success,
                    now.timeIntervalSince(existing.fetched) < interval { return nil }
                 let job = Job(id: UUID().uuidString, generation: try generation(), started: now,
                               limit: PreviewPreferences.load().resolvedContinueLimit)
@@ -488,14 +490,10 @@ enum PreviewContinueSocket {
         var request: String
         var touched: Date
         var heartbeat: Date?
+        var connectedAt: Date?
         var retryAfter: Date?
     }
-    struct Delta: Codable {
-        let event: Event
-        let received: Date
-        var item: JellyfinItem?
-        var attempted: Date?
-    }
+    typealias Delta = PreviewPresentation.ContinueDelta
     struct Journal: Codable {
         let generation: String
         var entries: [String: Delta]
@@ -524,7 +522,7 @@ enum PreviewContinueSocket {
     }
     static func journalLocked(_ key: String) throws -> Journal {
         let gen = try PreviewContinueWorker.generation()
-        var journal = read(Journal.self, file(key, "events")) ?? Journal(generation: gen, entries: [:])
+        var journal = read(Journal.self, file(key, "events-v2")) ?? Journal(generation: gen, entries: [:])
         if journal.generation != gen { journal = Journal(generation: gen, entries: [:]) }
         journal.entries = journal.entries.filter { (0...300).contains(Date().timeIntervalSince($0.value.received)) }
         return journal
@@ -572,7 +570,7 @@ enum PreviewContinueSocket {
     static func beat(_ key: String, _ id: String) {
         try? PreviewContinueWorker.locked {
             guard var lease = leaseLocked(key), lease.id == id, alive(lease) else { return }
-            if lease.heartbeat == nil { PreviewRequest.launchTrace("cw socket connected") }
+            if lease.heartbeat == nil { lease.connectedAt = Date(); PreviewRequest.launchTrace("cw socket connected") }
             lease.heartbeat = Date()
             try write(lease, file(key, "lease"))
         }
@@ -606,11 +604,13 @@ enum PreviewContinueSocket {
                 if let oldDate = PreviewPresentation.continueEventDate(old?.event.LastPlayedDate),
                    let newDate = PreviewPresentation.continueEventDate(event.LastPlayedDate), newDate < oldDate { continue }
                 if ticks == 0 && item == nil && old == nil { continue }
-                journal.entries[itemID] = Delta(event: event, received: Date(), item: item, attempted: old?.attempted)
+                let wasResume = (old?.event.PlaybackPositionTicks ?? 0) > 0 || old?.wasResume == true
+                    || (item?.UserData?.PlaybackPositionTicks ?? 0) > 0
+                journal.entries[itemID] = Delta(event: event, received: Date(), item: item, attempted: old?.attempted, wasResume: wasResume)
             }
             let ordered = journal.entries.sorted { $0.value.received > $1.value.received }
             journal.entries = Dictionary(uniqueKeysWithValues: ordered.prefix(96).map { ($0.key, $0.value) })
-            try write(journal, file(key, "events"))
+            try write(journal, file(key, "events-v2"))
             PreviewRequest.launchTrace("cw socket delta count=\(min(events.count, 256))")
         }
     }
@@ -625,7 +625,7 @@ enum PreviewContinueSocket {
                     && (entry.value.attempted.map { Date().timeIntervalSince($0) >= 15 } ?? true)
             }).max(by: { $0.value.received < $1.value.received }) else { return nil }
             journal.entries[candidate.key]?.attempted = Date()
-            try write(journal, file(key, "events"))
+            try write(journal, file(key, "events-v2"))
             return candidate.key
         }
     }
@@ -637,7 +637,7 @@ enum PreviewContinueSocket {
             guard journal.entries[itemID] != nil, ["Movie", "Episode"].contains(item.Type ?? "") else { return }
             let raw = PreviewContinueSnapshot.Value(items: [item], nextIDs: [], resumeUnavailable: false, nextUnavailable: false)
             journal.entries[itemID]?.item = try PreviewContinueSnapshot.sanitized(raw).items.first
-            try write(journal, file(key, "events"))
+            try write(journal, file(key, "events-v2"))
             PreviewRequest.launchTrace("cw socket item hydrated")
         }
     }
@@ -646,45 +646,8 @@ enum PreviewContinueSocket {
                               nextStarted: Date?) -> (resume: [JellyfinItem], next: [JellyfinItem], transition: Bool) {
         let key = PreviewContinueWorker.key(account)
         guard let journal = try? journalLocked(key) else { return (resume, next, false) }
-        var r = resume, n = next
-        var transition = false
-        for (id, delta) in journal.entries.sorted(by: { $0.value.received < $1.value.received }) {
-            let match: (JellyfinItem) -> Bool = { (try? AIOStreamsLink.normalizedID($0.Id)) == id }
-            guard let item = r.first(where: match) ?? n.first(where: match) ?? delta.item,
-                  let updated = PreviewPresentation.continueEventItem(item, event: delta.event) else { continue }
-            let series = PreviewPresentation.continueSeriesKey(item)
-            let sameSeries: (JellyfinItem) -> Bool = { other in
-                if match(other) { return true }
-                guard let series else { return false }
-                return PreviewPresentation.continueSeriesKey(other) == series
-            }
-            if (delta.event.PlaybackPositionTicks ?? 0) > 0 {
-                let newer = r.contains { other in sameSeries(other) && !match(other)
-                    && PreviewPresentation.continueEventIsOlder(delta.event, than: other) }
-                if newer { continue }
-                r.removeAll(where: sameSeries)
-                r.insert(updated, at: 0)
-                n.removeAll { other in
-                    guard sameSeries(other) else { return false }
-                    let oldQuery = nextStarted.map { $0 < delta.received } ?? true
-                    let nextDate = PreviewPresentation.continueEventDate(other.aiostreams?.showWatchedAt ?? other.UserData?.LastPlayedDate)
-                    let eventDate = PreviewPresentation.continueEventDate(delta.event.LastPlayedDate)
-                    return oldQuery || match(other) || (nextDate.map { date in eventDate.map { $0 >= date } ?? true } ?? true)
-                }
-            } else {
-                r.removeAll(where: match)
-                if delta.event.Played == true { n.removeAll(where: match) }
-                if series != nil, nextStarted.map({ $0 < delta.received }) ?? true {
-                    n.removeAll(where: sameSeries)
-                    transition = true
-                }
-            }
-        }
-        r.sort {
-            (PreviewPresentation.continueEventDate($0.UserData?.LastPlayedDate) ?? .distantPast) >
-            (PreviewPresentation.continueEventDate($1.UserData?.LastPlayedDate) ?? .distantPast)
-        }
-        return (r, n, transition)
+        return PreviewPresentation.continueEventProjection(resume: resume, next: next,
+            events: journal.entries, nextStarted: nextStarted)
     }
     static func run(account: PreviewAccount, key: String, id: String) async {
         guard current(key, id), let client = try? account.client(),
