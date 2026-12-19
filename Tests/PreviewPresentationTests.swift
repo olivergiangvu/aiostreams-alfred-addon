@@ -801,6 +801,22 @@ private actor CWRetryProbe {
         assert(PreviewPresentation.mergedContinue(resume: [resumeEpisode], next: [nextEpisode, other]).map(\.Id) == ["e2", "e3"])
         let recent = PreviewPresentation.boundedContinue(resume: [resumeEpisode], next: [nextEpisode, other])
         assert(recent.nextIDs == Set(["e2", "e3"]))
+        // Resume disappearance is ambiguous; never resurrect an older Next Up
+        // entry until a subsequent query has observed the transition.
+        let beforeTransition = Date(timeIntervalSince1970: 100)
+        let transition = Date(timeIntervalSince1970: 110)
+        let afterTransition = Date(timeIntervalSince1970: 120)
+        let pending = PreviewPresentation.continuePendingTransitions(previous: [resumeEpisode], current: [],
+            pending: [:], observed: transition, nextStarted: beforeTransition)
+        assert(pending["s1"] == transition)
+        assert(PreviewPresentation.continueVisibleNext([nextEpisode, other], pending: pending,
+            nextStarted: beforeTransition).map(\.Id) == ["e3"])
+        assert(PreviewPresentation.continueVisibleNext([nextEpisode, other], pending: pending,
+            nextStarted: afterTransition).map(\.Id) == ["e2", "e3"])
+        assert(PreviewPresentation.continuePendingTransitions(previous: [resumeEpisode], current: [resumeEpisode],
+            pending: pending, observed: afterTransition, nextStarted: beforeTransition).isEmpty)
+        assert(PreviewPresentation.continuePendingTransitions(previous: [], current: [],
+            pending: pending, observed: afterTransition, nextStarted: afterTransition).isEmpty)
         let releaseOnly = try item("""
         {"Id":"e4","Name":"New release","Type":"Episode","SeriesId":"s3","PremiereDate":"2026-12-31T00:00:00Z","aiostreams":{"showWatchedAt":"2026-11-01T00:00:00Z"}}
         """)
