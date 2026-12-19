@@ -44,6 +44,13 @@ struct PreviewPreferences: Codable, Equatable {
     // Optional for backwards-compatible decoding of earlier preference files.
     var combineSearch: Bool? = nil
     var homeView: String? = nil
+    var continueWatchingLimit: Int? = nil
+    static let continueLimits = [12, 24, 36, 50]
+    static func validContinueLimit(_ value: Int?) -> Int {
+        guard let value, continueLimits.contains(value) else { return 50 }
+        return value
+    }
+    var resolvedContinueLimit: Int { Self.validContinueLimit(continueWatchingLimit) }
     var showTimings: Bool? = nil
     var favoritesFirst: Bool? = nil
     // Single source of truth: persisted opt-in in-app setting.
@@ -87,6 +94,9 @@ struct PreviewPreferences: Codable, Equatable {
         case "timings": showTimings = !timingVisible
         case "pin-order": favoritesFirst = !pinFirst
         case "episode-imdb": assumeIMDbEpisodes = !episodeIMDbEnabled
+        case "cw-limit":
+            let options = Self.continueLimits
+            continueWatchingLimit = options[((options.firstIndex(of: resolvedContinueLimit) ?? 0) + 1) % options.count]
         case "home":
             let options = ["resume", "catalogs", "watchlist", "favorites"]
             homeView = options[((options.firstIndex(of: resolvedHomeView) ?? 0) + 1) % options.count]
@@ -229,7 +239,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.2.0-beta.10"
+    static let version = "2.2.0-beta.11"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -393,12 +403,14 @@ enum PreviewPresentation {
         fetchResume: (Int, TimeInterval) async -> ContinueResponse,
         fetchNext: (Int, TimeInterval) async -> ContinueResponse,
         current: () -> Bool,
+        limit: Int = 50,
         initialTimeout: TimeInterval = 30,
         retryTimeout: TimeInterval = 15
     ) async -> ContinueFullResult {
-        async let r = continueEndpoint(limit: 100, initialTimeout: initialTimeout, retryTimeout: retryTimeout,
+        let cap = PreviewPreferences.validContinueLimit(limit)
+        async let r = continueEndpoint(limit: cap, initialTimeout: initialTimeout, retryTimeout: retryTimeout,
                                        fetch: fetchResume, current: current)
-        async let n = continueEndpoint(limit: 50, initialTimeout: initialTimeout, retryTimeout: retryTimeout,
+        async let n = continueEndpoint(limit: cap, initialTimeout: initialTimeout, retryTimeout: retryTimeout,
                                        fetch: fetchNext, current: current)
         let pair = await (r, n)
         return .init(resumeResult: pair.0, nextResult: pair.1)
@@ -468,9 +480,11 @@ enum PreviewPresentation {
         return age < 0 || age >= 30
     }
 
-    // Same merge policy as Desktop mergeRows: resume wins duplicate item
-    // or series identity; sort by latest watch/air date, stable on ties.
-    static func mergedContinue(resume: [JellyfinItem], next: [JellyfinItem], now: Date = Date()) -> [JellyfinItem] {
+    // Rank by actual server watch activity, never release date. Next Up uses
+    // the series anchor; Resume uses the playable item's own activity.
+    // Rank before series dedupe: newer episode identity wins; Resume wins ties.
+    static func boundedContinue(resume: [JellyfinItem], next: [JellyfinItem],
+                                limit: Int = 50) -> (items: [JellyfinItem], nextIDs: Set<String>) {
         func date(_ value: String?) -> TimeInterval {
             guard let value else { return 0 }
             let f = ISO8601DateFormatter()
@@ -481,29 +495,35 @@ enum PreviewPresentation {
             if value.count == 10, let d = f.date(from: value + "T00:00:00Z") { return d.timeIntervalSince1970 }
             return 0
         }
-        func rank(_ item: JellyfinItem) -> TimeInterval {
-            let watched = date(item.aiostreams?.showWatchedAt ?? item.UserData?.LastPlayedDate)
-            return watched == 0 ? 0 : max(watched, min(date(item.PremiereDate), now.timeIntervalSince1970))
+        let cap = PreviewPreferences.validContinueLimit(limit)
+        let candidates = Array(resume.prefix(cap)).map { (item: $0, next: false) }
+            + Array(next.prefix(cap)).map { (item: $0, next: true) }
+        let ranked = candidates.enumerated().map { entry in
+            let item = entry.element.item
+            let isNext = entry.element.next
+            let primary = date(isNext ? item.aiostreams?.showWatchedAt : item.UserData?.LastPlayedDate)
+            let fallback = date(isNext ? item.UserData?.LastPlayedDate : item.aiostreams?.showWatchedAt)
+            return (item: item, next: isNext, order: entry.offset, time: primary == 0 ? fallback : primary)
+        }.sorted { lhs, rhs in
+            lhs.time == rhs.time ? lhs.order < rhs.order : lhs.time > rhs.time
         }
         var seen = Set<String>()
-        var ranked: [(item: JellyfinItem, order: Int, timestamp: TimeInterval)] = []
-        let candidates: [JellyfinItem] = resume + next
-        for item in candidates {
-            var keys: [String] = [item.Id]
-            if let seriesID = item.SeriesId { keys.append(seriesID) }
-            keys = keys.filter { !$0.isEmpty }
-            keys = keys.map { $0.replacingOccurrences(of: "-", with: "").lowercased() }
-            guard !keys.isEmpty else { continue }
-            guard !keys.contains(where: { seen.contains($0) }) else { continue }
+        var items: [JellyfinItem] = []
+        var nextIDs = Set<String>()
+        for row in ranked {
+            let keys = [row.item.Id, row.item.SeriesId ?? ""].filter { !$0.isEmpty }
+                .map { $0.replacingOccurrences(of: "-", with: "").lowercased() }
+            guard !keys.isEmpty, !keys.contains(where: { seen.contains($0) }) else { continue }
             seen.formUnion(keys)
-            let timestamp = rank(item)
-            ranked.append((item: item, order: ranked.count, timestamp: timestamp))
+            items.append(row.item)
+            if row.next { nextIDs.insert(row.item.Id) }
+            if items.count == cap { break }
         }
-        ranked.sort { lhs, rhs in
-            if lhs.timestamp == rhs.timestamp { return lhs.order < rhs.order }
-            return lhs.timestamp > rhs.timestamp
-        }
-        return ranked.map { $0.item }
+        return (items, nextIDs)
+    }
+
+    static func mergedContinue(resume: [JellyfinItem], next: [JellyfinItem]) -> [JellyfinItem] {
+        boundedContinue(resume: resume, next: next).items
     }
 
     // A browse activation is not the same as an explicit Play action.
@@ -874,7 +894,7 @@ enum PreviewPresentation {
             }
         }
         if view == "settings" {
-            let left = ["settingBrowse", "settingDetail", "settingHome", "settingPinOrder"]
+            let left = ["settingBrowse", "settingDetail", "settingHome", "settingPinOrder", "settingCWLimit"]
             let right = ["settingPrefetch", "settingSearch", "settingTimings", "settingEpisodeIMDb"]
             let cache = ["clearMetadata", "clearArtwork"]
             let diagnostic = ["diagnosticRun", "diagnosticCopy", "settingsDone"].filter { !blocked.contains($0) }
@@ -1832,7 +1852,7 @@ enum PreviewPresentation {
             "movie": ["heroPlay", "heroFavorite", "heroWatched", "heroMore", "heroSimilar", "search"],
             "catalogPicker": ["catalogRows", "catalogFilter"],
             "source": ["sourceRows", "sourceFilter", "sourceNative", "sourceRefresh", "sourceFilterClear"],
-            "settings": ["settingBrowse", "settingDetail", "settingPrefetch", "clearMetadata", "clearArtwork", "settingSearch", "settingHome", "settingTimings", "settingPinOrder", "settingEpisodeIMDb", "diagnosticRun", "diagnosticCopy", "settingsDone"],
+            "settings": ["settingBrowse", "settingDetail", "settingPrefetch", "clearMetadata", "clearArtwork", "settingSearch", "settingHome", "settingTimings", "settingPinOrder", "settingEpisodeIMDb", "settingCWLimit", "diagnosticRun", "diagnosticCopy", "settingsDone"],
             "info": ["castRows", "crewRows", "infoRows", "infoReader", "search"], "person-profile": ["profilePortrait", "infoRows", "infoReader", "search"]
         ]
         let choices = targets[view] ?? ["search"]
