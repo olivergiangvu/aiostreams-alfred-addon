@@ -817,46 +817,48 @@ private actor CWRetryProbe {
             pending: pending, observed: afterTransition, nextStarted: beforeTransition).isEmpty)
         assert(PreviewPresentation.continuePendingTransitions(previous: [], current: [],
             pending: pending, observed: afterTransition, nextStarted: afterTransition).isEmpty)
-        // Beta 13: the actual socket DTO and projection, independent of transport.
-        let liveID = "a1110100000001a1a0ffffffff000001"
-        let nextID = "a1110100000001a1a0ffffffff000002"
-        let liveSeries = "a1110100000001a1a0ffffffff000003"
-        let liveItem = try item("""
-        {"Id":"\(liveID)","Name":"Playing","Type":"Episode","SeriesId":"\(liveSeries)","RunTimeTicks":600000000,"UserData":{"LastPlayedDate":"2026-12-01T00:00:00Z","Played":false,"PlaybackPositionTicks":10000000}}
-        """)
-        let liveNext = try item("""
-        {"Id":"\(nextID)","Name":"Next","Type":"Episode","SeriesId":"\(liveSeries)","aiostreams":{"showWatchedAt":"2026-12-01T00:00:00Z"}}
-        """)
-        let frame = try JSONDecoder().decode(PreviewPresentation.ContinueEventFrame.self, from: Data("""
-        {"MessageType":"UserDataChanged","Data":{"UserId":"test","UserDataList":[{"ItemId":"\(liveID)","Played":true,"PlaybackPositionTicks":300000000,"LastPlayedDate":"2026-12-19T06:15:29.774Z"}]}}
-        """.utf8))
-        let liveEvent = frame.Data!.UserDataList[0]
-        let delta = PreviewPresentation.ContinueDelta(event: liveEvent, received: transition, item: liveItem)
-        let projected = PreviewPresentation.continueEventProjection(resume: [liveItem], next: [liveNext], events: [liveID:delta], nextStarted: beforeTransition)
-        assert(projected.resume.first?.UserData?.PlaybackPositionTicks == 300000000)
-        assert(projected.resume.first?.UserData?.Played == true) // rewatch remains resumable
-        assert(projected.resume.first?.UserData?.PlayedPercentage == 50)
-        assert(projected.next.isEmpty)
-        let staleEvent = PreviewPresentation.ContinueEvent(ItemId: liveID, Played: false, PlaybackPositionTicks: 1,
-            PlayedPercentage: nil, LastPlayedDate: "2026-11-01T00:00:00Z", IsFavorite: nil)
-        assert(PreviewPresentation.continueEventItem(liveItem, event: staleEvent) == nil)
-        assert(PreviewPresentation.continueEventItem(liveNext, event: liveEvent) == nil)
-        let doneEvent = PreviewPresentation.ContinueEvent(ItemId: liveID, Played: true, PlaybackPositionTicks: 0,
-            PlayedPercentage: nil, LastPlayedDate: "2026-12-19T06:16:00Z", IsFavorite: nil)
-        let doneDelta = PreviewPresentation.ContinueDelta(event: doneEvent, received: transition, item: liveItem, wasResume: true)
-        let finished = PreviewPresentation.continueEventProjection(resume: [liveItem], next: [liveNext], events: [liveID:doneDelta], nextStarted: beforeTransition)
-        assert(finished.resume.isEmpty && finished.next.isEmpty && finished.transition)
-        let reconciled = PreviewPresentation.continueEventProjection(resume: [liveItem], next: [liveNext], events: [liveID:doneDelta], nextStarted: afterTransition)
-        assert(reconciled.resume.isEmpty && reconciled.next.map(\.Id) == [nextID] && !reconciled.transition)
-        let startEvent = PreviewPresentation.ContinueEvent(ItemId: nextID, Played: false, PlaybackPositionTicks: 830000,
-            PlayedPercentage: nil, LastPlayedDate: "2026-12-19T06:16:37.672Z", IsFavorite: nil)
-        let startDelta = PreviewPresentation.ContinueDelta(event: startEvent, received: afterTransition, item: liveNext)
-        let autoplay = PreviewPresentation.continueEventProjection(resume: [liveItem], next: [liveNext], events: [liveID:doneDelta, nextID:startDelta], nextStarted: beforeTransition)
-        assert(autoplay.resume.map(\.Id) == [nextID] && autoplay.next.isEmpty)
-        let hydrated = PreviewPresentation.continueEventProjection(resume: [], next: [], events: [nextID:startDelta], nextStarted: nil)
-        assert(hydrated.resume.first?.Id == nextID)
-        let unknown = PreviewPresentation.ContinueDelta(event: startEvent, received: afterTransition, item: nil)
-        assert(PreviewPresentation.continueEventProjection(resume: [], next: [], events: [nextID:unknown], nextStarted: nil).resume.isEmpty)
+        do {
+            // Beta 13: the actual socket DTO and projection, independent of transport.
+            let liveID = "a1110100000001a1a0ffffffff000001"
+            let nextID = "a1110100000001a1a0ffffffff000002"
+            let liveSeries = "a1110100000001a1a0ffffffff000003"
+            let liveItem = try item("""
+            {"Id":"\(liveID)","Name":"Playing","Type":"Episode","SeriesId":"\(liveSeries)","RunTimeTicks":600000000,"UserData":{"LastPlayedDate":"2026-12-01T00:00:00Z","Played":false,"PlaybackPositionTicks":10000000}}
+            """)
+            let liveNext = try item("""
+            {"Id":"\(nextID)","Name":"Next","Type":"Episode","SeriesId":"\(liveSeries)","aiostreams":{"showWatchedAt":"2026-12-01T00:00:00Z"}}
+            """)
+            let frame = try JSONDecoder().decode(PreviewPresentation.ContinueEventFrame.self, from: Data("""
+            {"MessageType":"UserDataChanged","Data":{"UserId":"test","UserDataList":[{"ItemId":"\(liveID)","Played":true,"PlaybackPositionTicks":300000000,"LastPlayedDate":"2026-12-19T06:15:29.774Z"}]}}
+            """.utf8))
+            let liveEvent = frame.Data!.UserDataList[0]
+            let delta = PreviewPresentation.ContinueDelta(event: liveEvent, received: transition, item: liveItem)
+            let projected = PreviewPresentation.continueEventProjection(resume: [liveItem], next: [liveNext], events: [liveID:delta], nextStarted: beforeTransition)
+            assert(projected.resume.first?.UserData?.PlaybackPositionTicks == 300000000)
+            assert(projected.resume.first?.UserData?.Played == true) // rewatch remains resumable
+            assert(projected.resume.first?.UserData?.PlayedPercentage == 50)
+            assert(projected.next.isEmpty)
+            let staleEvent = PreviewPresentation.ContinueEvent(ItemId: liveID, Played: false, PlaybackPositionTicks: 1,
+                PlayedPercentage: nil, LastPlayedDate: "2026-11-01T00:00:00Z", IsFavorite: nil)
+            assert(PreviewPresentation.continueEventItem(liveItem, event: staleEvent) == nil)
+            assert(PreviewPresentation.continueEventItem(liveNext, event: liveEvent) == nil)
+            let doneEvent = PreviewPresentation.ContinueEvent(ItemId: liveID, Played: true, PlaybackPositionTicks: 0,
+                PlayedPercentage: nil, LastPlayedDate: "2026-12-19T06:16:00Z", IsFavorite: nil)
+            let doneDelta = PreviewPresentation.ContinueDelta(event: doneEvent, received: transition, item: liveItem, wasResume: true)
+            let finished = PreviewPresentation.continueEventProjection(resume: [liveItem], next: [liveNext], events: [liveID:doneDelta], nextStarted: beforeTransition)
+            assert(finished.resume.isEmpty && finished.next.isEmpty && finished.transition)
+            let reconciled = PreviewPresentation.continueEventProjection(resume: [liveItem], next: [liveNext], events: [liveID:doneDelta], nextStarted: afterTransition)
+            assert(reconciled.resume.isEmpty && reconciled.next.map(\.Id) == [nextID] && !reconciled.transition)
+            let startEvent = PreviewPresentation.ContinueEvent(ItemId: nextID, Played: false, PlaybackPositionTicks: 830000,
+                PlayedPercentage: nil, LastPlayedDate: "2026-12-19T06:16:37.672Z", IsFavorite: nil)
+            let startDelta = PreviewPresentation.ContinueDelta(event: startEvent, received: afterTransition, item: liveNext)
+            let autoplay = PreviewPresentation.continueEventProjection(resume: [liveItem], next: [liveNext], events: [liveID:doneDelta, nextID:startDelta], nextStarted: beforeTransition)
+            assert(autoplay.resume.map(\.Id) == [nextID] && autoplay.next.isEmpty)
+            let hydrated = PreviewPresentation.continueEventProjection(resume: [], next: [], events: [nextID:startDelta], nextStarted: nil)
+            assert(hydrated.resume.first?.Id == nextID)
+            let unknown = PreviewPresentation.ContinueDelta(event: startEvent, received: afterTransition, item: nil)
+            assert(PreviewPresentation.continueEventProjection(resume: [], next: [], events: [nextID:unknown], nextStarted: nil).resume.isEmpty)
+        }
         let releaseOnly = try item("""
         {"Id":"e4","Name":"New release","Type":"Episode","SeriesId":"s3","PremiereDate":"2026-12-31T00:00:00Z","aiostreams":{"showWatchedAt":"2026-11-01T00:00:00Z"}}
         """)
