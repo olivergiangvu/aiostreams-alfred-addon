@@ -18,7 +18,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.2.0-beta.10"
+VERSION = "2.2.0-beta.11"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -62,6 +62,7 @@ SHORTCUT_GROUPS = (
         ("⌘⌥8", "Show timing in footer", ("settingTimings",)),
         ("⌘⌥9", "Prioritize pinned catalogs", ("settingPinOrder",)),
         ("⌘⌥0", "Assume IMDb episode ratings", ("settingEpisodeIMDb",)),
+        ("⌘⌥W", "Cycle Continue Watching limit", ("settingCWLimit",)),
         ("⌘⌥D", "Run connection diagnostics", ("diagnosticRun",)),
         ("⌘⌥C", "Copy support report", ("diagnosticCopy",)),
     )),
@@ -110,7 +111,7 @@ def ui():
         "cat-all": 113, "cat-series": 122, "cat-movies": 122, "cat-collections": 147,
         "cat-other": 116, "cat-favorites": 125, "catalogFavorite": 110,
         "sourceFilterClear": 28, "back": 55, "previousPage": 32, "nextPage": 32, "shortcutHelp": 32,
-        "settingBrowse": 68, "settingDetail": 68, "settingHome": 146, "settingPinOrder": 68,
+        "settingBrowse": 68, "settingDetail": 68, "settingHome": 146, "settingPinOrder": 68, "settingCWLimit": 68,
         "settingPrefetch": 68, "settingSearch": 68, "settingTimings": 68, "settingEpisodeIMDb": 68,
         "clearMetadata": 160, "clearArtwork": 160, "diagnosticRun": 100, "diagnosticCopy": 112, "settingsDone": 70,
         "heroPrevious": 32, "heroNext": 32, "heroSeasonBack": 82,
@@ -866,7 +867,8 @@ def ui():
                 preference_row("settingBrowse", "Browse backdrop", "Cached background artwork.", "browse", "⌘⌥1"),
                 preference_row("settingDetail", "Detail backdrop", "Cinematic title artwork.", "detail", "⌘⌥2"),
                 preference_row("settingHome", "Default home", "Cycle startup screen.", "home", "⌘⌥7"),
-                preference_row("settingPinOrder", "Pinned first", "Off: keep provider order.", "pin-order", "⌘⌥9")
+                preference_row("settingPinOrder", "Pinned first", "Off: keep provider order.", "pin-order", "⌘⌥9"),
+                preference_row("settingCWLimit", "Continue Watching limit", "Maximum recent titles across both lists.", "cw-limit", "⌘⌥W")
             ], spacing=3), "left", {"width": 420}, right=12),
             region(inline("vertical", [
                 label("settingsPerformance", "Search & Performance", size=15, weight="semibold"),
@@ -875,7 +877,7 @@ def ui():
                 preference_row("settingTimings", "Show timing", "Latency in footer; profiling stays on.", "timings", "⌘⌥8"),
                 preference_row("settingEpisodeIMDb", "Episode IMDb logo", "Assumed provider; personal server only.", "episode-imdb", "⌘⌥0")
             ], spacing=3), "centre")
-        ]), 178),
+        ]), 217),
         label("settingsCache", "Cache management", size=15, weight="semibold"),
         inline("horizontal", [
             button("clearMetadata", "Clear metadata cache", clear_action("metadata"), tooltip="⌘⌥4"),
@@ -1057,6 +1059,7 @@ def ui():
                    shortcut("⌘⌥8", setting_action("timings")),
                    shortcut("⌘⌥9", setting_action("pin-order")),
                    shortcut("⌘⌥0", setting_action("episode-imdb")),
+                   shortcut("⌘⌥W", setting_action("cw-limit")),
                    shortcut("⌘⌥D", diagnostic_run), shortcut("⌘⌥C", diagnostic_copy),
                    *[shortcut("⌥" + str(i + 1), category_key(group))
                      for i, group in enumerate(("all", "series", "movies", "collections", "other", "favorites"))]])
@@ -1277,7 +1280,7 @@ def validate_navigation_layout(document):
     assert components["settingsPanel"]["hidden"] is True
     assert components["settingEpisodeIMDb"]["type"] == "button"
     assert global_keys["⌘,"][1]["args"][2] == "settings"
-    for key, value in (("⌘⌥1", "browse"), ("⌘⌥2", "detail"), ("⌘⌥3", "prefetch"), ("⌘⌥6", "search"), ("⌘⌥7", "home"), ("⌘⌥8", "timings"), ("⌘⌥9", "pin-order"), ("⌘⌥0", "episode-imdb")):
+    for key, value in (("⌘⌥1", "browse"), ("⌘⌥2", "detail"), ("⌘⌥3", "prefetch"), ("⌘⌥6", "search"), ("⌘⌥7", "home"), ("⌘⌥8", "timings"), ("⌘⌥9", "pin-order"), ("⌘⌥0", "episode-imdb"), ("⌘⌥W", "cw-limit")):
         assert global_keys[key][1]["args"][2:] == ["setting-toggle", "{var:activeView}", value]
     for key, value in (("⌘⌥4", "metadata"), ("⌘⌥5", "artwork")):
         assert global_keys[key][1]["args"][2:] == ["setting-clear", "{var:activeView}", value]
