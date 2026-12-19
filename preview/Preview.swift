@@ -362,17 +362,20 @@ enum PreviewContinueWorker {
             let rk = laneKey(account, resume: true), nk = laneKey(account, resume: false)
             let r = lane(rk), n = lane(nk), rj = read(rk), nj = read(nk)
             let old = PreviewContinueSnapshot.load(account)
-            let resume = r?.items ?? old?.items.filter { !(old?.nextIDs.contains($0.Id) ?? false) } ?? []
-            let next = n?.items ?? old?.items.filter { old?.nextIDs.contains($0.Id) ?? false } ?? []
+            let oldNextIDs = old?.nextIDs ?? []
+            let oldItems = old?.items ?? []
+            let resume: [JellyfinItem] = r?.items ?? oldItems.filter { !oldNextIDs.contains($0.Id) }
+            let next: [JellyfinItem] = n?.items ?? oldItems.filter { oldNextIDs.contains($0.Id) }
             let pending = r?.pending ?? [:]
             let visibleNext = PreviewPresentation.continueVisibleNext(next, pending: pending, nextStarted: n?.started)
             let cap = PreviewPreferences.load().resolvedContinueLimit
             let merged = PreviewPresentation.boundedContinue(resume: resume, next: visibleNext, limit: cap)
             let active = [rj, nj].contains { job in job.map { $0.completed == nil } ?? false }
-            let verified = r != nil && n != nil && (rj.map { $0.completed == nil || $0.success } ?? false)
+            let now = Date()
+            let resumeFresh = r.map { now.timeIntervalSince($0.fetched) <= 15 } ?? false
+            let nextFresh = n.map { now.timeIntervalSince($0.fetched) <= 90 } ?? false
+            let verified = resumeFresh && nextFresh && (rj.map { $0.completed == nil || $0.success } ?? false)
                 && (nj.map { $0.completed == nil || $0.success } ?? false)
-                && Date().timeIntervalSince(r!.fetched) <= 15
-                && Date().timeIntervalSince(n!.fetched) <= 90
                 && !pending.values.contains { date in n.map { $0.started < date } ?? true }
             let dates = [r?.fetched, n?.fetched].compactMap { $0 }
             let snapshot: PreviewContinueSnapshot.Value? = r == nil && n == nil && old == nil ? nil :
@@ -386,7 +389,7 @@ enum PreviewContinueWorker {
             let data = (try? encoder.encode(merged.items)) ?? Data()
             let signature = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
             let revision = PreviewArtwork.digest(signature + "|" + merged.nextIDs.sorted().joined(separator: ",")
-                + "|" + String(verified) + "|" + String(snapshot == nil))
+                + "|" + String(verified) + "|" + String(snapshot == nil) + "|" + String(snapshot == nil && active))
             return Shelf(snapshot: snapshot, active: active, verified: verified, revision: revision)
         }) ?? Shelf(snapshot: nil, active: false, verified: false, revision: "")
     }
@@ -436,7 +439,8 @@ enum PreviewContinueWorker {
                         let resume = key.hasSuffix("r")
                         let old = lane(key)
                         let fallback = PreviewContinueSnapshot.load(account)
-                        let previous = old?.items ?? fallback?.items.filter { !(fallback?.nextIDs.contains($0.Id) ?? false) } ?? []
+                        let fallbackNextIDs = fallback?.nextIDs ?? []
+                        let previous: [JellyfinItem] = old?.items ?? (fallback?.items ?? []).filter { !fallbackNextIDs.contains($0.Id) }
                         let items = Array(page.Items.prefix(cap)).filter {
                             (try? AIOStreamsLink.normalizedID($0.Id)) != nil && ["Movie", "Episode"].contains($0.Type ?? "")
                         }
@@ -2854,10 +2858,9 @@ enum PreviewPrefetch {
     }
 
     static func continuePage(offset: Int, account: PreviewAccount, client: JellyfinClient, requestID: String? = nil,
-                             reuseSnapshot: Bool = false, opening: Bool = false) async throws -> UI {
-        let explicit = !reuseSnapshot && !opening
-        PreviewContinueWorker.ensure(account, resume: true, force: opening || explicit)
-        PreviewContinueWorker.ensure(account, resume: false, force: explicit)
+                             reuseSnapshot: Bool = false, opening: Bool = false, forceNext: Bool = false) async throws -> UI {
+        PreviewContinueWorker.ensure(account, resume: true, force: opening || !reuseSnapshot)
+        PreviewContinueWorker.ensure(account, resume: false, force: forceNext)
         return await renderContinueJob(PreviewContinueWorker.view(account), offset: offset, account: account,
                                        client: client, requestID: requestID)
     }
@@ -3639,7 +3642,7 @@ enum PreviewPrefetch {
         guard let account = try PreviewKeychain.active() else {
             return update(["status": ["text": "No matching session. Configure Workflow, then run aiop-connect in Alfred."]])
         }
-        if restoringBack, !["watchlist", "filmography", "similar"].contains(command), let key = a.first,
+        if restoringBack, !["watchlist", "filmography", "similar", "resume", "next", "resume-cached"].contains(command), let key = a.first,
            let cached = await PreviewBrowseCache.restore(account: account, mode: command, key: key, offset: offset, requestID: requestID) {
             return cached
         }
@@ -3669,7 +3672,7 @@ enum PreviewPrefetch {
                 let selected = a[0] == "grid" ? a[4] : a[14]
                 if ["resume", "next"].contains(a[1]), let requestID {
                     let result = try await continuePage(offset: page, account: account, client: client,
-                        requestID: requestID, reuseSnapshot: false)
+                        requestID: requestID, reuseSnapshot: false, forceNext: true)
                     return restoreBrowseSelection(result, preferred: selected)
                 }
                 let result = try await handle(["back", a[1], a[2], String(page)], requestID: requestID)
