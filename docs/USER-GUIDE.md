@@ -1,4 +1,4 @@
-# User guide — 2.1.3
+# User guide — 2.2.0
 
 [Home](../README.md) · [Download](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/latest) · [Shortcuts](HOTKEYS.md)
 
@@ -42,10 +42,10 @@ Regular-season watch progress excludes Specials, which retain their own counts. 
 
 Info opens metadata, Cast/Crew opens person profiles and Option+4 opens Filmography. Cmd+C copies focused metadata, Cmd+Shift+C copies all metadata. Cmd+Shift+M opens More Like This.
 
-Cmd+R refreshes the active screen. Warm Continue Watching keeps its snapshot visible while revalidating; a failed fetch retains the previous complete snapshot when available. Artwork loads progressively and is reused on Back. Server latency and metadata availability vary.
+Cmd+R refreshes the active screen. Continue Watching uses 12, 24, 36 or 48 recent titles (default 48), 12 posters per page. Resume and Next Up are merged by recent server watch activity, deduplicated by title/series and capped. On reopening or returning, a background worker checks live state while the last known shelf remains provisional; failure retains the prior usable snapshot. Playback from Continue Watching verifies live state and may request refresh if the selected episode is no longer current. Artwork loads progressively; episodes without thumbnails can use series backdrop/poster. Server latency, tracker convergence and metadata availability vary.
 
 ## 6. Personalize and troubleshoot
 
-Configure the optional Alfred global hotkey (e.g. Double Option), home view, backdrop, search scope, cache and timing settings. Cmd+Option+7 cycles home view, Cmd+Option+8 toggles timing, Cmd+Option+9 toggles pinned-first ordering. Use [Troubleshooting](TROUBLESHOOTING.md) for connection or playback issues. No direct stream player or tracker writer; keep credentials and signed URLs private.
+Configure the optional Alfred global hotkey (e.g. Double Option), home view, backdrop, search scope, cache and timing settings. Cmd+Option+7 cycles home view, Cmd+Option+8 toggles timing, Cmd+Option+9 toggles pinned-first ordering. Cmd+Option+W cycles the Continue Watching limit. Optional IMDb episode badges (Cmd+Option+0) assume eligible CommunityRating is IMDb when explicit rating provenance is missing; recent last-known eligible values may be reused, not invented. Use [Troubleshooting](TROUBLESHOOTING.md) for connection or playback issues. No direct stream player or tracker writer; keep credentials and signed URLs private.
 
 [Full screenshot gallery](screenshots/README.md) · [Keyboard shortcuts](HOTKEYS.md) · [Privacy and notices](THIRD-PARTY-NOTICES.md)
