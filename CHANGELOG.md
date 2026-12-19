@@ -1,9 +1,10 @@
 # Changelog
 
-## 2.2.0 — RC1 (publication pending)
+## 2.2.0 — Beta 12-derived candidate (publication pending)
 
 - Owner accepted Beta 11 final functional QA 6/6; native ARM64 build and bounded refresh verified at `db482ebb754683a2afb69f279fd001b43a70b362`. Earlier Beta 8 SWR 6/6, regression 8/8 and Beta 9 artwork/performance 5/5 retained as historical gates.
-- Continue Watching uses configurable 12/24/36/48 items (default 48), one bounded parallel Resume/Next Up pair, recent watch activity ordering, deduplication, and independent background refresh on open/return. Retain provisional cache and validate playback against live server state. Preserve rewatch positions and source selection.
+- Beta 12 native build and Owner QA 12/12 passed at `3254a587072f2f11addacf3ea79d44637f109b37`. Independent Resume (4s after successful fetch) and Next Up (60s or transition-triggered) workers and caches; progress and reordering no longer wait for Next Up. Guard state transitions, preserve focus and stop scheduling on shelf exit.
+- Continue Watching retains configurable 12/24/36/48 items (default 48), recent watch activity ordering, deduplication, provisional cache and live playback validation. Preserve rewatch positions and source selection.
 - Episode artwork falls back to series backdrop/poster; refine IMDb badges and optional last-known eligible scores, season rail/backdrop, detail loading and timing diagnostics.
 - Freeze accepted runtime with final numeric version only. Canonical universal CI and exact-artifact acceptance pending. Backend latency and eventual sync remain limitations; no stable publication yet.
 
