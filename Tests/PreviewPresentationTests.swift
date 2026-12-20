@@ -901,6 +901,20 @@ private actor CWRetryProbe {
                 resume: hydrated.resume, resumeStarted: later, next: [], nextStarted: later, now: later)
             assert(hydratedPending[nextID]?.item != nil)
             assert(hydratedPending[nextID]?.acknowledged == later)
+            let seekBack = PreviewPresentation.ContinueEvent(ItemId: liveID, Played: true,
+                PlaybackPositionTicks: 20000000, PlayedPercentage: nil,
+                LastPlayedDate: "2026-12-19T06:16:10Z", IsFavorite: nil)
+            let seekDelta = PreviewPresentation.ContinueDelta(event: seekBack, received: later, item: confirmed)
+            let seekProjection = PreviewPresentation.continueEventProjection(resume: [confirmed], next: [],
+                events: [liveID:seekDelta], nextStarted: later, resumeStarted: afterTransition)
+            assert(seekProjection.resume.first?.UserData?.PlaybackPositionTicks == 20000000)
+            let roundTrip = try JSONDecoder().decode(PreviewPresentation.ContinueDelta.self,
+                from: JSONEncoder().encode(ack[liveID]!))
+            assert(roundTrip.acknowledged == later)
+            // Existing Beta 14 journal entries omit the new optional field.
+            let legacy = try JSONDecoder().decode(PreviewPresentation.ContinueDelta.self,
+                from: JSONEncoder().encode(delta))
+            assert(legacy.acknowledged == nil)
         }
         let releaseOnly = try item("""
         {"Id":"e4","Name":"New release","Type":"Episode","SeriesId":"s3","PremiereDate":"2026-12-31T00:00:00Z","aiostreams":{"showWatchedAt":"2026-11-01T00:00:00Z"}}
