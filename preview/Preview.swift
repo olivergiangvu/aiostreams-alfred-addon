@@ -371,7 +371,8 @@ enum PreviewContinueWorker {
             let visibleNext = PreviewPresentation.continueVisibleNext(next, pending: pending, nextStarted: n?.started)
             let cap = PreviewPreferences.load().resolvedContinueLimit
             let live = PreviewContinueSocket.liveLocked(key(account))
-            let projection = PreviewContinueSocket.projectLocked(account, resume: resume, next: visibleNext, nextStarted: n?.started)
+            let projection = PreviewContinueSocket.projectLocked(account, resume: resume, next: visibleNext,
+                                                                  nextStarted: n?.started, resumeStarted: r?.started)
             let merged = PreviewPresentation.boundedContinue(resume: projection.resume, next: projection.next, limit: cap)
             let active = [rj, nj].contains { job in job.map { $0.completed == nil } ?? false }
             let now = Date()
@@ -407,9 +408,10 @@ enum PreviewContinueWorker {
                 let previousJob = read(key)
                 let pending = lane(laneKey(account, resume: true))?.pending ?? [:]
                 let live = PreviewContinueSocket.liveLocked(Self.key(account))
-                let currentResume = lane(laneKey(account, resume: true))?.items ?? []
+                let resumeLane = lane(laneKey(account, resume: true))
+                let currentResume = resumeLane?.items ?? []
                 let projection = !resume ? PreviewContinueSocket.projectLocked(account, resume: currentResume,
-                    next: existing?.items ?? [], nextStarted: existing?.started) : nil
+                    next: existing?.items ?? [], nextStarted: existing?.started, resumeStarted: resumeLane?.started) : nil
                 let transition = !resume && (pending.values.contains { date in existing.map { $0.started < date } ?? true }
                     || projection?.transition == true)
                 let interval: TimeInterval = resume ? (live ? 60 : 4) : (live ? 120 : 60)
@@ -465,6 +467,9 @@ enum PreviewContinueWorker {
                         guard bytes.count <= 2_000_000 else { throw Failure.invalid }
                         try write(bytes, to: laneFile(key))
                         job.success = true
+                        // Reconcile under the existing lock, only on successful
+                        // lane commits; no additional network requests.
+                        PreviewContinueSocket.reconcileLocked(account)
                     } catch { job.success = false }
                 }
                 job.completed = Date()
@@ -525,8 +530,52 @@ enum PreviewContinueSocket {
         let gen = try PreviewContinueWorker.generation()
         var journal = read(Journal.self, file(key, "events-v2")) ?? Journal(generation: gen, entries: [:])
         if journal.generation != gen { journal = Journal(generation: gen, entries: [:]) }
-        journal.entries = journal.entries.filter { (0...300).contains(Date().timeIntervalSince($0.value.received)) }
+        let order = PreviewPresentation.continueOrderedEvents(journal.entries, now: Date())
+        journal.entries = Dictionary(uniqueKeysWithValues: order.prefix(96).compactMap { id in
+            journal.entries[id].map { (id, $0) }
+        })
         return journal
+    }
+    static func storeJournalLocked(_ journal: Journal, _ key: String) throws {
+        // Prefer unacknowledged entries. Bound encoded bytes as well as count;
+        // never discard the entire journal on a large hydrated item.
+        let order = Array(PreviewPresentation.continueOrderedEvents(journal.entries, now: Date()).prefix(96))
+        var count = order.count
+        while true {
+            let entries = Dictionary(uniqueKeysWithValues: order.prefix(count).compactMap { id in
+                journal.entries[id].map { (id, $0) }
+            })
+            let value = Journal(generation: journal.generation, entries: entries)
+            let data = try JSONEncoder().encode(value)
+            if data.count <= 2_000_000 {
+                try PreviewContinueWorker.write(data, to: file(key, "events-v2"))
+                if count < journal.entries.count {
+                    PreviewRequest.launchTrace("cw journal bounded dropped=\(journal.entries.count - count)")
+                }
+                return
+            }
+            count = max(0, count - max(1, count / 4))
+        }
+    }
+    static func reconcileLocked(_ account: PreviewAccount) {
+        do {
+            let key = PreviewContinueWorker.key(account)
+            var journal = try journalLocked(key)
+            guard !journal.entries.isEmpty else { return }
+            let r = PreviewContinueWorker.lane(PreviewContinueWorker.laneKey(account, resume: true))
+            let n = PreviewContinueWorker.lane(PreviewContinueWorker.laneKey(account, resume: false))
+            let before = journal.entries
+            let after = PreviewPresentation.continueReconcileEvents(before, resume: r?.items ?? [],
+                resumeStarted: r?.started, next: n?.items ?? [], nextStarted: n?.started, now: Date())
+            let changed = before.count != after.count || after.contains { entry in
+                before[entry.key]?.acknowledged != entry.value.acknowledged
+                    || (before[entry.key]?.item == nil && entry.value.item != nil)
+            }
+            guard changed else { return }
+            journal.entries = after
+            try storeJournalLocked(journal, key)
+            PreviewRequest.launchTrace("cw journal reconciled pending=\(after.values.filter { $0.acknowledged == nil }.count) total=\(after.count)")
+        } catch { PreviewRequest.launchTrace("cw journal reconciliation failed") }
     }
     static func touch(_ account: PreviewAccount, request: String?) {
         guard let request, PreviewRequest.current(request) else { return }
@@ -610,6 +659,7 @@ enum PreviewContinueSocket {
                       let ticks = event.PlaybackPositionTicks, ticks >= 0, event.Played != nil,
                       PreviewPresentation.continueEventDate(event.LastPlayedDate) != nil else { continue }
                 let old = journal.entries[itemID]
+                if let old, PreviewPresentation.continueSameEvent(old.event, event) { continue }
                 let item = known.first { (try? AIOStreamsLink.normalizedID($0.Id)) == itemID } ?? old?.item
                 if let item, PreviewPresentation.continueEventIsOlder(event, than: item) { continue }
                 if let oldDate = PreviewPresentation.continueEventDate(old?.event.LastPlayedDate),
@@ -619,9 +669,7 @@ enum PreviewContinueSocket {
                     || (item?.UserData?.PlaybackPositionTicks ?? 0) > 0
                 journal.entries[itemID] = Delta(event: event, received: Date(), item: item, attempted: old?.attempted, wasResume: wasResume)
             }
-            let ordered = journal.entries.sorted { $0.value.received > $1.value.received }
-            journal.entries = Dictionary(uniqueKeysWithValues: ordered.prefix(96).map { ($0.key, $0.value) })
-            try write(journal, file(key, "events-v2"))
+            try storeJournalLocked(journal, key)
             PreviewRequest.launchTrace("cw socket delta count=\(min(events.count, 256))")
         }
     }
@@ -636,7 +684,7 @@ enum PreviewContinueSocket {
                     && (entry.value.attempted.map { Date().timeIntervalSince($0) >= 15 } ?? true)
             }).max(by: { $0.value.received < $1.value.received }) else { return nil }
             journal.entries[candidate.key]?.attempted = Date()
-            try write(journal, file(key, "events-v2"))
+            try storeJournalLocked(journal, key)
             return candidate.key
         }
     }
@@ -648,17 +696,18 @@ enum PreviewContinueSocket {
             guard journal.entries[itemID] != nil, ["Movie", "Episode"].contains(item.Type ?? "") else { return }
             let raw = PreviewContinueSnapshot.Value(items: [item], nextIDs: [], resumeUnavailable: false, nextUnavailable: false)
             journal.entries[itemID]?.item = try PreviewContinueSnapshot.sanitized(raw).items.first
-            try write(journal, file(key, "events-v2"))
+            try storeJournalLocked(journal, key)
             PreviewRequest.launchTrace("cw socket item hydrated")
         }
     }
     // Separate overlay protects a newer event from a slow REST response.
     static func projectLocked(_ account: PreviewAccount, resume: [JellyfinItem], next: [JellyfinItem],
-                              nextStarted: Date?) -> (resume: [JellyfinItem], next: [JellyfinItem], transition: Bool) {
+                              nextStarted: Date?, resumeStarted: Date? = nil)
+        -> (resume: [JellyfinItem], next: [JellyfinItem], transition: Bool) {
         let key = PreviewContinueWorker.key(account)
         guard let journal = try? journalLocked(key) else { return (resume, next, false) }
         return PreviewPresentation.continueEventProjection(resume: resume, next: next,
-            events: journal.entries, nextStarted: nextStarted)
+            events: journal.entries, nextStarted: nextStarted, resumeStarted: resumeStarted)
     }
     static func run(account: PreviewAccount, key: String, id: String) async {
         guard current(key, id), let client = try? account.client(),
