@@ -863,6 +863,44 @@ private actor CWRetryProbe {
             assert(hydrated.resume.first?.Id == nextID)
             let unknown = PreviewPresentation.ContinueDelta(event: startEvent, received: afterTransition, item: nil)
             assert(PreviewPresentation.continueEventProjection(resume: [], next: [], events: [nextID:unknown], nextStarted: nil).resume.isEmpty)
+            // Beta 15: no time-only eviction at five minutes; bounded raw REST acknowledgement.
+            let pending = [liveID: delta]
+            let later = transition.addingTimeInterval(360)
+            assert(PreviewPresentation.continueOrderedEvents(pending, now: later) == [liveID])
+            assert(PreviewPresentation.continueOrderedEvents(pending, now: transition.addingTimeInterval(86401)).isEmpty)
+            assert(PreviewPresentation.continueSameEvent(liveEvent, liveEvent))
+            assert(!PreviewPresentation.continueSameEvent(liveEvent, doneEvent))
+            let confirmed = projected.resume[0]
+            let stale = PreviewPresentation.continueReconcileEvents(pending, resume: [confirmed],
+                resumeStarted: beforeTransition, next: [], nextStarted: afterTransition, now: later)
+            assert(stale[liveID]?.acknowledged == nil)
+            let missing = PreviewPresentation.continueReconcileEvents(pending, resume: [],
+                resumeStarted: afterTransition, next: [], nextStarted: afterTransition, now: later)
+            assert(missing[liveID]?.acknowledged == nil)
+            let conflict = PreviewPresentation.continueReconcileEvents(pending, resume: [confirmed],
+                resumeStarted: afterTransition, next: [liveNext], nextStarted: afterTransition, now: later)
+            assert(conflict[liveID]?.acknowledged == nil)
+            let ack = PreviewPresentation.continueReconcileEvents(pending, resume: [confirmed],
+                resumeStarted: afterTransition, next: [], nextStarted: afterTransition, now: later)
+            assert(ack[liveID]?.acknowledged == later)
+            assert(PreviewPresentation.continueOrderedEvents([liveID:ack[liveID]!, nextID:startDelta], now: later) == [nextID,liveID])
+            let guardProjection = PreviewPresentation.continueEventProjection(resume: [liveItem], next: [],
+                events: ack, nextStarted: later, resumeStarted: later.addingTimeInterval(1))
+            assert(guardProjection.resume.first?.UserData?.PlaybackPositionTicks == 300000000)
+            let omitted = PreviewPresentation.continueEventProjection(resume: [], next: [],
+                events: ack, nextStarted: later, resumeStarted: later.addingTimeInterval(1))
+            assert(omitted.resume.isEmpty)
+            let newer = PreviewPresentation.continueEventItem(liveItem, event: doneEvent)!
+            let superseded = PreviewPresentation.continueReconcileEvents(pending, resume: [newer],
+                resumeStarted: afterTransition, next: [], nextStarted: afterTransition, now: later)
+            assert(superseded.isEmpty)
+            let completedPending = PreviewPresentation.continueReconcileEvents([liveID:doneDelta], resume: [],
+                resumeStarted: afterTransition, next: [], nextStarted: afterTransition, now: later)
+            assert(completedPending[liveID]?.acknowledged == nil)
+            let hydratedPending = PreviewPresentation.continueReconcileEvents([nextID:unknown],
+                resume: hydrated.resume, resumeStarted: later, next: [], nextStarted: later, now: later)
+            assert(hydratedPending[nextID]?.item != nil)
+            assert(hydratedPending[nextID]?.acknowledged == later)
         }
         let releaseOnly = try item("""
         {"Id":"e4","Name":"New release","Type":"Episode","SeriesId":"s3","PremiereDate":"2026-12-31T00:00:00Z","aiostreams":{"showWatchedAt":"2026-11-01T00:00:00Z"}}
