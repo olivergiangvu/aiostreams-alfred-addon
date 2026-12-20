@@ -654,6 +654,7 @@ enum PreviewContinueSocket {
             guard let lease = leaseLocked(key), lease.id == id, alive(lease) else { return }
             var journal = try journalLocked(key)
             let known = knownLocked(account)
+            var accepted = 0
             for event in events.prefix(256) {
                 guard let itemID = try? AIOStreamsLink.normalizedID(event.ItemId),
                       let ticks = event.PlaybackPositionTicks, ticks >= 0, event.Played != nil,
@@ -668,9 +669,11 @@ enum PreviewContinueSocket {
                 let wasResume = (old?.event.PlaybackPositionTicks ?? 0) > 0 || old?.wasResume == true
                     || (item?.UserData?.PlaybackPositionTicks ?? 0) > 0
                 journal.entries[itemID] = Delta(event: event, received: Date(), item: item, attempted: old?.attempted, wasResume: wasResume)
+                accepted += 1
             }
+            guard accepted > 0 else { return }
             try storeJournalLocked(journal, key)
-            PreviewRequest.launchTrace("cw socket delta count=\(min(events.count, 256))")
+            PreviewRequest.launchTrace("cw socket delta count=\(accepted)")
         }
     }
     static func reserveUnknown(_ account: PreviewAccount, _ key: String, _ id: String) -> String? {
