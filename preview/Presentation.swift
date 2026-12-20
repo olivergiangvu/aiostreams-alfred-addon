@@ -240,7 +240,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.2.0-beta.14"
+    static let version = "2.2.0-beta.15"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -611,14 +611,87 @@ enum PreviewPresentation {
         var item: JellyfinItem?
         var attempted: Date?
         var wasResume: Bool = false
+        var acknowledged: Date? = nil
+    }
+
+    // Pending deltas outlive the old five-minute TTL. Keep a bounded guard
+    // after acknowledgement as well; a later bounded page may omit an item.
+    static func continueOrderedEvents(_ events: [String: ContinueDelta], now: Date) -> [String] {
+        events.filter { (0...86400).contains(now.timeIntervalSince($0.value.received)) }
+            .sorted { a, b in
+                if (a.value.acknowledged == nil) != (b.value.acknowledged == nil) {
+                    return a.value.acknowledged == nil
+                }
+                if a.value.received == b.value.received { return a.key < b.key }
+                return a.value.received > b.value.received
+            }.map(\.key)
+    }
+    static func continueSameEvent(_ a: ContinueEvent, _ b: ContinueEvent) -> Bool {
+        a.ItemId == b.ItemId && a.Played == b.Played
+            && a.PlaybackPositionTicks == b.PlaybackPositionTicks
+            && a.LastPlayedDate == b.LastPlayedDate
+            && a.PlayedPercentage == b.PlayedPercentage && a.IsFavorite == b.IsFavorite
+    }
+    // Only raw, successful REST lanes whose requests began after the event
+    // may acknowledge it. Absence from a capped page is never confirmation.
+    // Strictly newer explicit item evidence supersedes an older delta.
+    static func continueReconcileEvents(_ events: [String: ContinueDelta],
+                                        resume: [JellyfinItem], resumeStarted: Date?,
+                                        next: [JellyfinItem], nextStarted: Date?, now: Date)
+        -> [String: ContinueDelta] {
+        var result = events
+        for (id, delta) in events {
+            let rFresh = resumeStarted.map { $0 >= delta.received } ?? false
+            let nFresh = nextStarted.map { $0 >= delta.received } ?? false
+            let match: (JellyfinItem) -> Bool = { (try? AIOStreamsLink.normalizedID($0.Id)) == id }
+            let r = rFresh ? resume.first(where: match) : nil
+            let n = nFresh ? next.first(where: match) : nil
+            let evidence = [r, n].compactMap { $0 }
+            guard let date = continueEventDate(delta.event.LastPlayedDate) else { continue }
+            if evidence.contains(where: { item in
+                continueEventDate(item.UserData?.LastPlayedDate).map { $0 > date } ?? false
+            }) {
+                result.removeValue(forKey: id)
+                continue
+            }
+            var updated = delta
+            if updated.item == nil { updated.item = r ?? n }
+            let series = updated.item.flatMap(continueSeriesKey)
+            if (delta.event.PlaybackPositionTicks ?? 0) > 0, rFresh,
+               let series, resume.contains(where: { other in
+                   !match(other) && continueSeriesKey(other) == series
+                    && (continueEventDate(other.UserData?.LastPlayedDate).map { $0 > date } ?? false)
+               }) {
+                result.removeValue(forKey: id)
+                continue
+            }
+            let positive = (delta.event.PlaybackPositionTicks ?? 0) > 0
+            let witness = positive ? r : n
+            let nextConflict = next.contains { other in
+                match(other) || (series.map { continueSeriesKey(other) == $0 } ?? false)
+            }
+            if updated.acknowledged == nil, rFresh, nFresh, let witness,
+               continueEventDate(witness.UserData?.LastPlayedDate) == date,
+               witness.UserData?.PlaybackPositionTicks == delta.event.PlaybackPositionTicks,
+               witness.UserData?.Played == delta.event.Played,
+               (!positive || !nextConflict), (positive || r == nil) {
+                updated.acknowledged = now
+            }
+            result[id] = updated
+        }
+        return result
     }
     static func continueEventProjection(resume: [JellyfinItem], next: [JellyfinItem],
-                                        events: [String: ContinueDelta], nextStarted: Date?)
+                                        events: [String: ContinueDelta], nextStarted: Date?, resumeStarted: Date? = nil)
         -> (resume: [JellyfinItem], next: [JellyfinItem], transition: Bool) {
         var r = resume, n = next
         var transition = false
         for (id, delta) in events.sorted(by: { $0.value.received < $1.value.received }) {
             let match: (JellyfinItem) -> Bool = { (try? AIOStreamsLink.normalizedID($0.Id)) == id }
+            // Do not resurrect an acknowledged Resume item missing from a later
+            // successful bounded page. Keep the guard for matching stale rows.
+            if (delta.event.PlaybackPositionTicks ?? 0) > 0, let ack = delta.acknowledged,
+               resumeStarted.map({ $0 > ack }) == true, !r.contains(where: match) { continue }
             guard let item = r.first(where: match) ?? n.first(where: match) ?? delta.item,
                   let updated = continueEventItem(item, event: delta.event) else { continue }
             let series = continueSeriesKey(item)
