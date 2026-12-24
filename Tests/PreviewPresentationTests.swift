@@ -879,7 +879,7 @@ private actor CWRetryProbe {
                     LastPlayedDate: "2026-12-19T06:15:29Z", IsFavorite: nil)
                 var orphan = PreviewPresentation.ContinueDelta(event: progress, received: transition, item: liveItem)
                 let complete = try item("""
-                {"Id":"\(liveID)","Type":"Episode","ParentIndexNumber":2,"IndexNumber":3,"SeriesId":"\(liveSeries)","UserData":{"Played":true,"PlaybackPositionTicks":0,"LastPlayedDate":"2026-12-19T06:45:00Z"}}
+                {"Id":"\(liveID)","Name":"Episode","Type":"Episode","ParentIndexNumber":2,"IndexNumber":3,"SeriesId":"\(liveSeries)","UserData":{"Played":true,"PlaybackPositionTicks":0,"LastPlayedDate":"2026-12-19T06:45:00Z"}}
                 """)
                 func check(_ item: JellyfinItem, _ current: PreviewPresentation.ContinueDelta) -> Bool {
                     PreviewPresentation.continueVerifiedCompletion(liveID, pending: orphan, current: current, item: item)
@@ -894,10 +894,10 @@ private actor CWRetryProbe {
                 assert(!check(confirmed, orphan)) // played with a real rewatch offset
                 assert(!check(liveNext, orphan))
                 let unknownTicks = try item("""
-                {"Id":"\(liveID)","Type":"Episode","UserData":{"Played":true}}
+                {"Id":"\(liveID)","Name":"Episode","Type":"Episode","UserData":{"Played":true}}
                 """)
                 let prior = try item("""
-                {"Id":"\(liveID)","Type":"Episode","UserData":{"Played":true,"PlaybackPositionTicks":0,"LastPlayedDate":"2026-12-01T00:00:00Z"}}
+                {"Id":"\(liveID)","Name":"Episode","Type":"Episode","UserData":{"Played":true,"PlaybackPositionTicks":0,"LastPlayedDate":"2026-12-01T00:00:00Z"}}
                 """)
                 assert(!check(unknownTicks, orphan))
                 assert(!check(prior, orphan))
