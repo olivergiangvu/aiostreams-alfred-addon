@@ -240,7 +240,7 @@ enum PreviewPerformance {
 // Support reports are composed from typed values only. No arbitrary error
 // descriptions, filenames, server addresses, identifiers or query strings.
 enum PreviewDiagnostics {
-    static let version = "2.2.0"
+    static let version = "2.2.1-rc.1"
     enum Connection: String {
         case notConnected = "Not connected", keychain = "Keychain unavailable"
         case reachable = "Connected", unauthorized = "Authentication rejected"
@@ -612,6 +612,7 @@ enum PreviewPresentation {
         var attempted: Date?
         var wasResume: Bool = false
         var acknowledged: Date? = nil
+        var lastVerification: Date? = nil
     }
 
     // Pending deltas outlive the old five-minute TTL. Keep a bounded guard
@@ -632,6 +633,29 @@ enum PreviewPresentation {
             && a.LastPlayedDate == b.LastPlayedDate
             && a.PlayedPercentage == b.PlayedPercentage && a.IsFavorite == b.IsFavorite
     }
+    // A capped Resume page can omit a genuine rewatch. Its absence is only
+    // a reason to ask for the exact item, never a reason to clear progress.
+    static func continueNeedsVerification(_ id: String, delta: ContinueDelta,
+                                          resumeIDs: Set<String>, started: Date) -> Bool {
+        delta.acknowledged == nil && (delta.event.PlaybackPositionTicks ?? 0) > 0
+            && started.timeIntervalSince(delta.received) >= 90
+            && (delta.lastVerification.map { started.timeIntervalSince($0) >= 120 } ?? true)
+            && !resumeIDs.contains(id)
+            && (try? AIOStreamsLink.normalizedID(delta.event.ItemId)) == id
+    }
+
+    static func continueVerifiedCompletion(_ id: String, pending: ContinueDelta,
+                                            current: ContinueDelta, item: JellyfinItem) -> Bool {
+        guard pending.received == current.received, continueSameEvent(pending.event, current.event),
+              current.acknowledged == nil, (current.event.PlaybackPositionTicks ?? 0) > 0,
+              (try? AIOStreamsLink.normalizedID(item.Id)) == id,
+              ["Episode", "Movie"].contains(item.Type ?? ""),
+              item.UserData?.Played == true, item.UserData?.PlaybackPositionTicks == 0 else { return false }
+        if let date = continueEventDate(item.UserData?.LastPlayedDate),
+           let eventDate = continueEventDate(current.event.LastPlayedDate), date < eventDate { return false }
+        return true
+    }
+
     // Only raw, successful REST lanes whose requests began after the event
     // may acknowledge it. Absence from a capped page is never confirmation.
     // Strictly newer explicit item evidence supersedes an older delta.

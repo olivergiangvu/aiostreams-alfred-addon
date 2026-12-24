@@ -871,6 +871,44 @@ private actor CWRetryProbe {
             assert(PreviewPresentation.continueSameEvent(liveEvent, liveEvent))
             assert(!PreviewPresentation.continueSameEvent(liveEvent, doneEvent))
             let confirmed = projected.resume[0]
+            // An unacknowledged 13.98-minute S02E03 can survive capped
+            // refreshes. Clear only after the same item confirms completion.
+            do {
+                let progress = PreviewPresentation.ContinueEvent(ItemId: liveID, Played: false,
+                    PlaybackPositionTicks: 8388000000, PlayedPercentage: nil,
+                    LastPlayedDate: "2026-12-19T06:15:29Z", IsFavorite: nil)
+                var orphan = PreviewPresentation.ContinueDelta(event: progress, received: transition, item: liveItem)
+                let complete = try item("""
+                {"Id":"\(liveID)","Type":"Episode","ParentIndexNumber":2,"IndexNumber":3,"SeriesId":"\(liveSeries)","UserData":{"Played":true,"PlaybackPositionTicks":0,"LastPlayedDate":"2026-12-19T06:45:00Z"}}
+                """)
+                func check(_ item: JellyfinItem, _ current: PreviewPresentation.ContinueDelta) -> Bool {
+                    PreviewPresentation.continueVerifiedCompletion(liveID, pending: orphan, current: current, item: item)
+                }
+                func needs(_ date: Date, _ ids: Set<String>) -> Bool {
+                    PreviewPresentation.continueNeedsVerification(liveID, delta: orphan, resumeIDs: ids, started: date)
+                }
+                assert(needs(later, []))
+                assert(!needs(transition.addingTimeInterval(89), []))
+                assert(!needs(later, [liveID]))
+                assert(check(complete, orphan))
+                assert(!check(confirmed, orphan)) // played with a real rewatch offset
+                assert(!check(liveNext, orphan))
+                let unknownTicks = try item("""
+                {"Id":"\(liveID)","Type":"Episode","UserData":{"Played":true}}
+                """)
+                let prior = try item("""
+                {"Id":"\(liveID)","Type":"Episode","UserData":{"Played":true,"PlaybackPositionTicks":0,"LastPlayedDate":"2026-12-01T00:00:00Z"}}
+                """)
+                assert(!check(unknownTicks, orphan))
+                assert(!check(prior, orphan))
+                let replacement = PreviewPresentation.ContinueDelta(event: progress, received: later, item: liveItem)
+                assert(!check(complete, replacement))
+                orphan.lastVerification = later
+                assert(!needs(later, []))
+                assert(needs(later.addingTimeInterval(121), []))
+                orphan.acknowledged = later
+                assert(!needs(later.addingTimeInterval(121), []))
+            }
             let stale = PreviewPresentation.continueReconcileEvents(pending, resume: [confirmed],
                 resumeStarted: beforeTransition, next: [], nextStarted: afterTransition, now: later)
             assert(stale[liveID]?.acknowledged == nil)

@@ -557,6 +557,45 @@ enum PreviewContinueSocket {
             count = max(0, count - max(1, count / 4))
         }
     }
+    // Run after publishing the Resume page, never on the UI path. Reserve
+    // at most two checks and release the cross-process lock before HTTP.
+    static func verifyOmissions(_ account: PreviewAccount, client: JellyfinClient,
+                                laneKey: String, jobID: String) async {
+        let key = PreviewContinueWorker.key(account)
+        do {
+            let probes: [(String, Delta)] = try PreviewContinueWorker.locked {
+                guard let job = PreviewContinueWorker.read(laneKey), job.id == jobID, job.success,
+                      let lane = PreviewContinueWorker.lane(laneKey), lane.started == job.started else { return [] }
+                let ids = Set(lane.items.compactMap { try? AIOStreamsLink.normalizedID($0.Id) })
+                var journal = try journalLocked(key)
+                let candidates = journal.entries.filter {
+                    PreviewPresentation.continueNeedsVerification($0.key, delta: $0.value,
+                        resumeIDs: ids, started: lane.started)
+                }.sorted { a, b in
+                    let lhs = a.value.lastVerification ?? .distantPast
+                    let rhs = b.value.lastVerification ?? .distantPast
+                    return lhs == rhs ? a.value.received > b.value.received : lhs < rhs
+                }
+                let selected = candidates.prefix(2).map { ($0.key, $0.value) }
+                for (id, _) in selected { journal.entries[id]?.lastVerification = Date() }
+                if !selected.isEmpty { try storeJournalLocked(journal, key) }
+                return selected
+            }
+            for (id, pending) in probes {
+                guard !Task.isCancelled, let item = try? await client.item(itemID: id, timeout: 5) else { continue }
+                try PreviewContinueWorker.locked {
+                    guard let job = PreviewContinueWorker.read(laneKey), job.id == jobID, job.success else { return }
+                    var journal = try journalLocked(key)
+                    guard let current = journal.entries[id],
+                          PreviewPresentation.continueVerifiedCompletion(id, pending: pending,
+                              current: current, item: item) else { return }
+                    journal.entries.removeValue(forKey: id)
+                    try storeJournalLocked(journal, key)
+                    PreviewRequest.launchTrace("cw verified completed item removed from event journal")
+                }
+            }
+        } catch { PreviewRequest.launchTrace("cw omission verification deferred") }
+    }
     static func reconcileLocked(_ account: PreviewAccount) {
         do {
             let key = PreviewContinueWorker.key(account)
@@ -3275,6 +3314,9 @@ enum PreviewPrefetch {
         }
         guard PreviewContinueWorker.current(key, id) else { return }
         PreviewContinueWorker.finish(key, id, account: account, page: fetched.response.0)
+        if resume, fetched.response.0 != nil {
+            await PreviewContinueSocket.verifyOmissions(account, client: client, laneKey: key, jobID: id)
+        }
     }
 
     static func expandContinue(requestID: String, offset: Int, selected: String, revision: String = "") async -> UI {
