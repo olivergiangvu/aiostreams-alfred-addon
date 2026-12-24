@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.2.1
+
+- Verify missing playback events against server watch state before clearing stale Continue Watching progress. Preserve active rewatches and newer events.
+- [Release notes](docs/RELEASE-NOTES-2.2.1.md)
+
+## 2.2.0
+
+- [Continue Watching and live synchronization, episode ratings and usability improvements](docs/RELEASE-NOTES-2.2.0.md)
+
 ## 2.1.3 — Stable (2026-12-17 UTC)
 
 - Beta.4 accepted by owner 18/18 (12 core + 6 final regression); development macOS CI 50123206040 succeeded on `047ab433bcd92f79f13fbed8edef05ecd15d5117`.
