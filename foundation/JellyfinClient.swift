@@ -471,6 +471,28 @@ struct JellyfinClient {
         ])
     }
 
+    // Raw server offsets can include rows filtered during metadata resolution.
+    // Scan bounded chunks only until the requested visible page plus lookahead.
+    func favoritesDisplayPage(start: Int = 0, limit: Int = 12) async throws -> JellyfinPage {
+        let offset = max(0, start)
+        let size = min(100, max(1, limit))
+        var rawOffset = 0
+        var visible: [JellyfinItem] = []
+        var seen = Set<String>()
+        var exhausted = false
+        while visible.count <= offset + size && !exhausted {
+            try Task.checkCancellation()
+            let raw = try await favorites(start: rawOffset, limit: size)
+            for item in raw.Items where seen.insert(item.Id.lowercased()).inserted {
+                visible.append(item)
+            }
+            rawOffset += size
+            exhausted = raw.TotalRecordCount.map { rawOffset >= $0 } ?? (raw.Items.count < size)
+        }
+        return JellyfinPage(Items: Array(visible.dropFirst(offset).prefix(size)),
+                           TotalRecordCount: exhausted ? visible.count : nil)
+    }
+
     func favoriteState(itemID: String) async throws -> Bool {
         guard let login else { throw AIOClientError.unauthenticated }
         let id = try AIOStreamsLink.normalizedID(itemID)

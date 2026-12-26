@@ -41,8 +41,13 @@ private final class FavoriteTestProtocol: URLProtocol, @unchecked Sendable {
             response = "{\"Items\":[{\"Id\":\"abcdef0123456789abcdef0123456789\",\"Name\":\"Credit\",\"Type\":\"Series\"}],\"TotalRecordCount\":37}"
         case ("GET", "/jellyfin/mount/Items"):
             precondition(values["IsFavorite"] == "true" && values["IncludeItemTypes"] == "Movie,Series")
-            precondition(values["StartIndex"] == "12" && values["Limit"] == "12")
-            response = "{\"Items\":[{\"Id\":\"\(id)\",\"Name\":\"Favorite\",\"Type\":\"Movie\",\"UserData\":{\"IsFavorite\":true}}],\"TotalRecordCount\":13}"
+            let start = Int(values["StartIndex"] ?? "")!
+            let limit = Int(values["Limit"] ?? "")!
+            let count = 25
+            let items = (min(start, count)..<min(start + limit, count)).filter { $0 != 3 }.map {
+                "{\"Id\":\"\(String(format: "%032x", $0 + 1))\",\"Name\":\"Favorite \($0)\",\"Type\":\"Movie\",\"UserData\":{\"IsFavorite\":true}}"
+            }
+            response = "{\"Items\":[\(items.joined(separator: ","))],\"TotalRecordCount\":25}"
         case ("GET", "/jellyfin/mount/UserItems/\(id)/UserData"):
             response = "{\"IsFavorite\":false}"
         case ("POST", "/jellyfin/mount/UserFavoriteItems/\(id)"):
@@ -134,7 +139,14 @@ private final class FavoriteTestProtocol: URLProtocol, @unchecked Sendable {
         assert(similar.Items.map(\.Id) == [source] && similar.TotalRecordCount == 1)
         do { _ = try await favoriteClient.similarTitles(itemID: "bad"); fatalError("Invalid similar ID accepted") } catch AIOClientError.invalidID {}
         let favoritePage = try await favoriteClient.favorites(start: 12)
-        assert(favoritePage.TotalRecordCount == 13 && favoritePage.Items.first?.UserData?.IsFavorite == true)
+        assert(favoritePage.TotalRecordCount == 25 && favoritePage.Items.first?.UserData?.IsFavorite == true)
+        let firstFavorites = try await favoriteClient.favoritesDisplayPage()
+        let secondFavorites = try await favoriteClient.favoritesDisplayPage(start: 12)
+        assert(firstFavorites.Items.count == 12 && secondFavorites.Items.count == 12)
+        assert(Set(firstFavorites.Items.map(\.Id)).isDisjoint(with: secondFavorites.Items.map(\.Id)))
+        assert(secondFavorites.TotalRecordCount == 24)
+        let emptyFavorites = try await favoriteClient.favoritesDisplayPage(start: 24)
+        assert(emptyFavorites.Items.isEmpty && emptyFavorites.TotalRecordCount == 24)
         let favoriteBefore = try await favoriteClient.favoriteState(itemID: id)
         assert(!favoriteBefore)
         let added = try await favoriteClient.setFavorite(itemID: id, favorite: true)
