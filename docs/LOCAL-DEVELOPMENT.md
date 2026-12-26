@@ -21,3 +21,7 @@ Local fast build -> owner live QA -> fix and repeat; GitHub CI can run independe
 ## Troubleshooting
 
 If an installer is not produced, preserve stdout/stderr and report the first failed check. Do not bypass tests or signing. If macOS asks for Keychain authorization on a re-signed helper, review the expected workflow and authorize if appropriate; never reset credentials to solve a UI bug. If reverting, use the original Stable release installer.
+
+## Measured local QA baseline
+
+Favorites hotfix `b0ff7609`: owner Mac arm64 build 1m37.239s, all automated checks passed, owner reported all acceptance checks passed. Use a local development branch for subsequent edits; no CI wait during iteration. Retain accepted installer and previous stable rollback until final release verification.

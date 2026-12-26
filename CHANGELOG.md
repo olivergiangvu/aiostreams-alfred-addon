@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.2
+
+- Favorites: bounded page loading, short-page recovery, duplicate ID filtering, recently visited page cache and refill after removal.
+- Native arm64 local build and owner acceptance passed on `b0ff7609`; final universal candidate verification pending.
+- [Release notes](docs/RELEASE-NOTES-2.2.2.md)
+
 ## 2.2.1
 
 - Verify missing playback events against server watch state before clearing stale Continue Watching progress. Preserve active rewatches and newer events.

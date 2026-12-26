@@ -4,7 +4,7 @@
 
 A keyboard-first macOS companion for AIOStreams. Search movies and shows, manage your library, choose sources and hand off playback to AIOStreams Desktop.
 
-**[Download Stable 2.1.3](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v2.1.3/AIOStreams-Addon-2.1.3.alfredworkflow)** · [Latest release](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/latest) · [User guide](docs/USER-GUIDE.md) · [Screenshots](docs/screenshots/README.md)
+**[Download Stable 2.2.2](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/download/v2.2.2/AIOStreams-Addon-2.2.2.alfredworkflow)** · [Latest release](https://github.com/olivergiangvu/aiostreams-alfred-addon/releases/latest) · [User guide](docs/USER-GUIDE.md) · [Screenshots](docs/screenshots/README.md)
 
 ![Continue Watching with native context menu](docs/screenshots/2.1.0-continue-watching.webp)
 
@@ -28,6 +28,10 @@ No Terminal, Python or Xcode needed for the released installer. Set your optiona
 - Resume a remembered source when still available, or inspect video, audio and subtitle details in the source picker.
 - Explore More Like This, cast/crew and filmographies.
 - Refresh the current screen, retain selection where possible and reuse cached artwork.
+
+## 2.2.2 — Favorites hotfix
+
+Favorites loads 12 titles per page on demand, recovers short pages, reuses recently visited pages and refills after removal. No Continue Watching or server changes. [Release notes](docs/RELEASE-NOTES-2.2.2.md).
 
 ## 2.1.3 — Watch-state hotfix
 
@@ -72,7 +76,7 @@ See the [complete navigation guide](docs/HOTKEYS.md).
 | | [Local-first development / Mac QA](docs/LOCAL-DEVELOPMENT.md) |
 | [Screenshot gallery](docs/screenshots/README.md) | [Development history](docs/history/README.md) |
 
-[Changelog](CHANGELOG.md) · [Release notes](docs/RELEASE-NOTES-2.1.3.md) · [Third-party notices](docs/THIRD-PARTY-NOTICES.md)
+[Changelog](CHANGELOG.md) · [Release notes](docs/RELEASE-NOTES-2.2.2.md) · [Third-party notices](docs/THIRD-PARTY-NOTICES.md)
 
 ## Privacy and compatibility
 
