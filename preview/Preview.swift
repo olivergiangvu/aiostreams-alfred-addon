@@ -4170,10 +4170,10 @@ enum PreviewPrefetch {
             return result
         case "watchlist":
             var pageOffset = offset
-            var page = try await client.favorites(start: pageOffset)
+            var page = try await client.favoritesDisplayPage(start: pageOffset)
             if let total = page.TotalRecordCount, pageOffset > 0, pageOffset >= total {
                 pageOffset = max(0, ((total - 1) / 12) * 12)
-                page = try await client.favorites(start: pageOffset)
+                page = try await client.favoritesDisplayPage(start: pageOffset)
             }
             return await render(page, title: "Favorites", account: account, client: client,
                                 grid: true, mode: "watchlist", key: "", offset: pageOffset, pageSize: 12, requestID: requestID)
