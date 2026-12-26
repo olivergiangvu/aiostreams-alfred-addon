@@ -942,7 +942,7 @@ enum PreviewBrowseCache {
         }
     }
     static func save(_ result: UI, jobs: [UI], account: PreviewAccount, mode: String, key: String, offset: Int) {
-        guard ["search", "catalog"].contains(mode) else { return }
+        guard ["search", "catalog", "watchlist"].contains(mode) else { return }
         do {
             let dir = directory()
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -961,7 +961,7 @@ enum PreviewBrowseCache {
         } catch { /* Cache is optional. */ }
     }
     static func restore(account: PreviewAccount, mode: String, key: String, offset: Int, requestID: String?) async -> UI? {
-        guard ["search", "catalog"].contains(mode), let requestID, PreviewRequest.current(requestID) else { return nil }
+        guard ["search", "catalog", "watchlist"].contains(mode), let requestID, PreviewRequest.current(requestID) else { return nil }
         let url = file(account: account, mode: mode, key: key, offset: offset)
         guard let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
               Date().timeIntervalSince(modified) >= 0, Date().timeIntervalSince(modified) <= ttl,
@@ -4169,6 +4169,7 @@ enum PreviewPrefetch {
             }
             return result
         case "watchlist":
+            if offset > 0, let cached = await PreviewBrowseCache.restore(account: account, mode: "watchlist", key: "", offset: offset, requestID: requestID) { return cached }
             var pageOffset = offset
             var page = try await client.favoritesDisplayPage(start: pageOffset)
             if let total = page.TotalRecordCount, pageOffset > 0, pageOffset >= total {

@@ -471,28 +471,26 @@ struct JellyfinClient {
         ])
     }
 
-    // Favorites may be filtered after the server selects its raw watch-state
-    // prefix. Read a growing prefix and slice the visible titles locally so
-    // an unresolvable row cannot shift the next page past a valid favorite.
+    // Raw server offsets can include rows filtered during metadata resolution.
+    // Scan bounded chunks only until the requested visible page plus lookahead.
     func favoritesDisplayPage(start: Int = 0, limit: Int = 12) async throws -> JellyfinPage {
         let offset = max(0, start)
         let size = min(100, max(1, limit))
-        let cap = 100
-        guard offset <= cap - size - 1 else {
-            return try await favorites(start: offset, limit: size)
-        }
-        let target = offset + size + 1
-        var requested = target
-        while true {
-            let raw = try await favorites(start: 0, limit: requested)
-            let exhausted = raw.TotalRecordCount.map { $0 <= requested } ?? (raw.Items.count < requested)
-            if exhausted || raw.Items.count >= target || requested == cap {
-                let visible = Array(raw.Items.dropFirst(offset).prefix(size))
-                let total = exhausted ? raw.Items.count : max(raw.Items.count, raw.TotalRecordCount ?? 0)
-                return JellyfinPage(Items: visible, TotalRecordCount: total)
+        var rawOffset = 0
+        var visible: [JellyfinItem] = []
+        var seen = Set<String>()
+        var exhausted = false
+        while visible.count <= offset + size && !exhausted {
+            try Task.checkCancellation()
+            let raw = try await favorites(start: rawOffset, limit: size)
+            for item in raw.Items where seen.insert(item.Id.lowercased()).inserted {
+                visible.append(item)
             }
-            requested = min(cap, max(requested + 1, requested * 2))
+            rawOffset += size
+            exhausted = raw.TotalRecordCount.map { rawOffset >= $0 } ?? (raw.Items.count < size)
         }
+        return JellyfinPage(Items: Array(visible.dropFirst(offset).prefix(size)),
+                           TotalRecordCount: exhausted ? visible.count : nil)
     }
 
     func favoriteState(itemID: String) async throws -> Bool {
