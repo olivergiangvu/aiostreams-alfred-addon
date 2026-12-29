@@ -12,4 +12,4 @@
 ## Local-first iteration (development branches)
 
 - For owner Mac QA, prefer `bash scripts/build-local.sh` (native architecture, same two Swift suites, validation, signing and archive checks). Use `--no-open` to build without opening the importer. `python3 build.py --local-native` writes only .build/aio-local; it is never a release input.
-- Record exact source SHA and build mode with each candidate. Use the canonical universal CI pipeline for RC and immutable promotion, not local QA artifacts. CI is not a prerequisite for owner visual QA. See docs/LOCAL-DEVELOPMENT.md.
+- Record exact source SHA and build mode with each candidate. Use one canonical universal release path (Mac-local preferred; manually dispatched CI optional) for exact-artifact acceptance and promotion, never the native QA artifact. CI is not a prerequisite for owner visual QA or the Mac-local universal release path. See docs/LOCAL-DEVELOPMENT.md.

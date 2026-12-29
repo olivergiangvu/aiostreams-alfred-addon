@@ -29,6 +29,10 @@ def main():
     if subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True).strip():
         raise SystemExit("Release build requires a clean tracked checkout; commit or stash changes first.")
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    dist = ROOT / "dist"
+    target = dist / VERSION
+    if target.exists() or target.is_symlink():
+        raise SystemExit("Release output already exists; verify and promote the exact package: " + str(target))
     subprocess.run([sys.executable, str(ROOT / "build.py")], cwd=ROOT, check=True)
     package = ROOT / ".build/aio-preview/AIOStreams-Addon-Preview.alfredworkflow"
     with ZipFile(package) as archive:
@@ -37,11 +41,9 @@ def main():
         metadata = plistlib.loads(archive.read("info.plist"))
         if metadata["version"] != VERSION or metadata["bundleid"] != BUNDLE:
             raise RuntimeError("Unexpected version or bundle identity")
-    dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
-    target = dist / VERSION
-    if target.exists():
-        raise SystemExit("Release output already exists; move it elsewhere before rebuilding: " + str(target))
+    if target.exists() or target.is_symlink():
+        raise SystemExit("Release output appeared during build: " + str(target))
     with tempfile.TemporaryDirectory(prefix=".release-", dir=dist) as tmp:
         stage = Path(tmp) / VERSION
         stage.mkdir()
