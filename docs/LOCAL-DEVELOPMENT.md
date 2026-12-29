@@ -16,7 +16,11 @@ Use `--no-open` to skip opening the installer. The script runs the native-only m
 
 ## Release boundaries
 
-Local fast build -> owner live QA -> fix and repeat; GitHub CI can run independently. Once functionality is accepted, use the normal universal candidate CI, exact-artifact QA and no-rebuild promotion. Never promote local-only output. Main, existing stable release, server, metadata aggregator and watch state are unaffected. Local QA does not certify Intel or a clean machine.
+Local fast build -> owner live QA -> fix and repeat; GitHub CI can run independently. Once functionality is accepted, choose either the existing GitHub-hosted universal candidate workflow or an **owner-built local universal release**. For the latter, freeze release/<version>, run `python3 scripts/build-release.py` on a clean Mac, verify four payload checksums, record the separate manifest and installer SHA256, verify the universal binary, have the owner accept the exact installer, then publish those exact bytes without rebuilding via `scripts/finalize-local-release.sh`. A native arm64-only QA package is **never** a public universal Stable candidate. The hosted candidate build is optional and manually dispatched; pushing the release branch alone does not schedule it. Runner-acquisition failure does not invalidate separate successful local QA. The finalizer rechecks all five remote digests before and after publication and after main verification, using the original approved hashes. GitHub-enforced immutability is distinct from point-in-time digest verification. Main, existing stable release, server, metadata aggregator and watch state are unaffected. Local QA does not certify Intel or a clean machine.
+
+### Post-release workspace cleanup
+
+After confirming public Latest, exact tag, main SHA and release installer digest, archive old `~/Downloads/AIOStreams-Local-Builds/` candidates, retaining the accepted local package, a rollback package and `dist/<version>/`. Sync the Mac repository with `git fetch origin` and `git merge --ff-only`; never use `git clean` or delete Alfred preferences, cache, Keychain, history, server configuration or rollback archives.
 
 ## Troubleshooting
 

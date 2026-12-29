@@ -1,7 +1,6 @@
 name: Build final release candidate
 on:
-  push:
-    branches: ['release/*']
+  # Local-first by default. Dispatch explicitly for the hosted candidate path.
   workflow_dispatch:
 permissions:
   contents: read
