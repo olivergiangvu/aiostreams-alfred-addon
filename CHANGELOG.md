@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.3-beta.1 — Info activation hotfix
+
+- Route the Series/Movie Details Info button, scoped Return and Cmd-I through the same existing contextual Info action.
+- Add static regression coverage for action parity and a single scoped Return binding. Native Mac acceptance pending; no changes to playback, watch state, caches or layout.
+
 ## 2.2.2
 
 - Favorites: bounded page loading, short-page recovery, duplicate ID filtering, recently visited page cache and refill after removal.

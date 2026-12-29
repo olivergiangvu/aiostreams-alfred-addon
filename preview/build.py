@@ -18,7 +18,7 @@ from preview.icon import workflow_icon_png
 BUNDLE = "local.alfred.aiostreams-addon.preview"
 PACKAGE = "AIOStreams.alfredui"
 NAME = "AIOStreams Add-on"
-VERSION = "2.2.2"
+VERSION = "2.2.3-beta.1"
 HERO_RATING_SLOTS = 12
 CREDIT_CELL_HEIGHT = 88
 CREDIT_RAIL_HEIGHT = 110
@@ -252,6 +252,17 @@ def ui():
         return tuple("{value:" + target + ".selected." + field + "}" for field in ("itemID", "kind", "resume", "version"))
     selected = selection("results")
     poster_selected = selection("posters")
+    hero_selected = tuple("{value:heroRows.selected." + field + "}" for field in ("itemID", "kind", "resume"))
+    source_selected = selection("sourceRows")
+    def context_key(key):
+        return action("context-key", key, "{var:activeView}",
+                      *selected, "{value:results.selected.sourceContext}",
+                      *poster_selected, "{value:posters.selected.sourceContext}",
+                      *hero_selected, "{value:sourceRows.selected.version}", "{value:heroRows.selected.sourceContext}",
+                      "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", "{var:heroSourceTitle}",
+                      "{var:heroID}", "{var:heroKind}",
+                      *source_selected[:3], "{var:heroOriginID}", "{var:heroSeasonID}", "{var:browseMode}")
+    info_action = context_key("info")
     poster_activate = action("browse-open", *poster_selected, "{var:browseMode}", "{value:posters.selected.sourceContext}")
     def dispatch(command):
         return action("dispatch", command, "{var:activeView}", *selected, *poster_selected,
@@ -385,7 +396,6 @@ def ui():
     posters["cell"]["init"].update({"posterCount.hidden": True, "posterCountText.text": "", "posterCountText.hidden": False, "posterCountClock.hidden": True})
     posters_zone = view("stack", [posters], id="postersZone", hidden=True,
                         shortcuts=keys("posters", poster_activate, grid=True))
-    hero_selected = tuple("{value:heroRows.selected." + field + "}" for field in ("itemID", "kind", "resume"))
     hero_image = {"type": "imageview", "id": "heroImage", "resize": "fit", "cornerradius": 7,
                   "constraints": {"position": "centre", "size": {"width": 120, "height": 180}}}
     def arrow_action_row(controls, widths, *, episode=False):
@@ -402,7 +412,7 @@ def ui():
                 arrows.append(shortcut("←", focus("heroRows")))
             if index + 1 < len(names):
                 arrows.append(shortcut("→", action("detail-arrow", "{var:activeView}", identifier, "right", "{var:heroTargetKind}")))
-            if identifier in ("heroSimilar", "heroFavorite", "heroWatched"):
+            if identifier in ("heroSimilar", "heroFavorite", "heroWatched", "heroMore"):
                 # Native focus alone does not reliably deliver Return to this button.
                 arrows.append(shortcut("↩", control["events"][0]["action"]))
             # Keep the original buttons and action events; only add a shortcut scope.
@@ -442,7 +452,7 @@ def ui():
         icon_button("heroDesktop", "Desktop", "display", action("details", "{var:heroID}", "{var:heroKind}", "{var:heroResume}", ""), hidden=True),
         icon_button("heroFavorite", "Favorites", "heart", title_favorite),
         icon_button("heroWatched", "Watch state", "checkmark.circle", title_watched),
-        icon_button("heroMore", "Info", "info.circle", action("hero-info", "{var:heroID}")),
+        icon_button("heroMore", "Info", "info.circle", info_action),
         icon_button("heroSimilar", "More Like This", "square.stack", similar_action)
     ], [190, 1, 1, 36, 36, 50, 130]), spacing=6)
     hero_text = inline("vertical", [
@@ -753,7 +763,6 @@ def ui():
         ]), "bottom", {"height": 16})
         ]), "centre")
     ], id="sourceCell", padding=7, cornerradius=7)
-    source_selected = selection("sourceRows")
     source_activate = action("open", *source_selected)
     source_rows = dataview("sourceRows", source_cell, 64, spacing=3,
                            events=[event("actioned", source_activate)], behaviour=click_selection,
@@ -839,14 +848,6 @@ def ui():
         ], spacing=8, constraints={"position": "centre", "size": {"width": 680, "height": 260}})
     ], id="sourceLoading", hidden=True, cornerradius=9, cliptobounds=True,
         shortcuts=[*tab_focus("sourceCancel"), *tab_focus("sourceCancel", backwards=True)])
-    def context_key(key):
-        return action("context-key", key, "{var:activeView}",
-                      *selected, "{value:results.selected.sourceContext}",
-                      *poster_selected, "{value:posters.selected.sourceContext}",
-                      *hero_selected, "{value:sourceRows.selected.version}", "{value:heroRows.selected.sourceContext}",
-                      "{var:heroTargetID}", "{var:heroTargetKind}", "{var:heroResume}", "{var:heroSourceTitle}",
-                      "{var:heroID}", "{var:heroKind}",
-                      *source_selected[:3], "{var:heroOriginID}", "{var:heroSeasonID}", "{var:browseMode}")
     def setting_action(key):
         return action("setting-toggle", "{var:activeView}", key)
     def clear_action(key):
@@ -1040,7 +1041,7 @@ def ui():
                    shortcut("⌘⇧W", title_watched),
                    shortcut("⌘⇧A", more_actions),
                    shortcut("⌘⇧P", catalog_favorite),
-                   shortcut("⌘I", context_key("info")),
+                   shortcut("⌘I", info_action),
                    shortcut("⌘D", context_key("desktop")),
                    shortcut("⌘S", context_key("sources")),
                    shortcut("⌘P", context_key("play")),
@@ -1428,6 +1429,10 @@ def validate_navigation_layout(document):
     for identifier in ("heroPlay", "heroSources", "heroDesktop", "heroFavorite", "heroWatched", "heroMore", "heroSimilar", "episodePlay", "heroEpisodeSources", "episodeDesktop"):
         down = next(entry["action"] for entry in components[identifier + "ArrowZone"]["shortcuts"] if entry["shortcut"] == "↓")
         assert down["args"] == ["ui", "detail-arrow", "{var:activeView}", identifier, "down", "{var:heroTargetKind}"]
+    # Info must use the exact working keyboard action for both native click and scoped Return.
+    assert components["heroMore"]["events"][0]["action"] == global_keys["⌘I"], "Info button dispatch differs from Cmd-I"
+    info_return = [entry["action"] for entry in components["heroMoreArrowZone"]["shortcuts"] if entry["shortcut"] == "↩"]
+    assert info_return == [global_keys["⌘I"]], "Info Return must dispatch once using Cmd-I route"
     assert components["heroSimilar"]["events"][0]["action"] == global_keys["⌘⇧M"]
     assert next(entry["action"] for entry in components["heroSimilarArrowZone"]["shortcuts"] if entry["shortcut"] == "↩") == global_keys["⌘⇧M"]
     assert not components["similarRefresh"].get("hidden", False)
