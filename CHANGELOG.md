@@ -1,14 +1,21 @@
 # Changelog
 
+## 2.2.3 — Info activation hotfix
+
+- Fix Series and Movie Details Info activation by click and focused Return; all three entry points use the existing Cmd-I action.
+- Owner accepted 2.2.3-beta.1 on `b2b6d840` with 6/6 functional checks passing. Final numeric version and release documentation are frozen; exact universal installer verification and publication approval are pending.
+- Harden Mac-first release tooling: independently approved installer and manifest SHA256, complete pre/post-publication asset checks, no rebuild over an existing release output, hosted build on manual dispatch only. Offline regression suite: 30/30 PASS. Verified prior 2.2.2 release's five real assets read-only.
+- [Release notes](docs/RELEASE-NOTES-2.2.3.md) · [QA and release gates](docs/RELEASE-CHECKLIST.md)
+
 ## 2.2.3-beta.1 — Info activation hotfix
 
 - Route the Series/Movie Details Info button, scoped Return and Cmd-I through the same existing contextual Info action.
-- Add static regression coverage for action parity and a single scoped Return binding. Native Mac acceptance pending; no changes to playback, watch state, caches or layout.
+- Add static regression coverage for action parity and a single scoped Return binding. Owner Mac acceptance 6/6 PASS; no changes to playback, watch state, caches or layout.
 
 ## 2.2.2
 
 - Favorites: bounded page loading, short-page recovery, duplicate ID filtering, recently visited page cache and refill after removal.
-- Native arm64 local build and owner acceptance passed on `b0ff7609`; final universal candidate verification pending.
+- Native arm64 local build and owner acceptance passed on `b0ff7609`; universal Stable v2.2.2 published at `de4239dd`. The exact five assets were re-verified against GitHub metadata before preparing 2.2.3.
 - [Release notes](docs/RELEASE-NOTES-2.2.2.md)
 
 ## 2.2.1
