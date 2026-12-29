@@ -33,25 +33,29 @@ RELEASE_JSON="$REMOTE" python3 - "$TAG" "$CANDIDATE" "${FILES[@]}" <<'PY'
 import hashlib,json,os,plistlib,struct,sys,zipfile
 tag,commit,*names=sys.argv[1:]
 release=json.loads(os.environ['RELEASE_JSON'])
-assert release['tag_name']==tag and release['target_commitish']==commit and not release['prerelease']
+def require(condition, message):
+    if not condition:
+        sys.exit('STOP: '+message)
+require(release['tag_name']==tag and release['target_commitish']==commit and release['prerelease'] is False, 'Release metadata mismatch')
 assets=release['assets']
-assert len(assets)==len(names)==5
+require(len(assets)==len(names)==5, 'Remote asset count mismatch')
 by_name={asset['name']:asset for asset in assets}
-assert set(by_name)==set(names)
+require(set(by_name)==set(names), 'Remote asset names mismatch')
 for name in names:
     content=open(name,'rb').read()
-    assert by_name[name]['state']=='uploaded'
-    assert by_name[name]['size']==len(content)
-    assert by_name[name]['digest']=='sha256:'+hashlib.sha256(content).hexdigest()
+    require(by_name[name]['state']=='uploaded', 'Asset not uploaded: '+name)
+    require(by_name[name]['size']==len(content), 'Asset size mismatch: '+name)
+    require(by_name[name]['digest']=='sha256:'+hashlib.sha256(content).hexdigest(), 'Asset digest mismatch: '+name)
     print('PASS remote asset',name)
 with zipfile.ZipFile(names[0]) as archive:
-    assert archive.testzip() is None
-    assert plistlib.loads(archive.read('info.plist'))['version']==tag[1:]
+    require(archive.testzip() is None, 'Corrupt workflow archive')
+    require(plistlib.loads(archive.read('info.plist'))['version']==tag[1:], 'Workflow version mismatch')
     binary=archive.read('aio-preview')
-    assert binary[:4]==bytes.fromhex('cafebabe')
+    require(len(binary)>=8 and binary[:4]==bytes.fromhex('cafebabe'), 'Invalid universal binary')
     count=struct.unpack('>I',binary[4:8])[0]
+    require(count==2 and len(binary)>=8+count*20, 'Invalid universal architecture table')
     arch={struct.unpack('>I',binary[8+i*20:12+i*20])[0] for i in range(count)}
-    assert arch=={0x01000007,0x0100000c}
+    require(arch=={0x01000007,0x0100000c}, 'Wrong universal architectures')
 print('PASS exact universal package')
 PY
 MAIN_NOW="$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)"
@@ -59,7 +63,13 @@ MAIN_NOW="$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)"
 DRAFT="$(gh api "repos/$REPO/releases/$ID" --jq .draft)"
 if [[ "$DRAFT" == true ]]; then
   [[ "$MAIN_NOW" == "$MAIN_BEFORE" ]] || fail 'Draft with main already advanced: inspect'
-  if gh api "repos/$REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then fail 'Tag already exists while draft'; fi
+  # gh --include writes the actual HTTP status line to stdout, even on HTTP errors.
+  # An absent tag is the only acceptable failure; do not infer absence from exit code.
+  if TAG_RESPONSE="$(gh api --include "repos/$REPO/git/ref/tags/$TAG" 2>/dev/null)"; then
+    fail 'Tag already exists while draft'
+  fi
+  TAG_STATUS="${TAG_RESPONSE%%$'\n'*}"
+  [[ "$TAG_STATUS" =~ ^HTTP/[0-9]+(\.[0-9]+)?[[:space:]]404([[:space:]]|$) ]] || fail 'Unable to verify tag absence (expected HTTP 404)'
   gh api --method PATCH "repos/$REPO/releases/$ID" -F draft=false -f make_latest=true --jq '{id,tag_name,draft,published_at}'
 fi
 [[ "$(gh api "repos/$REPO/releases/$ID" --jq .draft)" == false ]] || fail 'Release not public'
